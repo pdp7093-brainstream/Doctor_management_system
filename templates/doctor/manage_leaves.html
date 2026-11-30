@@ -1,6 +1,7 @@
 {% extends "doctor/main.html" %}
 {% load static %}
 {% block title %}Manage Leaves{% endblock %}
+{% block page_title %}Leaves{% endblock %}
 
 {% block content %}
 
@@ -97,7 +98,7 @@
     }
 </style>
 
-<main class="main-content" id="mainContent">
+<main class="main-content leaves-page" id="mainContent">
 
     <!-- Page Header -->
     <div class="d-flex justify-content-between align-items-center gap-3 mb-4">
@@ -127,7 +128,12 @@
                         </div>
                         <div class="mb-3">
                             <label class="form-label">Leave Type</label>
-                            <select name="leave_type" class="form-select" required>
+                            <div class="leave-type-group" role="group" aria-label="Leave Type">
+                                <button type="button" class="leave-type-btn" data-leave-type="full_day" aria-pressed="false">Full Day</button>
+                                <button type="button" class="leave-type-btn" data-leave-type="first_half" aria-pressed="false">First Half</button>
+                                <button type="button" class="leave-type-btn" data-leave-type="second_half" aria-pressed="false">Second Half</button>
+                            </div>
+                            <select name="leave_type" class="form-select leave-type-select visually-hidden" required>
                                 <option value="" disabled selected>Select Type</option>
                                 <option value="first_half">First Half</option>
                                 <option value="second_half">Second Half</option>
@@ -152,7 +158,7 @@
                     <i class="bi bi-list-check"></i> Your Leaves
                 </div>
                 <div class="card-body p-0">
-                    <div class="table-responsive{% if not leaves %} d-none{% endif %}">
+                    <div class="table-responsive">
                         <table class="table table-hover mb-0 align-middle table-cards table-cards-leaves">
                             <thead>
                                 <tr>
@@ -163,9 +169,10 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                {% for leave in leaves %}
+                                <tr class="leave-group-row"><td colspan="4">Upcoming</td></tr>
+                                {% for leave in upcoming_leaves %}
                                 <tr>
-                                    <td class="fw-semibold" data-label="Date">{{ leave.date|date:"d M Y" }}</td>
+                                    <td class="fw-semibold" data-label="Date">{{ leave.date|date:"d M Y" }} <span class="leave-upcoming-tag">Upcoming</span></td>
                                     <td data-label="Type">
                                         {% if leave.leave_type == 'full_day' %}
                                             <span class="badge leave-badge full">Full Day</span>
@@ -191,16 +198,37 @@
                                         </div>
                                     </td>
                                 </tr>
+                                {% empty %}
+                                <tr>
+                                    <td class="leave-empty" colspan="4"><i class="bi bi-calendar-check"></i>No upcoming leaves</td>
+                                </tr>
                                 {% endfor %}
                             </tbody>
+                            {% if past_leaves %}
+                            <tbody>
+                                <tr class="leave-group-row"><td colspan="4">Past</td></tr>
+                                {% for leave in past_leaves %}
+                                <tr class="leave-past-row">
+                                    <td class="fw-semibold" data-label="Date">{{ leave.date|date:"d M Y" }}</td>
+                                    <td data-label="Type">
+                                        {% if leave.leave_type == 'full_day' %}
+                                            <span class="badge leave-badge full">Full Day</span>
+                                        {% elif leave.leave_type == 'first_half' %}
+                                            <span class="badge leave-badge first">First Half</span>
+                                        {% else %}
+                                            <span class="badge leave-badge second">Second Half</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-muted text-truncate" data-label="Reason" style="max-width: 200px;" title="{{ leave.reason }}">
+                                        {{ leave.reason }}
+                                    </td>
+                                    <td class="text-end" data-label="Actions"><span class="leave-no-action">—</span></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                            {% endif %}
                         </table>
                     </div>
-                    {% if not leaves %}
-                    <div class="dc-empty dashboard-list-empty-state">
-                        <i class="bi bi-calendar2-x"></i>
-                        <p class="dc-empty-text">No leaves found.</p>
-                    </div>
-                    {% endif %}
                 </div>
             </div>
         </div>
@@ -210,6 +238,20 @@
 
 <script>
     document.addEventListener("DOMContentLoaded", function() {
+        const leaveTypeSelect = document.querySelector('.leave-type-select');
+        const leaveTypeButtons = document.querySelectorAll('.leave-type-btn');
+        leaveTypeButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                leaveTypeSelect.value = button.dataset.leaveType;
+                leaveTypeButtons.forEach(option => {
+                    const isActive = option === button;
+                    option.classList.toggle('active', isActive);
+                    option.setAttribute('aria-pressed', String(isActive));
+                });
+                leaveTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+        });
+
         const fromInput = document.getElementById('leaveFrom');
         const toInput = document.getElementById('leaveTo');
         let toWasChanged = false;

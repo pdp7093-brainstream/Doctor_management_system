@@ -2,6 +2,7 @@
 {% load hashid_tags %}
 {% load static %}
 {% block title %}Purchase Orders - Medicine Store{% endblock %}
+{% block page_title %}Purchases{% endblock %}
 {% block content %}
 
 <main class="main-content" id="mainContent">
@@ -18,29 +19,38 @@
     </div>
 
     <!-- Stats Cards -->
-    <div class="row g-3 mb-4" id="statsContainer">
-        <div class="col-md-6">
-            <div class="stat-card success">
+    <div class="row g-4 mb-4 dashboard-stats stats-3" id="statsContainer">
+        <div class="col-md-4 dashboard-stat-item">
+            <div class="stat-card">
                 <div class="stat-content">
-                    <div class="stat-number dc-mono">{{ total_purchases }}</div>
+                    <div class="stat-number dc-mono" data-count="{{ total_purchases }}">{{ total_purchases }}</div>
                     <div class="stat-label">Total Purchases</div>
                 </div>
-                <div class="stat-icon success"><i class="bi bi-cart-check"></i></div>
+                <div class="stat-icon primary"><i class="bi bi-cart-check"></i></div>
             </div>
         </div>
-        <div class="col-md-6">
-            <div class="stat-card warning">
+        <div class="col-md-4 dashboard-stat-item">
+            <div class="stat-card">
                 <div class="stat-content">
-                    <div class="stat-number dc-mono">₹{{ total_spending|floatformat:0 }}</div>
+                    <div class="stat-number dc-mono" data-count="{{ total_spending_value }}" data-currency="₹">₹{{ total_spending }}</div>
                     <div class="stat-label">Total Spending</div>
                 </div>
-                <div class="stat-icon warning"><i class="bi bi-currency-rupee"></i></div>
+                <div class="stat-icon success"><i class="bi bi-currency-rupee"></i></div>
+            </div>
+        </div>
+        <div class="col-md-4 dashboard-stat-item">
+            <div class="stat-card">
+                <div class="stat-content">
+                    <div class="stat-number dc-mono" data-count="{{ month_spending_value }}" data-currency="₹">₹{{ month_spending }}</div>
+                    <div class="stat-label">This Month ({% now 'M' %})</div>
+                </div>
+                <div class="stat-icon warning"><i class="bi bi-calendar3"></i></div>
             </div>
         </div>
     </div>
 
     <!-- Filters -->
-    <div class="dc-card mb-3" data-filter-collapse>
+    <div class="dc-card mb-3{% if not all_purchases_exist %} d-none{% endif %}" data-filter-collapse>
         <div class="dc-card-header">
             <h3 class="dc-card-title"><i class="bi bi-funnel"></i> Filters</h3>
         </div>
@@ -167,8 +177,8 @@
         <div class="dc-empty dashboard-list-empty-state">
             <i class="bi bi-receipt"></i>
             <p class="dc-empty-text">No purchase orders yet.</p>
-            <a href="{% url 'medicine:add_purchase' %}" class="btn-page btn-page-primary">
-                <i class="bi bi-plus-lg"></i> Create Purchase Order
+            <a href="{% url 'medicine:add_purchase' %}" class="btn-page btn-page-primary purchase-empty-add">
+                <i class="bi bi-plus-lg"></i> Add Purchase
             </a>
         </div>
         {% endif %}
@@ -207,5 +217,20 @@
 </main>
 
 <script src="{% static 'assets/js/purchase_list.js' %}"></script>
+<script>
+document.querySelectorAll('#statsContainer .stat-number[data-count]').forEach(number => {
+    const target = Number(number.dataset.count || 0);
+    if (!Number.isFinite(target) || target === 0) return;
+    const start = performance.now();
+    const animate = now => {
+        const progress = Math.min((now - start) / 800, 1);
+        const value = Math.floor(target * progress);
+        number.textContent = (number.dataset.currency || '') + value.toLocaleString('en-IN');
+        if (progress < 1) requestAnimationFrame(animate);
+        else number.textContent = (number.dataset.currency || '') + Math.round(target).toLocaleString('en-IN');
+    };
+    requestAnimationFrame(animate);
+});
+</script>
 
 {% endblock %}

@@ -16,7 +16,10 @@
 
     <link href="{% static 'assets/css/bootstrap.min.css' %}?v=1" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
-    <link href="{% static 'assets/css/doctor.css' %}?v=27" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Cormorant+Garamond:wght@600;700&family=Tiro+Devanagari+Sanskrit&display=swap" rel="stylesheet">
+    <link href="{% static 'assets/css/doctor.css' %}?v=30" rel="stylesheet">
     <link href="{% static 'assets/css/sweetalert.css' %}" rel="stylesheet">
     {% block extra_css %}{% endblock %}
 
@@ -118,7 +121,10 @@
 
                 {% endif %}
             </div>
-            <h2 class="sidebar-title" title="{{ clinic.clinic_name }}">{{clinic.clinic_name}}</h2>
+            <div class="sidebar-brand-copy">
+                <h2 class="sidebar-title">Hitshree Ayurveda</h2>
+                <span class="sb-shloka">आरोग्यं परमं भाग्यम्</span>
+            </div>
         </div>
         <ul class="sidebar-menu">
             <!-- Doctor only -->
@@ -386,23 +392,24 @@
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
     <!-- TOP NAVBAR -->
-    <nav class="navbar-custom" id="navbar">
+    <nav class="navbar-custom doctor-header" id="navbar">
         <div class="navbar-left">
-            <button class="toggle-sidebar" id="toggleSidebar" type="button" aria-label="Toggle sidebar"
+            <button class="toggle-sidebar hdr-icon-btn" id="toggleSidebar" type="button" aria-label="Toggle sidebar"
                 aria-controls="sidebar" aria-expanded="false">
                 <i class="bi bi-list"></i>
             </button>
-            <h1 class="navbar-brand-text">
-                <i class="bi bi-stethoscope"></i>
-                {% if request.user.innermember.role == 'biller' %}Billing Dashboard{% else %}Doctor Dashboard{% endif %}
-            </h1>
+            <div class="hdr-title-wrap">
+                <h1 class="hdr-title">{% block page_title %}Dashboard{% endblock %}</h1>
+                <span class="hdr-brand-mobile">Hitshree Ayurveda</span>
+                <span class="hdr-date">{% now "l, j F" %}</span>
+            </div>
         </div>
 
-        <div class="navbar-right">
+        <div class="navbar-right hdr-right">
             <!-- User Profile Dropdown (For all staff) -->
             <div class="dropdown me-3">
                 <div class="user-info dropdown-toggle" id="profileDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false" style="cursor: pointer; display: flex; align-items: center; gap: 10px;">
-                    <div class="user-avatar overflow-hidden rounded-circle d-flex align-items-center justify-content-center" id="headerProfileAvatar"
+                    <div class="user-avatar hdr-avatar overflow-hidden rounded-circle d-flex align-items-center justify-content-center" id="headerProfileAvatar"
                     style="width: 40px; height: 40px; background: linear-gradient(135deg, #117A15, #015315); border: 2px solid #FD6801; color: white; font-weight: bold;">
                         {% if request.user.innermember.profile_picture %}
                             <img src="{{ request.user.innermember.profile_picture.url }}" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
@@ -410,7 +417,13 @@
                             {{ request.user.get_full_name|default:request.user.username|slice:":1"|upper }}
                         {% endif %}
                     </div>
-                    <span class="user-name">{{ request.user.get_full_name|default:request.user.username }}</span>
+                    <span class="hdr-user-copy">
+                        <span class="hdr-user-name">
+                            {% firstof clinic.doctor_name request.user.username as hdr_user_name %}
+                            {% if request.user.innermember.role == 'doctor' and hdr_user_name|slice:":2"|lower != 'dr' %}Dr {% endif %}{{ hdr_user_name }}
+                        </span>
+                        <span class="hdr-user-role">{% if request.user.innermember.role == 'doctor' %}Doctor{% else %}Staff{% endif %}</span>
+                    </span>
                 </div>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 mt-2" aria-labelledby="profileDropdown">
                     <li><h6 class="dropdown-header text-uppercase text-muted small">{{ request.user.innermember.get_role_display }}</h6></li>
@@ -427,7 +440,7 @@
             <!-- Bell Notification - Only for Doctor -->
 
             <div class="position-relative me-3" style="display:inline-block;">
-                <button id="bellBtn" onclick="toggleBellDropdown()" class="bell-btn">
+                <button id="bellBtn" onclick="toggleBellDropdown()" class="bell-btn hdr-icon-btn">
                     <i class="bi bi-bell-fill bell-icon"></i>
                     <span id="bellBadge" class="bell-badge">0</span>
                 </button>

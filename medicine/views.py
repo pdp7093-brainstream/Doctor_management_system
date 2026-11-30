@@ -3,7 +3,7 @@ from doctor import hashid as _hashid
 from django.views import View
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse, HttpResponseNotAllowed
-from django.db.models import Q, Exists, OuterRef, Subquery, Count, F
+from django.db.models import Q, Exists, OuterRef, Subquery, Count, F, Max
 from .models import *
 from django.core.paginator import Paginator
 from django.db import models as db_models
@@ -63,6 +63,9 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
         selected_status = request.GET.get("status", "").strip()
         if selected_status not in {"active", "inactive"}:
             selected_status = ""
+        selected_stock_tab = request.GET.get("stock_tab", "").strip()
+        if selected_stock_tab not in {"low", "out", "noprice"}:
+            selected_stock_tab = ""
 
         medicines_list = (
             Medicine.objects.select_related("medicine_type")
@@ -71,6 +74,20 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
             .all()
             .order_by("-created_at")
         )
+        low_stock_medicines = MedicineVariant.objects.filter(
+            medicine_id=OuterRef("pk"),
+            medicine__is_active=True,
+            stock__lte=F("low_stock_alert"),
+        )
+        out_of_stock_medicines = MedicineVariant.objects.filter(
+            medicine_id=OuterRef("pk"), medicine__is_active=True, stock=0
+        )
+        if selected_stock_tab == "low":
+            medicines_list = medicines_list.filter(is_active=True).filter(Exists(low_stock_medicines))
+        elif selected_stock_tab == "out":
+            medicines_list = medicines_list.filter(is_active=True).filter(Exists(out_of_stock_medicines))
+        elif selected_stock_tab == "noprice":
+            medicines_list = medicines_list.filter(variant_count=0)
         if selected_type:
             medicines_list = medicines_list.filter(medicine_type_id=selected_type)
         if selected_company:
@@ -134,6 +151,24 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
                 })
         pagination_params = request.GET.copy()
         pagination_params.pop("page", None)
+        pagination_params.pop("stock_tab", None)
+        stock_tab_urls = {}
+        for tab_value in ("", "low", "out", "noprice"):
+            tab_params = request.GET.copy()
+            tab_params.pop("page", None)
+            tab_params.pop("stock_tab", None)
+            if tab_value:
+                tab_params["stock_tab"] = tab_value
+            query = tab_params.urlencode()
+            stock_tab_urls[tab_value or "all"] = "?" + query if query else request.path
+        medicine_counts = Medicine.objects.annotate(variant_count=Count("variants", distinct=True))
+        active_medicine_counts = medicine_counts.filter(is_active=True)
+        tab_counts = {
+            "all": Medicine.objects.count(),
+            "low": active_medicine_counts.filter(Exists(low_stock_medicines)).count(),
+            "out": active_medicine_counts.filter(Exists(out_of_stock_medicines)).count(),
+            "noprice": medicine_counts.filter(variant_count=0).count(),
+        }
         return render(
             request,
             "medicine/manage_medicine.html",
@@ -146,6 +181,9 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
                 "selected_pack": selected_pack,
                 "selected_stock": selected_stock,
                 "selected_status": selected_status,
+                "selected_stock_tab": selected_stock_tab,
+                "medicine_tab_counts": tab_counts,
+                "stock_tab_urls": stock_tab_urls,
                 "active_filter_count": len(filter_chips),
                 "filter_chips": filter_chips,
                 "clear_filters_url": request.path,
@@ -547,19 +585,38 @@ class LowStockView(LoginRequiredMixin, StaffRequiredMixin, View):
                 pending_purchase_id=Subquery(
                     pending_order_items.values("purchase_id")[:1]
                 ),
+                stock_ratio=db_models.Case(
+                    db_models.When(
+                        low_stock_alert__gt=0,
+                        then=db_models.ExpressionWrapper(
+                            db_models.F("stock") * 1.0 / db_models.F("low_stock_alert"),
+                            output_field=db_models.FloatField(),
+                        ),
+                    ),
+                    default=db_models.Value(0.0),
+                    output_field=db_models.FloatField(),
+                ),
             )
             .select_related("medicine")
-            .order_by("stock")
+            .order_by(db_models.Case(
+                db_models.When(stock=0, then=db_models.Value(0)),
+                default=db_models.Value(1),
+                output_field=db_models.IntegerField(),
+            ), "stock_ratio")
         )
 
-        out_of_stock_count = low_stock_variants.filter(stock=0).count()
+        low_stock_variants = list(low_stock_variants)
+        for variant in low_stock_variants:
+            variant.stock_bar_pct = min(variant.stock_ratio * 100, 100)
+
+        out_of_stock_count = sum(variant.stock == 0 for variant in low_stock_variants)
 
         return render(
             request,
             "medicine/low_stock.html",
             {
                 "variants": low_stock_variants,
-                "count": low_stock_variants.count(),
+                "count": len(low_stock_variants),
                 "out_of_stock_count": out_of_stock_count,
             },
         )
@@ -610,7 +667,10 @@ class VendorListView(LoginRequiredMixin, StaffRequiredMixin, View):
     login_url = "doctor:login"
 
     def get(self, request):
-        vendors = Vendor.objects.all().order_by("name")
+        vendors = Vendor.objects.annotate(
+            purchase_count=Count("purchase", distinct=True),
+            last_purchase_date=Max("purchase__date"),
+        ).order_by("name")
         return render(request, "medicine/vendor_list.html", {"vendors": vendors})
 
 
@@ -712,6 +772,22 @@ class PurchaseListView(LoginRequiredMixin, StaffRequiredMixin, View):
             total_spending=db_models.Sum("total_amount"),
             total_purchases=db_models.Count("id"),
         )
+        today = timezone.localdate()
+        month_spending = Purchase.objects.filter(
+            date__year=today.year, date__month=today.month
+        ).aggregate(total=db_models.Sum("total_amount"))["total"] or 0
+        all_purchases_exist = Purchase.objects.exists()
+
+        def indian_amount(value):
+            rounded = str(int(round(float(value or 0))))
+            if len(rounded) <= 3:
+                return rounded
+            head = rounded[:-3]
+            groups = []
+            while head:
+                groups.insert(0, head[-2:])
+                head = head[:-2]
+            return ",".join(groups + [rounded[-3:]])
 
         paginator = Paginator(purchases, 20)
         page_number = request.GET.get("page")
@@ -724,7 +800,11 @@ class PurchaseListView(LoginRequiredMixin, StaffRequiredMixin, View):
             "purchase_date": purchase_date,
             "status": status,
             "total_purchases": stats["total_purchases"] or 0,
-            "total_spending": stats["total_spending"] or 0,
+            "total_spending": indian_amount(stats["total_spending"]),
+            "total_spending_value": stats["total_spending"] or 0,
+            "month_spending": indian_amount(month_spending),
+            "month_spending_value": month_spending,
+            "all_purchases_exist": all_purchases_exist,
         }
 
         return render(request, "medicine/purchase_list.html", context)
@@ -1248,7 +1328,8 @@ class MedicineTypeListView(LoginRequiredMixin, StaffRequiredMixin, View):
             MedicineType.objects.annotate(medicine_count=Count("medicines"))
             .order_by("sort_order", "name")
         )
-        return render(request, "medicine/medicine_types.html", {"types": types})
+        next_sort_order = (MedicineType.objects.order_by("-sort_order").values_list("sort_order", flat=True).first() or 0) + 1
+        return render(request, "medicine/medicine_types.html", {"types": types, "next_sort_order": next_sort_order})
 
     def post(self, request):
         name = request.POST.get("name", "").strip()

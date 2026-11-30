@@ -1,9 +1,9 @@
 {% extends "doctor/main.html" %}
 {% block title %}Upload Old Data{% endblock %}
+{% block page_title %}Old Data{% endblock %}
 {% block content %}
 {% load static %}
-<main class="main-content" id="mainContent">
-    <div class="patient-form-shell">
+<main class="main-content old-data-page" id="mainContent">
 
         <!-- Page Header -->
         <div class="d-flex justify-content-between align-items-center gap-3 mb-4">
@@ -13,6 +13,8 @@
             </div>
         </div>
 
+    <div class="row g-4">
+        <div class="col-lg-7">
         <!-- Form Card -->
         <div class="card border-0 shadow-sm">
             <div class="card-header d-flex align-items-center gap-2" style="font-size:0.98rem; font-weight:700;">
@@ -70,7 +72,21 @@
                         <label for="document" class="form-label" style="font-size:0.85rem; font-weight:600;">
                             Document (PDF, Image, etc) <span class="text-danger">*</span>
                         </label>
-                        <input type="file" class="form-control" id="document" name="document" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx" required>
+                        <label class="drop-zone" for="document" id="dropZone">
+                            <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                            <span>Drag &amp; drop a file here or <u>browse</u></span>
+                            <small>PDF, JPG, PNG, GIF, WEBP, DOC, DOCX · max {{ max_document_upload_size|filesizeformat }}</small>
+                            <input type="file" class="drop-zone-input" id="document" name="document" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx" required>
+                        </label>
+                        <div class="file-chip" id="fileChip" hidden>
+                            <img class="file-thumbnail" id="fileThumbnail" alt="" hidden>
+                            <i class="bi bi-file-earmark file-chip-icon" id="fileChipIcon" aria-hidden="true"></i>
+                            <span class="file-chip-name" id="fileChipName"></span>
+                            <span class="file-chip-size" id="fileChipSize"></span>
+                            <button type="button" class="file-chip-clear" id="clearFile" aria-label="Remove selected file">
+                                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                            </button>
+                        </div>
                         <div class="invalid-feedback">Please select a file to upload.</div>
                     </div>
 
@@ -81,6 +97,58 @@
                         </button>
                     </div>
                 </form>
+            </div>
+        </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card recent-uploads-card">
+                <div class="card-header d-flex align-items-center gap-2">
+                    <i class="bi bi-clock-history"></i> Recent Uploads
+                </div>
+                <div class="card-body p-0">
+                    {% if recent_uploads %}
+                    <div class="recent-uploads-list">
+                        {% for document in recent_uploads %}
+                        <div class="recent-upload-row">
+                            <span class="recent-upload-avatar">
+                                {% if document.family_member %}
+                                    {{ document.family_member.name|slice:":1"|upper }}
+                                {% else %}
+                                    {{ document.patient.user.get_full_name|default:document.patient.user.username|slice:":1"|upper }}
+                                {% endif %}
+                            </span>
+                            <div class="recent-upload-copy">
+                                <div class="recent-upload-patient">
+                                    {% if document.family_member %}
+                                        {{ document.family_member.name }}
+                                    {% else %}
+                                        {{ document.patient.user.get_full_name|default:document.patient.user.username }}
+                                    {% endif %}
+                                </div>
+                                <div class="recent-upload-file" title="{{ document.original_name }}">
+                                    {% if document.original_name|lower|slice:"-4:" == ".pdf" %}
+                                        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                                    {% elif document.original_name|lower|slice:"-4:" == ".jpg" or document.original_name|lower|slice:"-5:" == ".jpeg" or document.original_name|lower|slice:"-4:" == ".png" or document.original_name|lower|slice:"-4:" == ".gif" or document.original_name|lower|slice:"-5:" == ".webp" %}
+                                        <i class="bi bi-file-earmark-image" aria-hidden="true"></i>
+                                    {% else %}
+                                        <i class="bi bi-file-earmark" aria-hidden="true"></i>
+                                    {% endif %}
+                                    <span>{{ document.original_name }}</span>
+                                </div>
+                                <div class="recent-upload-date">{{ document.uploaded_at|date:"d M Y" }}</div>
+                            </div>
+                            <a class="recent-upload-view" href="{{ document.file.url }}" target="_blank" rel="noopener noreferrer">View</a>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <div class="recent-uploads-empty">
+                        <i class="bi bi-file-earmark-x" aria-hidden="true"></i>
+                        <span>No documents uploaded yet</span>
+                    </div>
+                    {% endif %}
+                </div>
             </div>
         </div>
     </div>

@@ -1,35 +1,31 @@
 {% extends "doctor/main.html" %}
 {% block title %}Add Appointment{% endblock %}
+{% block page_title %}Add Appointment{% endblock %}
 {% block content %}
 {% load static %}
-<main class="main-content" id="mainContent">
-    <div class="patient-form-shell">
-
-        <!-- Page Header -->
-        <div class="page-head mb-4">
-            <div>
-                <h2 class="page-title">Schedule Appointment</h2>
-                <p class="page-subtitle">Search patient and fill in the details below to book a slot.</p>
-            </div>
-            <a href="{% url 'appointment:manage_appointments' %}" class="btn-page btn-page-outline">
-                <i class="bi bi-arrow-left me-1"></i> Back to List
-            </a>
+<main class="main-content add-appointment-page" id="mainContent">
+    <div class="page-head mb-4">
+        <div>
+            <h2 class="page-title">Schedule Appointment</h2>
+            <p class="page-subtitle">Search patient and fill in the details below to book a slot.</p>
         </div>
+        <a href="{% url 'appointment:manage_appointments' %}" class="btn-page btn-page-outline">
+            <i class="bi bi-arrow-left me-1"></i> Back to List
+        </a>
+    </div>
 
-        <!-- Form Card -->
-        <div class="card">
-            <div class="card-header d-flex align-items-center gap-2" style="font-size:0.98rem; font-weight:700;">
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header d-flex align-items-center gap-2">
                 <i class="bi bi-calendar-plus-fill"></i> Patient Appointment Form
-            </div>
-            <div class="card-body">
-                <form method="post" novalidate class="needs-validation row g-3">
+                </div>
+                <div class="card-body">
+                <form method="post" novalidate class="needs-validation row g-3" id="appointmentForm">
                     {% csrf_token %}
 
-                    <!-- Section label -->
-                    <div class="col-12">
-                        <div style="font-size:0.78rem; font-weight:700; color:var(--primary-color);">
-                            <i class="bi bi-person-circle"></i> Patient Details
-                        </div>
+                    <div class="col-12 form-step">
+                        <span class="step-no">1</span> Patient Details
                     </div>
 
                     <!-- Patient Search Input -->
@@ -90,11 +86,8 @@
                         </div>
                     </div>
 
-                    <!-- Section label -->
-                    <div class="col-12 mt-3">
-                        <div style="font-size:0.78rem; font-weight:700; color:var(--primary-color);">
-                            <i class="bi bi-calendar3"></i> Date &amp; Time
-                        </div>
+                    <div class="col-12 form-step">
+                        <span class="step-no">2</span> Date &amp; Time
                     </div>
 
                     <!-- Date -->
@@ -104,6 +97,10 @@
                         </label>
                         <input type="date" class="form-control" id="id_appointment_date"
                                name="appointment_date" required>
+                        <div class="date-chips" aria-label="Quick appointment dates">
+                            <button type="button" class="date-chip" data-day-offset="0">Today</button>
+                            <button type="button" class="date-chip" data-day-offset="1">Tomorrow</button>
+                        </div>
                         <div class="invalid-feedback">Please select a date.</div>
                     </div>
 
@@ -118,11 +115,8 @@
                         <div class="invalid-feedback">Please select a time slot.</div>
                     </div>
 
-                    <!-- Section label -->
-                    <div class="col-12 mt-3">
-                        <div style="font-size:0.78rem; font-weight:700; color:var(--primary-color);">
-                            <i class="bi bi-chat-left-text"></i> Notes
-                        </div>
+                    <div class="col-12 form-step">
+                        <span class="step-no">3</span> Notes
                     </div>
 
                     <!-- Notes -->
@@ -138,16 +132,48 @@
                     <div class="col-12">
                         <div class="dc-form-footer mt-3">
                             <a href="{% url 'appointment:manage_appointments' %}" class="btn-page btn-page-outline"><i class="bi bi-x-lg"></i> Cancel</a>
-                            <button type="submit" class="btn-page btn-page-primary" id="submitBtn" disabled>
-                                <i class="bi bi-check2-circle"></i> Schedule Appointment
-                            </button>
+                            <div class="submit-action-group bottom-submit-group">
+                                <button type="submit" class="btn-page btn-page-primary bottom-submit-btn" id="submitBtn" disabled>
+                                    <i class="bi bi-check2-circle"></i> Schedule Appointment
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </form>
+                </div>
             </div>
         </div>
 
+        <div class="col-lg-4">
+            <aside class="booking-summary" aria-labelledby="bookingSummaryTitle">
+                <h3 class="booking-summary-title" id="bookingSummaryTitle">
+                    <i class="bi bi-calendar-check-fill" aria-hidden="true"></i> Booking Summary
+                </h3>
+                <div class="bs-row">
+                    <span class="bs-label">Patient</span>
+                    <span class="bs-value bs-patient-value is-empty" id="summaryPatient">Not selected</span>
+                </div>
+                <div class="bs-row">
+                    <span class="bs-label">Date</span>
+                    <span class="bs-value is-empty" id="summaryDate">—</span>
+                </div>
+                <div class="bs-row">
+                    <span class="bs-label">Time</span>
+                    <span class="bs-value is-empty" id="summaryTime">—</span>
+                </div>
+                <div class="bs-row">
+                    <span class="bs-label">Notes</span>
+                    <span class="bs-value is-empty" id="summaryNotes">—</span>
+                </div>
+                <div class="booking-summary-divider"></div>
+                <button type="submit" form="appointmentForm" class="btn-page btn-page-primary summary-submit-btn" id="summarySubmitBtn" disabled>
+                    <i class="bi bi-check2-circle"></i> Schedule Appointment
+                </button>
+                <div class="summary-submit-hint" id="summarySubmitHint">Select patient, date and time to continue</div>
+            </aside>
+        </div>
     </div>
+
 </main>
 
 <style>
@@ -204,5 +230,99 @@
     }
 </style>
 <script src="{% static 'assets/js/add_appointment.js' %}"></script>
+<script>
+    (() => {
+        const dateInput = document.getElementById('id_appointment_date');
+        const dateChips = document.querySelectorAll('.date-chip');
+        const patientSelection = document.getElementById('patient_selection');
+        const patientSearch = document.getElementById('patientSearch');
+        const selectedPatientName = document.getElementById('selectedPatientName');
+        const searchResults = document.getElementById('searchResults');
+        const clearSelectionButton = document.getElementById('clearSelectionBtn');
+        const timeSelect = document.getElementById('id_time_slot');
+        const notesInput = document.getElementById('id_notes');
+        const summaryPatient = document.getElementById('summaryPatient');
+        const summaryDate = document.getElementById('summaryDate');
+        const summaryTime = document.getElementById('summaryTime');
+        const summaryNotes = document.getElementById('summaryNotes');
+        const summarySubmitButton = document.getElementById('summarySubmitBtn');
+        const summarySubmitHint = document.getElementById('summarySubmitHint');
+        if (!dateInput || !dateChips.length) return;
+
+        const localDateValue = offset => {
+            const date = new Date();
+            date.setDate(date.getDate() + offset);
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            return `${date.getFullYear()}-${month}-${day}`;
+        };
+
+        const updateActiveChip = () => {
+            dateChips.forEach(chip => {
+                chip.classList.toggle('active', dateInput.value === localDateValue(Number(chip.dataset.dayOffset)));
+            });
+        };
+
+        const updateValue = (element, value) => {
+            const hasValue = Boolean(value);
+            element.textContent = hasValue ? value : '—';
+            element.classList.toggle('is-empty', !hasValue);
+        };
+
+        const updateSummary = () => {
+            const patientName = patientSelection.value && selectedPatientName.textContent.trim();
+            summaryPatient.replaceChildren();
+            summaryPatient.classList.toggle('is-empty', !patientName);
+            if (patientName) {
+                const avatar = document.createElement('span');
+                avatar.className = 'appt-avatar';
+                avatar.textContent = Array.from(patientName)[0].toUpperCase();
+                const name = document.createElement('span');
+                name.textContent = patientName;
+                summaryPatient.append(avatar, name);
+            } else {
+                summaryPatient.textContent = 'Not selected';
+            }
+
+            let formattedDate = '';
+            if (dateInput.value) {
+                const [year, month, day] = dateInput.value.split('-').map(Number);
+                formattedDate = new Intl.DateTimeFormat('en-GB', {
+                    weekday: 'short', day: '2-digit', month: 'short', year: 'numeric'
+                }).format(new Date(year, month - 1, day));
+            }
+            const selectedTime = timeSelect.value ? timeSelect.selectedOptions[0].textContent.trim() : '';
+            updateValue(summaryDate, formattedDate);
+            updateValue(summaryTime, selectedTime);
+            updateValue(summaryNotes, notesInput.value.trim().slice(0, 80));
+
+            const canSubmit = Boolean(patientName && dateInput.value && timeSelect.value);
+            summarySubmitButton.disabled = !canSubmit;
+            summarySubmitHint.hidden = canSubmit;
+        };
+
+        dateChips.forEach(chip => {
+            chip.addEventListener('click', () => {
+                dateInput.value = localDateValue(Number(chip.dataset.dayOffset));
+                dateInput.dispatchEvent(new Event('change', { bubbles: true }));
+                updateActiveChip();
+            });
+        });
+        dateInput.addEventListener('change', () => {
+            updateActiveChip();
+            updateSummary();
+        });
+        timeSelect.addEventListener('change', updateSummary);
+        notesInput.addEventListener('input', updateSummary);
+        patientSearch.addEventListener('input', updateSummary);
+        patientSelection.addEventListener('change', updateSummary);
+        searchResults.addEventListener('click', event => {
+            if (event.target.closest('.search-result-item')) updateSummary();
+        });
+        clearSelectionButton.addEventListener('click', updateSummary);
+        updateActiveChip();
+        updateSummary();
+    })();
+</script>
 
 {% endblock %}

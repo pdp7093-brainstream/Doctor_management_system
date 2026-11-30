@@ -196,6 +196,11 @@
             const display = cell?.querySelector('.case-no-edit');
             const value = display?.querySelector('.case-no-value');
             if (value) value.textContent = result.case_no;
+            const addLink = display?.querySelector('.case-no-add');
+            if (addLink) addLink.hidden = true;
+            const editIcon = display?.querySelector('.bi-pencil');
+            if (editIcon) editIcon.hidden = false;
+            display?.classList.remove('is-empty');
             editor.remove();
             if (display) {
                 display.hidden = false;

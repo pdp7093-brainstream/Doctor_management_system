@@ -2,9 +2,10 @@
 {% load hashid_tags %}
 {% load static %}
 {% block title %}Low Stock Alert - Medicine Store{% endblock %}
+{% block page_title %}Low Stock Alert{% endblock %}
 {% block content %}
 
-<main class="main-content" id="mainContent">
+<main class="main-content lowstock-page" id="mainContent">
 
     <!-- Page Head -->
     <div class="page-head">
@@ -18,10 +19,10 @@
     </div>
 
     <!-- Stats -->
-    <div class="row g-3 mb-4">
-        <div class="col-md-4"><div class="dc-card dc-card-body"><div class="fs-4 fw-bold dc-mono">{{ count }}</div><div class="dc-muted">Total Low Stock</div></div></div>
-        <div class="col-md-4"><div class="dc-card dc-card-body"><div class="fs-4 fw-bold dc-mono">{{ variants|length }}</div><div class="dc-muted">Variants Affected</div></div></div>
-        <div class="col-md-4"><div class="dc-card dc-card-body"><div class="fs-4 fw-bold dc-mono">{{ out_of_stock_count }}</div><div class="dc-muted">Out of Stock</div></div></div>
+    <div class="row g-4 mb-4 dashboard-stats lowstock-stats">
+        <div class="col-md-4 dashboard-stat-item"><div class="stat-card"><div class="stat-content"><div class="stat-number" data-count="{{ count }}">{{ count }}</div><div class="stat-label">Total Low Stock</div></div><div class="stat-icon warning"><i class="bi bi-exclamation-triangle"></i></div></div></div>
+        <div class="col-md-4 dashboard-stat-item"><div class="stat-card success"><div class="stat-content"><div class="stat-number" data-count="{{ variants|length }}">{{ variants|length }}</div><div class="stat-label">Variants Affected</div></div><div class="stat-icon success"><i class="bi bi-box-seam"></i></div></div></div>
+        <div class="col-md-4 dashboard-stat-item"><div class="stat-card danger{% if out_of_stock_count > 0 %} is-danger{% endif %}"><div class="stat-content"><div class="stat-number{% if out_of_stock_count > 0 %} has-out-stock{% endif %}" data-count="{{ out_of_stock_count }}">{{ out_of_stock_count }}</div><div class="stat-label">Out of Stock</div></div><div class="stat-icon danger"><i class="bi bi-x-octagon"></i></div></div></div>
     </div>
 
     <!-- Table -->
@@ -44,11 +45,11 @@
                 </thead>
                 <tbody>
                     {% for v in variants %}
-                    <tr>
+                    <tr{% if v.stock == 0 %} class="is-out"{% endif %}>
                         <td class="col-index">{{ forloop.counter }}</td>
                         <td data-label="Medicine"><span class="dc-name">{{ v.medicine.name }}</span></td>
                         <td class="dc-muted" data-label="Pack Size">{{ v.power }}</td>
-                        <td class="text-end dc-mono" data-label="Current Stock">{{ v.stock }}</td>
+                        <td class="text-end dc-mono" data-label="Current Stock">{{ v.stock }}<div class="stock-bar"><span style="width:{{ v.stock_bar_pct }}%"></span></div></td>
                         <td class="text-end dc-mono" data-label="Low Alert At">{{ v.low_stock_alert }}</td>
                         <td data-label="Status">
                             {% if v.stock == 0 %}
@@ -58,17 +59,15 @@
                             {% endif %}
                         </td>
                         <td class="col-actions text-end" data-label="Action">
-                            <div class="action-btns">
                             {% if v.is_ordered %}
                             <a href="{% url 'medicine:purchase_detail' v.pending_purchase_id|hid %}" class="btn-act btn-act-view" title="View" aria-label="View">
                                 <i class="bi bi-eye"></i>
                             </a>
                             {% else %}
-                            <a href="{% url 'medicine:add_purchase' %}?variant={{ v.pk }}" class="btn-act btn-act-edit" title="Order" aria-label="Order">
-                                <i class="bi bi-cart-plus"></i>
+                            <a href="{% url 'medicine:add_purchase' %}?variant={{ v.pk }}" class="btn-restock">
+                                <i class="bi bi-cart-plus"></i> Restock
                             </a>
                             {% endif %}
-                            </div>
                         </td>
                     </tr>
                     {% empty %}
@@ -86,5 +85,21 @@
     </div>
 
 </main>
+
+<script>
+document.querySelectorAll('.lowstock-page .stat-number').forEach(number => {
+    const target = Number(number.dataset.count || 0);
+    if (!Number.isFinite(target) || target === 0) return;
+    const start = performance.now();
+    const duration = 800;
+    const animate = now => {
+        const progress = Math.min((now - start) / duration, 1);
+        number.textContent = Math.floor(target * progress).toLocaleString();
+        if (progress < 1) requestAnimationFrame(animate);
+        else number.textContent = target.toLocaleString();
+    };
+    requestAnimationFrame(animate);
+});
+</script>
 
 {% endblock %}

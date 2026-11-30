@@ -2,6 +2,7 @@
 {% load static %}
 {% load hashid_tags %}
 {% block title %}Manage Patients{% endblock %}
+{% block page_title %}Patients{% endblock %}
 
 {% block content %}
 
@@ -44,7 +45,7 @@
     }
 </style>
 
-<main class="main-content" id="mainContent">
+<main class="main-content patients-page" id="mainContent">
 
     <!-- Page Header -->
     <div class="page-head">
@@ -156,9 +157,10 @@
                     <tr class="patient-row{% if not p.phone and not p.gender %} no-meta{% endif %}">
                         <td class="col-index">{{ page_obj.start_index|add:forloop.counter0 }}</td>
                         <td class="case-no-cell" data-label="Case No.">
-                            <button type="button" class="case-no-edit" data-url="{% url 'doctor:update_case_no' p.type p.id|hid %}" aria-label="Edit case number">
-                                <span class="case-no-value">{% if p.case_no %}{{ p.case_no }}{% else %}—{% endif %}</span>
-                                <i class="bi bi-pencil" aria-hidden="true"></i>
+                            <button type="button" class="case-no-edit{% if not p.case_no %} is-empty{% endif %}" data-url="{% url 'doctor:update_case_no' p.type p.id|hid %}" aria-label="{% if p.case_no %}Edit case number{% else %}Add case number{% endif %}">
+                                <span class="case-no-value" {% if not p.case_no %}hidden{% endif %}>{% if p.case_no %}{{ p.case_no }}{% else %}—{% endif %}</span>
+                                {% if not p.case_no %}<span class="case-no-add">+ Add</span>{% endif %}
+                                <i class="bi bi-pencil" aria-hidden="true" {% if not p.case_no %}hidden{% endif %}></i>
                             </button>
                         </td>
                         <td class="col-patient-name" data-label="Name">
@@ -198,39 +200,37 @@
                             {% if p.phone %}{{ p.phone }}{% else %}<span class="dc-muted">—</span>{% endif %}
                         </td>
 
-                        <td class="col-actions text-end col-patient-actions" data-label="Actions">
+                        <td class="col-actions text-end col-patient-actions actions-cell" data-label="Actions">
                             <div class="action-btns">
-                                <a href="{% url 'doctor:view_patient' p.type p.id|hid %}" class="btn-act btn-act-view" title="View" aria-label="View">
-                                    <i class="bi bi-eye"></i>
-                                </a>
-
-                                {% if p.type == 'main' %}
-                                {% if p.email and p.login_status != 'active' %}
-                                <form method="post" action="{% url 'doctor:send_patient_invite' p.id|hid %}" class="d-inline">
-                                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-                                    <button type="submit" class="btn-act" title="{% if p.login_status == 'invited' %}Resend login invite{% else %}Send login invite{% endif %}" aria-label="Send login invite"><i class="bi bi-envelope-arrow-up"></i></button>
-                                </form>
-                                {% endif %}
-                                <a href="{% url 'doctor:edit_patient' p.id|hid %}" class="btn-act btn-act-edit" title="Edit" aria-label="Edit">
-                                    <i class="bi bi-pencil"></i>
-                                </a>
-                                <form method="post" action="{% url 'doctor:delete_patient' p.id|hid %}">
-                                    {% csrf_token %}
-                                    <button type="button" class="btn-act btn-act-delete delete-btn" data-type="patient" title="Delete" aria-label="Delete">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
-                                {% else %}
-                                <a href="{% url 'doctor:edit_family' p.id|hid %}" class="btn-act btn-act-edit" title="Edit" aria-label="Edit">
-                                    <i class="bi bi-pencil"></i>
-                                </a>
-                                <form method="post" action="{% url 'doctor:delete_family' p.id|hid %}">
-                                    {% csrf_token %}
-                                    <button type="button" class="btn-act btn-act-delete delete-btn" data-type="family member" title="Delete" aria-label="Delete">
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </form>
-                                {% endif %}
+                                <span class="act-slot">
+                                    {% if p.type == 'main' and p.email and p.login_status != 'active' %}
+                                    <form method="post" action="{% url 'doctor:send_patient_invite' p.id|hid %}">
+                                        {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                                        <button type="submit" class="btn-act btn-act-invite" title="{% if p.login_status == 'invited' %}Resend login invite{% else %}Send login invite{% endif %}" aria-label="Send login invite"><i class="bi bi-envelope-arrow-up"></i></button>
+                                    </form>
+                                    {% else %}<span class="act-placeholder" aria-hidden="true"></span>{% endif %}
+                                </span>
+                                <span class="act-slot">
+                                    <a href="{% url 'doctor:view_patient' p.type p.id|hid %}" class="btn-act btn-act-view" title="View" aria-label="View"><i class="bi bi-eye"></i></a>
+                                </span>
+                                <span class="act-slot">
+                                    {% if p.type == 'main' %}
+                                    <a href="{% url 'doctor:edit_patient' p.id|hid %}" class="btn-act btn-act-edit" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></a>
+                                    {% else %}
+                                    <a href="{% url 'doctor:edit_family' p.id|hid %}" class="btn-act btn-act-edit" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></a>
+                                    {% endif %}
+                                </span>
+                                <span class="act-slot">
+                                    {% if p.type == 'main' %}
+                                    <form method="post" action="{% url 'doctor:delete_patient' p.id|hid %}">
+                                        {% csrf_token %}<button type="button" class="btn-act btn-act-delete delete-btn" data-type="patient" title="Delete" aria-label="Delete"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                    {% else %}
+                                    <form method="post" action="{% url 'doctor:delete_family' p.id|hid %}">
+                                        {% csrf_token %}<button type="button" class="btn-act btn-act-delete delete-btn" data-type="family member" title="Delete" aria-label="Delete"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                    {% endif %}
+                                </span>
                             </div>
                         </td>
                     </tr>

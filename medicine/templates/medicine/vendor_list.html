@@ -2,9 +2,15 @@
 {% load hashid_tags %}
 {% load static %}
 {% block title %}Manage Vendors - Medicine Store{% endblock %}
+{% block page_title %}Vendors{% endblock %}
 {% block content %}
 
-<main class="main-content" id="mainContent">
+<style>
+    .vendors-page .vendor-contact { color: #14281A; text-decoration: none; }
+    .vendors-page .vendor-contact:hover { color: #015315; text-decoration: none; }
+</style>
+
+<main class="main-content vendors-page" id="mainContent">
 
     <!-- Page Header -->
     <div class="page-head">
@@ -34,6 +40,7 @@
                         <th>Vendor Name</th>
                         <th>Phone</th>
                         <th>Email</th>
+                        <th>PURCHASES</th>
                         <th>Address</th>
                         <th class="col-actions text-end">Actions</th>
                     </tr>
@@ -56,7 +63,7 @@
 
                         <td data-label="Phone">
                             {% if vendor.phone %}
-                            <a href="tel:{{ vendor.phone }}" class="text-decoration-none text-dark dc-mono">
+                            <a href="tel:{{ vendor.phone }}" class="vendor-contact dc-mono">
                                 <i class="bi bi-telephone me-1 dc-muted"></i>{{ vendor.phone }}
                             </a>
                             {% else %}
@@ -66,9 +73,17 @@
 
                         <td data-label="Email">
                             {% if vendor.email %}
-                            <a href="mailto:{{ vendor.email }}" class="text-decoration-none text-dark">
+                            <a href="mailto:{{ vendor.email }}" class="vendor-contact">
                                 <i class="bi bi-envelope me-1 dc-muted"></i>{{ vendor.email }}
                             </a>
+                            {% else %}
+                            <span class="dc-muted">—</span>
+                            {% endif %}
+                        </td>
+
+                        <td data-label="Purchases">
+                            {% if vendor.purchase_count %}
+                            <span>{{ vendor.purchase_count }}</span><span class="dc-muted"> · last {{ vendor.last_purchase_date|date:"j M" }}</span>
                             {% else %}
                             <span class="dc-muted">—</span>
                             {% endif %}

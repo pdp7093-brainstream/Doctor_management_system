@@ -54,6 +54,7 @@ function renderParentItems(items){
             addressField.style.display = 'none';
             modeText.innerHTML = ` Parent selected — this person will be added as a <strong>family member</strong> of <strong>${btn.dataset.name || btn.textContent}</strong>. No separate login will be created.`;
             submitText.textContent = 'Save Family Member';
+            if (window.updatePatientPreview) window.updatePatientPreview();
             clearParentSuggestions();
         });
         parentSuggestions.appendChild(btn);
@@ -71,6 +72,7 @@ parentSearch && parentSearch.addEventListener('input', function(){
     addressField.style.display = 'block';
     modeText.innerHTML = ` No parent selected — this person will be added as a <strong>main patient</strong>. Add an email only if they need an online login.`;
     submitText.textContent = 'Save Patient';
+    if (window.updatePatientPreview) window.updatePatientPreview();
 
     const q = this.value.trim();
     if(!q || q.length < 2){ clearParentSuggestions(); return; }

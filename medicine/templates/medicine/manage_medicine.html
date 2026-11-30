@@ -2,6 +2,7 @@
 {% load hashid_tags %}
 {% load static %}
 {% block title %}Manage Medicines{% endblock %}
+{% block page_title %}Medicine Store{% endblock %}
 {% block content %}
 
 <style>
@@ -96,6 +97,17 @@
     .medicine-filter-chip { display: inline-flex; align-items: center; gap: .35rem; padding: .3rem .6rem; border: 1px solid #dce9dc; border-radius: 999px; background: #f5f8f5; color: #344638; font-size: .8rem; text-decoration: none; }
     .medicine-filter-chip:hover { background: #eaf4ea; color: #015315; }
     .medicine-clear-filters { color: #015315; font-size: .85rem; font-weight: 600; }
+    .pharmacy-banner {
+        border-radius: 18px; padding: 26px 28px; margin-bottom: 20px; color: #fff; display: flex;
+        justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+        background: linear-gradient(90deg, rgba(1,40,12,.92), rgba(1,58,15,.70) 55%, rgba(1,58,15,.35)),
+                    url("{% static 'assets/img/portal/pharmacy-bg.webp' %}") center/cover no-repeat;
+    }
+    .pharmacy-banner .page-title { color: #fff; font-family: "Cormorant Garamond", serif; font-size: 2rem; font-weight: 700; margin: 0; }
+    .pharmacy-banner .page-subtitle { color: rgba(255,255,255,.82); margin: 4px 0 0; }
+    .pharmacy-banner .btn-page-primary { background: #FD6801; border-color: #FD6801; color: #fff; border-radius: 50px; }
+    .add-variant-pill { font-size: .75rem; font-weight: 600; color: #C2560A; background: #FFF1E5; border-radius: 50px; padding: 3px 10px; text-decoration: none; }
+    .medicine-inactive-pill { display: inline-block; border-radius: 50px; padding: 3px 10px; background: #F1F3EF; color: #7A867D; font-size: .75rem; font-weight: 600; }
     @media (max-width: 767.98px) {
         .medicine-filter-panel {
             position: static;
@@ -108,7 +120,7 @@
 <main class="main-content" id="mainContent">
 
     <!-- Page Header -->
-    <div class="page-head">
+    <div class="pharmacy-banner">
         <div>
             <h2 class="page-title">Medicine Store</h2>
             <p class="page-subtitle">Manage inventory, variants and stock levels.</p>
@@ -116,6 +128,13 @@
         <a href="{% url 'medicine:add_medicine' %}" class="btn-page btn-page-primary">
             <i class="bi bi-plus-lg"></i> Add Medicine
         </a>
+    </div>
+
+    <div class="appt-tabs" aria-label="Filter medicines by stock">
+        <a class="appt-tab{% if not selected_stock_tab %} active{% endif %}" href="{{ stock_tab_urls.all }}">All <span>{{ medicine_tab_counts.all }}</span></a>
+        <a class="appt-tab{% if selected_stock_tab == 'low' %} active{% endif %}" href="{{ stock_tab_urls.low }}">Low stock <span>{{ medicine_tab_counts.low }}</span></a>
+        <a class="appt-tab{% if selected_stock_tab == 'out' %} active{% endif %}" href="{{ stock_tab_urls.out }}">Out of stock <span>{{ medicine_tab_counts.out }}</span></a>
+        <a class="appt-tab{% if selected_stock_tab == 'noprice' %} active{% endif %}" href="{{ stock_tab_urls.noprice }}">No price <span>{{ medicine_tab_counts.noprice }}</span></a>
     </div>
 
     <!-- Table Card -->
@@ -204,7 +223,6 @@
                         <th>Type</th>
                         <th>Company</th>
                         <th>Variants</th>
-                        <th>Status</th>
                         <th class="col-actions text-end">Actions</th>
                     </tr>
                 </thead>
@@ -213,7 +231,7 @@
                     <!-- Main Row -->
                     <tr class="medicine-main-row" data-incomplete="{% if not medicine.variant_count %}true{% else %}false{% endif %}"{% if medicine.variant_count %} data-target="variant-row-{{ medicine.pk }}" onclick="toggleVariants('variant-row-{{ medicine.pk }}', this)" title="Click to view variants"{% endif %}>
                         <td class="col-num">{% if medicines.start_index %}{{ medicines.start_index|add:forloop.counter0 }}{% else %}{{ forloop.counter }}{% endif %}</td>
-                        <td data-label="Medicine Name"><span class="dc-name">{{ medicine.name }}</span></td>
+                        <td data-label="Medicine Name"><span class="dc-name">{{ medicine.name }}</span>{% if not medicine.is_active %} <span class="medicine-inactive-pill">Inactive</span>{% endif %}</td>
                         <td class="dc-muted" data-label="Short Name">{{ medicine.short_name|default:"—" }}</td>
                         <td data-label="Type"><span class="dc-badge grey">{{ medicine.medicine_type.name|default:"—" }}</span></td>
                         <td data-label="Company">{% if medicine.company %}{{ medicine.company }}{% else %}<span class="dc-muted">—</span>{% endif %}</td>
@@ -224,14 +242,7 @@
                                 <i class="bi bi-chevron-down"></i>
                             </span>
                             {% else %}
-                            <a href="{% url 'medicine:edit_medicine' medicine.id|hid %}" class="incomplete-badge" title="Add a pack size and price">Add pack &amp; price</a>
-                            {% endif %}
-                        </td>
-                        <td data-label="Status">
-                            {% if medicine.is_active %}
-                            <span class="dc-badge green">Active</span>
-                            {% else %}
-                            <span class="dc-badge red">Inactive</span>
+                            <a href="{% url 'medicine:edit_medicine' medicine.id|hid %}" class="add-variant-pill" title="Add a pack size and price">+ Add</a>
                             {% endif %}
                         </td>
                         <td class="col-actions text-end" data-label="Actions" onclick="event.stopPropagation();">
@@ -277,7 +288,7 @@
 
                     {% empty %}
                     <tr>
-                        <td colspan="8" class="dc-empty">
+                        <td colspan="7" class="dc-empty">
                             <i class="bi bi-capsule"></i>
                             No medicines found.
                             <a href="{% url 'medicine:add_medicine' %}" style="color:var(--primary-color); font-weight:600;">Add one now</a>.

@@ -2,6 +2,7 @@
 {% load hashid_tags %}
 {% load static %}
 {% block title %}Add Medicine - {% if request.user.innermember.role == 'biller' %}Billing Dashboard{% else %}Doctor Dashboard{% endif %}{% endblock %}
+{% block page_title %}Add Medicine{% endblock %}
 {% block content %}
 <main class="main-content" id="mainContent">
     <div class="dc-form-shell">
@@ -15,13 +16,15 @@
             </a>
         </div>
 
+        <div class="row g-4 align-items-start">
+        <div class="col-lg-8">
         <div class="dc-card">
             <form method="POST" action="{% url 'medicine:add_medicine' %}" class="patient-form-grid"
                 id="addMedicineForm">
                 {% csrf_token %}
                 <div class="dc-card-body">
                     <section class="dc-section">
-                        <h3 class="dc-section-title"><i class="bi bi-capsule"></i> Medicine details</h3>
+                        <h3 class="dc-section-title form-step"><span class="step-no">1</span> Medicine Details</h3>
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="dc-label" for="medicine-name">Medicine Name <span class="dc-muted">*</span></label>
@@ -82,7 +85,7 @@
                     <section class="dc-section">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                             <div>
-                                <h3 class="dc-section-title mb-1"><i class="bi bi-box-seam"></i> Variants</h3>
+                                <h3 class="dc-section-title form-step mb-1"><span class="step-no">2</span> Variants</h3>
                                 <p class="dc-muted small mb-0">Pack size, pricing, stock, units and dates.</p>
                             </div>
                             <button type="button" id="addVariantBtn" class="btn-ghost">
@@ -244,17 +247,35 @@
                     </section>
                 </div>
 
-                <div class="dc-form-footer">
+                <div class="dc-form-footer medicine-bottom-actions">
                     <a href="{% url 'medicine:manage_medicine' %}" class="btn-ghost">Cancel</a>
                     <button type="submit" class="btn btn-primary">Save Medicine</button>
                 </div>
             </form>
+        </div>
+        </div>
+        <div class="col-lg-4">
+            <aside class="dc-card booking-summary medicine-summary-card">
+                <div class="dc-card-body">
+                    <h3 class="booking-summary-title">Medicine Summary</h3>
+                    <div class="medicine-summary-name" id="summaryMedicineName">New medicine</div>
+                    <div class="medicine-summary-meta"><span id="summaryShortName"></span><span id="summaryMedicineType">Type not selected</span><span id="summaryCompany">Company not set</span></div>
+                    <div class="booking-summary-divider"></div>
+                    <div class="bs-row"><strong>Variants</strong></div>
+                    <div id="medicineSummaryVariants"></div>
+                    <button type="submit" form="addMedicineForm" class="btn btn-primary medicine-summary-save">Save Medicine</button>
+                </div>
+            </aside>
+        </div>
         </div>
     </div>
 </main>
 
 <style>
 /* Professional Variant Cards Styling */
+.main-content:has(#variantsContainer) .dc-form-shell { width: 100%; max-width: none; }
+.form-step { display:flex; align-items:center; gap:10px; }
+.form-step .step-no { width:30px; height:30px; display:inline-flex; flex:0 0 30px; align-items:center; justify-content:center; border-radius:50%; background:#EAF5EC; color:#015315; font-size:.85rem; font-weight:700; }
 #variantsContainer { display: flex; flex-direction: column; gap: 16px; }
 .vcard { background: #ffffff; border: 1px solid #DCEBDC; border-radius: 14px; padding: 20px 22px; box-shadow: 0 2px 10px rgba(1, 83, 21, 0.05); transition: border-color 0.2s ease, box-shadow 0.2s ease; position: relative; }
 .vcard:hover { border-color: #C2DFC2; box-shadow: 0 4px 14px rgba(1, 83, 21, 0.08); }
@@ -274,11 +295,29 @@
 .vcard .stock-preview { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: 8px; background: #EAF4EA; color: #015315; font-size: 13px; font-weight: 500; border: 1px solid #CFE3CF; width: 100%; }
 .vcard .stock-preview i { font-size: 15px; color: #015315; }
 .vcard .stock-preview .preview-text { font-weight: 700; color: #015315; }
+.medicine-summary-card { position: static; }
+.medicine-summary-name { font: 700 1.3rem "Cormorant Garamond", serif; color: #14281A; }
+.medicine-summary-meta { display: flex; flex-direction: column; gap: 5px; color: #8a968d; font-size: .82rem; }
+.medicine-summary-meta #summaryShortName:not(:empty) { display: inline-flex; align-self: flex-start; padding: 2px 9px; border-radius: 50px; background: #F1F3EF; color: #6b7d70; }
+.medicine-summary-variant { padding: 8px 0; border-bottom: 1px solid #EEF2EC; font-size: .82rem; }
+.medicine-summary-variant:last-child { border-bottom: 0; }
+.medicine-margin { display: inline-block; margin: 4px 0 0; padding: 2px 8px; border-radius: 50px; font-size: .7rem; font-weight: 600; }
+.medicine-margin.good { background: #E6F4EA; color: #0F6B2B; }
+.medicine-margin.bad { background: #FDECEA; color: #B3261E; }
+.medicine-margin.free { background: #F1F3EF; color: #7A867D; }
+.medicine-summary-save { width: 100%; border-radius: 50px; margin-top: 18px; }
+.medicine-live-total, .medicine-date-hint { display:block; margin-top:4px; font-size:.75rem; }
+.medicine-live-total { color:#7A867D; }
+.medicine-date-hint.error { color:#D93025; }
+.medicine-date-hint.soon { color:#C2560A; }
+@media (min-width: 992px) { .medicine-summary-card { position: sticky; top: 100px; } .medicine-bottom-actions button[type="submit"] { display:none; } }
+@media (max-width: 991.98px) { .medicine-summary-card { margin-top: 0; } }
 @media (max-width: 575px) { .vcard { padding: 14px 16px; } }
 </style>
 {% endblock %}
 
 {% block page_scripts %}
+<script src="{% static 'assets/js/medicine_summary.js' %}?v={% now 'U' %}"></script>
 <script>
   const UNIT_CHOICES = [
     {% for value, label in unit_choices %}

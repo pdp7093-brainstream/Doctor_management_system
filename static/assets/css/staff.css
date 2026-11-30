@@ -106,3 +106,18 @@
             display: none;
         }
     }
+
+    .staff-members-page .dc-card.is-pending .pending-doctor-count {
+        background: #FFF1E5 !important;
+        color: #C2560A !important;
+    }
+    .staff-members-page .pending-approval-actions { display: inline-flex; align-items: center; gap: 6px; }
+    .staff-members-page .staff-approval-pill {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        padding: 6px 14px; border-radius: 50px; font-size: .8rem; font-weight: 600;
+        line-height: 1.25; cursor: pointer; transition: all .2s ease;
+    }
+    .staff-members-page .staff-approval-pill.approve { border: 1px solid #015315; background: #015315; color: #fff; }
+    .staff-members-page .staff-approval-pill.approve:hover { background: #013A0F; border-color: #013A0F; }
+    .staff-members-page .staff-approval-pill.reject { border: 1px solid #E3E8E1; background: #fff; color: #B3261E; }
+    .staff-members-page .staff-approval-pill.reject:hover { background: #FDECEA; border-color: #D93025; color: #B3261E; }

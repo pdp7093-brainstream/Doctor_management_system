@@ -2,15 +2,22 @@
 {% load static %}
 {% load hashid_tags %}
 {% block title %}Doctor Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
 {% block content %}
 
 
 <main class="main-content" id="mainContent">
 
-    <div class="page-header">
+    <div class="dash-hero">
+        <span class="sb-shloka">आरोग्यं परमं भाग्यम्</span>
         {% firstof clinic.doctor_name request.user.username as doctor_name %}
-        <h2 class="page-title">Welcome Back, {% if doctor_name|slice:":2"|lower == "dr" %}{{ doctor_name }}{% else %}Dr. {{ doctor_name }}{% endif %}</h2>
-        <p class="page-subtitle">Here's what's happening with your practice today</p>
+        <h1 class="dash-hero-title"><span id="dashGreeting">Welcome</span>, {% if doctor_name|slice:":2"|lower == "dr" %}{{ doctor_name }}{% else %}Dr. {{ doctor_name }}{% endif %}</h1>
+        <p class="dash-hero-sub">{% now "l, j F Y" %} · Here's what's happening at the clinic today</p>
+        <div class="dash-hero-actions">
+            <a href="{% url 'appointment:add_appointment' %}" class="dh-btn dh-btn-primary"><i class="bi bi-plus-lg"></i> New Appointment</a>
+            <a href="{% url 'doctor:manage_patients' %}" class="dh-btn"><i class="bi bi-people"></i> Patients</a>
+            <a href="{% url 'doctor:therapy:therapy_sessions' %}" class="dh-btn"><i class="bi bi-droplet"></i> Therapy Sessions</a>
+        </div>
     </div>
 
     <!-- Stat Cards -->
@@ -163,7 +170,13 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center text-muted py-4">No appointments today</td>
+                        <td colspan="6">
+                            <div class="dash-empty">
+                                <i class="bi bi-calendar2-heart"></i>
+                                <p>No appointments today</p>
+                                <a href="{% url 'appointment:add_appointment' %}" class="dh-btn dh-btn-primary">+ New Appointment</a>
+                            </div>
+                        </td>
                     </tr>
                     {% endfor %}
                 </tbody>

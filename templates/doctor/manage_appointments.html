@@ -1,6 +1,7 @@
 {% extends "doctor/main.html" %}
 {% load hashid_tags %}
 {% block title %}Manage Appointments{% endblock %}
+{% block page_title %}Appointments{% endblock %}
 {% block content %}
 {% load static %}
 
@@ -72,7 +73,7 @@
     }
 </style>
 
-<main class="main-content" id="mainContent">
+<main class="main-content appt-page" id="mainContent">
 
     <!-- Page Header -->
     <div class="page-head mb-4">
@@ -86,9 +87,17 @@
         </a>
     </div>
 
+    <nav class="appt-tabs" aria-label="Filter appointments by status">
+        <a class="appt-tab{% if status == 'all' %} active{% endif %}" href="{% querystring status='all' %}"{% if status == 'all' %} aria-current="page"{% endif %}>All <span>{{ appointment_status_counts.all|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'pending' %} active{% endif %}" href="{% querystring status='pending' %}"{% if status == 'pending' %} aria-current="page"{% endif %}>Pending <span>{{ appointment_status_counts.pending|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'completed' %} active{% endif %}" href="{% querystring status='completed' %}"{% if status == 'completed' %} aria-current="page"{% endif %}>Completed <span>{{ appointment_status_counts.completed|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'cancelled' %} active{% endif %}" href="{% querystring status='cancelled' %}"{% if status == 'cancelled' %} aria-current="page"{% endif %}>Cancelled <span>{{ appointment_status_counts.cancelled|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'confirmed' %} active{% endif %}" href="{% querystring status='confirmed' %}"{% if status == 'confirmed' %} aria-current="page"{% endif %}>Confirmed <span>{{ appointment_status_counts.confirmed|default:0 }}</span></a>
+    </nav>
+
     <!-- Filters Card -->
     <div class="card mb-4 appointment-filters-card" data-filter-collapse>
-        <div class="card-header d-flex align-items-center justify-content-between gap-2 appointment-filters-toggle" role="button" tabindex="0" aria-expanded="false" style="font-size: 0.98rem; font-weight: 700;">
+        <div class="card-header d-flex align-items-center justify-content-between gap-2 appointment-filters-toggle" role="button" tabindex="0" aria-expanded="false">
             <span><i class="bi bi-funnel-fill"></i> Filters</span>
         </div>
         <div class="card-body appointment-filters-body">
@@ -116,6 +125,7 @@
                             <option value="all" {% if status == 'all' %}selected{% endif %}>All</option>
                             <option value="pending" {% if status == 'pending' %}selected{% endif %}>Pending</option>
                             <option value="cancelled" {% if status == 'cancelled' %}selected{% endif %}>Cancelled</option>
+                            <option value="confirmed" {% if status == 'confirmed' %}selected{% endif %}>Confirmed</option>
                             <option value="completed" {% if status == 'completed' %}selected{% endif %}>Completed</option>
                         </select>
                     </div>
@@ -139,10 +149,11 @@
     {% endif %}
 
     <!-- Appointments Table Card -->
-    <div class="card">
+    <div class="card appointments-list-card">
         <div class="card-header d-flex justify-content-between align-items-center">
-            <div class="d-flex align-items-center gap-2" style="font-size: 0.98rem; font-weight: 700;">
+            <div class="d-flex align-items-center gap-2 appointments-card-title">
                 <i class="bi bi-calendar-check-fill"></i> Appointments
+                {% if page_obj %}<span class="appt-mobile-total">{{ page_obj.paginator.count }} total</span>{% endif %}
             </div>
             <div class="d-flex align-items-center gap-3">
                 <button id="bulkDeleteBtn" class="btn btn-sm btn-danger d-none" onclick="bulkDeleteAppointments()">
@@ -173,13 +184,21 @@
                     </thead>
                     <tbody id="tableBody">
                         {% for appointment in appointments %}
-                        <tr>
+                        <tr{% if appointment.appointment_date < today %} class="is-past"{% endif %}>
                             <td class="text-center" data-label="Select">
                                 <input type="checkbox" class="form-check-input appointment-checkbox" value="{{ appointment.id|hid }}">
                             </td>
                             <!-- Patient Name -->
                             <td data-label="Patient">
-                                <span style="font-weight:600; color:var(--dark-text);">
+                                <div class="appt-person">
+                                    <span class="appt-avatar">
+                                        {% if appointment.family_member %}
+                                            {{ appointment.family_member.name|slice:":1"|upper }}
+                                        {% else %}
+                                            {{ appointment.patient.user.first_name|default:appointment.patient.user.username|slice:":1"|upper }}
+                                        {% endif %}
+                                    </span>
+                                    <span class="appt-name" style="font-weight:600; color:var(--dark-text);">
                                     {% if appointment.family_member %}
                                         {{ appointment.family_member.name }}
                                     {% else %}
@@ -188,7 +207,8 @@
                                             {{ appointment.patient.user.last_name }}
                                         {% endif %}
                                     {% endif %}
-                                </span>
+                                    </span>
+                                </div>
                             </td>
 
                             <!-- Relation -->
@@ -204,32 +224,43 @@
                                     Self
                                 </span>
                                 {% endif %}
+                                {% with booked_by_user=appointment.booked_by|default:appointment.patient.user %}
+                                <span class="appt-mobile-booker"> · {% if appointment.family_member %}{% if booked_by_user.get_full_name == appointment.family_member.name %}Self{% else %}Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}{% endif %}{% elif booked_by_user.get_full_name == appointment.patient.user.get_full_name %}Self{% else %}Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}{% endif %}</span>
+                                {% endwith %}
                             </td>
 
                             <!-- Booked By -->
                             <td data-label="Booked By" style="color:#6c757d; font-size:13px;">
-                                {{ appointment.patient.user.first_name }}
-                                    {% if appointment.patient.user.last_name %}
-                                        {{ appointment.patient.user.last_name }}
+                                {% with booked_by_user=appointment.booked_by|default:appointment.patient.user %}
+                                    {% if appointment.family_member %}
+                                        {% if booked_by_user.get_full_name == appointment.family_member.name %}<span class="appt-booked-self">Self</span>{% else %}{{ booked_by_user.get_full_name|default:booked_by_user.username }}{% endif %}
+                                    {% elif booked_by_user.get_full_name == appointment.patient.user.get_full_name %}
+                                        <span class="appt-booked-self">Self</span>
+                                    {% else %}
+                                        {{ booked_by_user.get_full_name|default:booked_by_user.username }}
                                     {% endif %}
+                                {% endwith %}
                             </td>
 
-                            <td data-label="Date" style="font-size:0.9rem;">{{ appointment.appointment_date }}</td>
+                            <td data-label="Date" style="font-size:0.9rem;">
+                                <span class="appt-desktop-date">{{ appointment.appointment_date }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span>
+                                <span class="appt-mobile-date"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ appointment.appointment_date|date:"M j, Y" }} · {{ appointment.time_slot|time:"h:i A" }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span>
+                            </td>
                             <td data-label="Time" style="font-size:0.9rem;">{{ appointment.time_slot|time:"h:i A" }}</td>
 
                             <!-- Status Badge -->
                             <td data-label="Status">
                                 {% if appointment.status == 'pending' %}
-                                <span class="badge bg-warning bg-opacity-25 text-warning"
+                                <span class="badge badge-pending bg-warning bg-opacity-25 text-warning"
                                     style="font-weight:600;">Pending</span>
                                 {% elif appointment.status == 'confirmed' %}
-                                <span class="badge bg-info bg-opacity-25 text-info"
+                                <span class="badge status-confirmed bg-info bg-opacity-25 text-info"
                                     style="font-weight:600;">Confirmed</span>
                                 {% elif appointment.status == 'cancelled' %}
-                                <span class="badge bg-danger bg-opacity-25 text-danger"
+                                <span class="badge status-cancelled bg-danger bg-opacity-25 text-danger"
                                     style="font-weight:600;">Cancelled</span>
                                 {% elif appointment.status == 'completed' %}
-                                <span class="badge bg-success bg-opacity-25 text-success"
+                                <span class="badge status-completed bg-success bg-opacity-25 text-success"
                                     style="font-weight:600;">Completed</span>
                                 {% endif %}
                             </td>

@@ -2,6 +2,7 @@
 {% load hashid_tags %}
 {% load static %}
 {% block title %}Bill #{{ bill.bill_number }}{% endblock %}
+{% block page_title %}Bill Details{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{% static 'assets/css/billing.css' %}?v=3">
 <main class="main-content" id="mainContent">

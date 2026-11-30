@@ -16,6 +16,27 @@ function getCookie(name) {
 
 const csrftoken = getCookie('csrftoken');
 
+const dashGreeting = document.getElementById('dashGreeting');
+if (dashGreeting) {
+    const hour = new Date().getHours();
+    dashGreeting.textContent = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+document.querySelectorAll('#mainContent .stat-number').forEach(number => {
+    const target = Number.parseInt(number.textContent.trim().replace(/,/g, ''), 10);
+    if (!Number.isFinite(target) || target === 0) return;
+
+    const duration = 800;
+    const start = performance.now();
+    const updateCount = now => {
+        const progress = Math.min((now - start) / duration, 1);
+        number.textContent = Math.floor(target * progress).toLocaleString();
+        if (progress < 1) requestAnimationFrame(updateCount);
+        else number.textContent = target.toLocaleString();
+    };
+    requestAnimationFrame(updateCount);
+});
+
 document.querySelectorAll('.btn-cancel-appointment').forEach(button => {
     button.addEventListener('click', async function () {
         const reasonPrompt = await Swal.fire({

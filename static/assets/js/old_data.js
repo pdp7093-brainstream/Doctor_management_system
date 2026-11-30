@@ -26,6 +26,88 @@ const clearBtn = document.getElementById('clearBtn');
 const clearSelectionBtn = document.getElementById('clearSelectionBtn');
 const submitBtn = document.getElementById('submitBtn');
 const searchError = document.getElementById('searchError');
+const fileInput = document.getElementById('document');
+const dropZone = document.getElementById('dropZone');
+const fileChip = document.getElementById('fileChip');
+const fileChipName = document.getElementById('fileChipName');
+const fileChipSize = document.getElementById('fileChipSize');
+const fileChipIcon = document.getElementById('fileChipIcon');
+const fileThumbnail = document.getElementById('fileThumbnail');
+const clearFileBtn = document.getElementById('clearFile');
+let filePreviewUrl = null;
+
+function updateUploadButton() {
+    const hasPatient = Boolean(patientId.value || patientSearch.getAttribute('data-rawid'));
+    const hasFile = Boolean(fileInput.files && fileInput.files.length);
+    submitBtn.disabled = !(hasPatient && hasFile);
+}
+
+function formatFileSize(size) {
+    if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+    return `${(size / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function renderSelectedFile() {
+    const file = fileInput.files && fileInput.files[0];
+    if (filePreviewUrl) {
+        URL.revokeObjectURL(filePreviewUrl);
+        filePreviewUrl = null;
+    }
+
+    if (!file) {
+        fileChip.hidden = true;
+        fileThumbnail.hidden = true;
+        fileThumbnail.removeAttribute('src');
+        fileChipIcon.hidden = false;
+        updateUploadButton();
+        return;
+    }
+
+    fileChipName.textContent = file.name;
+    fileChipSize.textContent = formatFileSize(file.size);
+    fileChip.hidden = false;
+
+    if (file.type.startsWith('image/')) {
+        filePreviewUrl = URL.createObjectURL(file);
+        fileThumbnail.src = filePreviewUrl;
+        fileThumbnail.hidden = false;
+        fileChipIcon.hidden = false;
+    } else {
+        fileThumbnail.hidden = true;
+        fileThumbnail.removeAttribute('src');
+        fileChipIcon.hidden = false;
+    }
+    updateUploadButton();
+}
+
+fileInput.addEventListener('change', renderSelectedFile);
+clearFileBtn.addEventListener('click', () => {
+    fileInput.value = '';
+    renderSelectedFile();
+});
+
+['dragenter', 'dragover'].forEach(eventName => {
+    dropZone.addEventListener(eventName, event => {
+        event.preventDefault();
+        dropZone.classList.add('dragover');
+    });
+});
+['dragleave', 'dragend'].forEach(eventName => {
+    dropZone.addEventListener(eventName, event => {
+        if (eventName === 'dragleave' && dropZone.contains(event.relatedTarget)) return;
+        dropZone.classList.remove('dragover');
+    });
+});
+dropZone.addEventListener('drop', event => {
+    event.preventDefault();
+    dropZone.classList.remove('dragover');
+    const file = event.dataTransfer.files && event.dataTransfer.files[0];
+    if (!file) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    fileInput.files = transfer.files;
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+});
 
 let searchTimeout;
 
@@ -89,7 +171,7 @@ patientSearch.addEventListener('input', async function () {
                         selectedPatientName.textContent = `${name} (${type})`;
                         selectedPatientDisplay.style.display = 'flex';
                         searchResults.style.display = 'none';
-                        submitBtn.disabled = false;
+                        updateUploadButton();
                         clearBtn.style.display = 'none';
                         patientSearch.classList.remove('is-invalid');
 
@@ -147,7 +229,7 @@ clearSelectionBtn.addEventListener('click', function (e) {
     patientSearch.value = '';
     patientSearch.removeAttribute('data-rawid');
     selectedPatientDisplay.style.display = 'none';
-    submitBtn.disabled = true;
+    updateUploadButton();
     clearBtn.style.display = 'none';
     searchResults.style.display = 'none';
     searchError.style.display = 'none';
@@ -161,4 +243,5 @@ document.addEventListener('click', function (e) {
 
 document.addEventListener('DOMContentLoaded', function () {
     setupFormValidation();
+    updateUploadButton();
 });

@@ -34,7 +34,7 @@ from django.db.models import Avg, Count, Q
 from django.core.paginator import Paginator
 from accounts.models import FamilyMember
 from accounts.emails import send_welcome_email
-from appointment.file_validation import validate_uploaded_document
+from appointment.file_validation import MAX_DOCUMENT_UPLOAD_SIZE, validate_uploaded_document
 
 logger = logging.getLogger(__name__)
 
@@ -1277,7 +1277,10 @@ def leave_appointment_preview(request):
 @role_required('doctor')
 def manage_leaves(request):
     doctor = get_default_doctor()
-    leaves = DoctorLeave.objects.filter(doctor=doctor).order_by('-date')
+    today = timezone.localdate()
+    leave_records = DoctorLeave.objects.filter(doctor=doctor)
+    upcoming_leaves = leave_records.filter(date__gte=today).order_by('date')
+    past_leaves = leave_records.filter(date__lt=today).order_by('-date')
 
     if request.method == 'POST':
         start_date = request.POST.get('from_date')
@@ -1356,8 +1359,9 @@ def manage_leaves(request):
         return redirect('doctor:manage_leaves')
 
     return render(request, 'doctor/manage_leaves.html', {
-        'leaves': leaves,
-        'today': timezone.localdate(),
+        'upcoming_leaves': upcoming_leaves,
+        'past_leaves': past_leaves,
+        'today': today,
     })
 
 
@@ -1415,7 +1419,13 @@ def old_data_upload(request):
             messages.error(request, f"Error uploading document: {str(e)}")
             return redirect('doctor:old_data_upload')
             
-    return render(request, 'doctor/old_data.html')
+    recent_uploads = PatientOldDocument.objects.select_related(
+        'patient__user', 'family_member'
+    ).order_by('-uploaded_at')[:8]
+    return render(request, 'doctor/old_data.html', {
+        'recent_uploads': recent_uploads,
+        'max_document_upload_size': MAX_DOCUMENT_UPLOAD_SIZE,
+    })
 
 @require_POST
 @login_required(login_url='login')

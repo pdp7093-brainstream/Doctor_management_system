@@ -2,9 +2,10 @@
 {% load static %}
 {% load hashid_tags %}
 {% block title %}Add Patient{% endblock %}
+{% block page_title %}Add Patient{% endblock %}
 {% block content %}
 
-<main class="main-content" id="mainContent">
+<main class="main-content add-patient-page" id="mainContent">
     <div class="dc-form-shell">
 
         <!-- Page Header -->
@@ -18,131 +19,134 @@
             </a>
         </div>
 
-        <form method="POST" class="dc-card">
-            {% csrf_token %}
-            <div class="dc-card-body">
-
-                <div class="dc-section">
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="dc-label" for="caseNoInput">Case No. <span class="text-danger">*</span></label>
-                            <input type="text" id="caseNoInput" name="case_no" class="form-control" value="{{ form_data.case_no|default_if_none:'' }}" placeholder="e.g. 1194 or 430 / 1271" maxlength="50" required>
-                            {% if case_no_error %}<div class="text-danger small mt-1">{{ case_no_error }}</div>{% endif %}
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Section 1: Booking type -->
-                <div class="dc-section">
-                    <h3 class="dc-section-title"><i class="bi bi-diagram-3"></i> Booking Type</h3>
-                    <div class="dc-callout">
+        <div class="row g-4">
+            <div class="col-lg-8">
+                <form method="POST" class="dc-card" id="patientForm">
+                    {% csrf_token %}
+                    <div class="dc-card-body">
+                        <div class="form-step"><span class="step-no">1</span> Case No.</div>
                         <div class="row g-3">
-                            <div class="col-md-6 position-relative">
-                                <label class="dc-label" for="parentSearch">
-                                    Parent Patient <small>(optional, to add a family member)</small>
-                                </label>
-                                <input type="text" id="parentSearch" class="form-control" value="{% if selected_parent %}{{ selected_parent.user.get_full_name|default:selected_parent.user.email }}{% endif %}" placeholder="Search existing patient by name or phone" autocomplete="off">
-                                <input type="hidden" name="parent_patient" id="parent_patient_input" value="{{ form_data.parent_patient|default_if_none:'' }}">
-                                <div id="parentSuggestions" class="list-group dc-suggest" style="display:none;"></div>
+                            <div class="col-md-6">
+                                <label class="dc-label" for="caseNoInput">Case No. <span class="text-danger">*</span></label>
+                                <input type="text" id="caseNoInput" name="case_no" class="form-control" value="{{ form_data.case_no|default_if_none:'' }}" placeholder="e.g. 1194 or 430 / 1271" maxlength="50" required>
+                                {% if case_no_error %}<div class="text-danger small mt-1">{{ case_no_error }}</div>{% endif %}
                             </div>
-                            <div class="col-md-6" id="relationField" style="{% if selected_parent %}display:block;{% else %}display:none;{% endif %}">
-                                <label class="dc-label" for="relationSelect">Relation *</label>
-                                <select name="relation" id="relationSelect" class="form-select" {% if selected_parent %}required{% endif %}>
-                                    <option value="">Select Relation</option>
-                                    <option value="Wife" {% if form_data.relation == 'Wife' %}selected{% endif %}>Wife</option>
-                                    <option value="Husband" {% if form_data.relation == 'Husband' %}selected{% endif %}>Husband</option>
-                                    <option value="Son" {% if form_data.relation == 'Son' %}selected{% endif %}>Son</option>
-                                    <option value="Daughter" {% if form_data.relation == 'Daughter' %}selected{% endif %}>Daughter</option>
-                                    <option value="Father" {% if form_data.relation == 'Father' %}selected{% endif %}>Father</option>
-                                    <option value="Mother" {% if form_data.relation == 'Mother' %}selected{% endif %}>Mother</option>
-                                    <option value="Brother" {% if form_data.relation == 'Brother' %}selected{% endif %}>Brother</option>
-                                    <option value="Sister" {% if form_data.relation == 'Sister' %}selected{% endif %}>Sister</option>
-                                    <option value="Other" {% if form_data.relation == 'Other' %}selected{% endif %}>Other</option>
+                            <div class="col-md-6" id="phoneField">
+                                <label class="dc-label" id="phoneLabel">Phone <small id="phoneHint">(optional)</small></label>
+                                <input type="tel" name="phone" id="phoneInput" class="form-control" value="{{ form_data.phone|default_if_none:'' }}" placeholder="e.g. 9876543210" maxlength="15" inputmode="numeric" pattern="[0-9]{7,15}" title="Phone number must contain only digits (7–15 digits)">
+                            </div>
+                        </div>
+
+                        <div class="form-step"><span class="step-no">2</span> Booking Type</div>
+                        <div class="dc-callout">
+                            <div class="row g-3">
+                                <div class="col-md-6 position-relative">
+                                    <label class="dc-label" for="parentSearch">Parent Patient <small>(optional, to add a family member)</small></label>
+                                    <input type="text" id="parentSearch" class="form-control" value="{% if selected_parent %}{{ selected_parent.user.get_full_name|default:selected_parent.user.email }}{% endif %}" placeholder="Search existing patient by name or phone" autocomplete="off">
+                                    <input type="hidden" name="parent_patient" id="parent_patient_input" value="{{ form_data.parent_patient|default_if_none:'' }}">
+                                    <div id="parentSuggestions" class="list-group dc-suggest" style="display:none;"></div>
+                                </div>
+                                <div class="col-md-6" id="relationField" style="{% if selected_parent %}display:block;{% else %}display:none;{% endif %}">
+                                    <label class="dc-label" for="relationSelect">Relation *</label>
+                                    <select name="relation" id="relationSelect" class="form-select" {% if selected_parent %}required{% endif %}>
+                                        <option value="">Select Relation</option>
+                                        <option value="Wife" {% if form_data.relation == 'Wife' %}selected{% endif %}>Wife</option>
+                                        <option value="Husband" {% if form_data.relation == 'Husband' %}selected{% endif %}>Husband</option>
+                                        <option value="Son" {% if form_data.relation == 'Son' %}selected{% endif %}>Son</option>
+                                        <option value="Daughter" {% if form_data.relation == 'Daughter' %}selected{% endif %}>Daughter</option>
+                                        <option value="Father" {% if form_data.relation == 'Father' %}selected{% endif %}>Father</option>
+                                        <option value="Mother" {% if form_data.relation == 'Mother' %}selected{% endif %}>Mother</option>
+                                        <option value="Brother" {% if form_data.relation == 'Brother' %}selected{% endif %}>Brother</option>
+                                        <option value="Sister" {% if form_data.relation == 'Sister' %}selected{% endif %}>Sister</option>
+                                        <option value="Other" {% if form_data.relation == 'Other' %}selected{% endif %}>Other</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div id="modeHint" class="dc-hint">
+                                <i class="bi bi-info-circle"></i>
+                                <span id="modeText">{% if selected_parent %}Parent selected — this person will be added as a <strong>family member</strong> of <strong>{{ selected_parent.user.get_full_name|default:selected_parent.user.email }}</strong>. No separate login will be created.{% else %}No parent selected — this person will be added as a <strong>main patient</strong>. Add an email only if they need an online login.{% endif %}</span>
+                            </div>
+                        </div>
+
+                        <div class="form-step"><span class="step-no">3</span> Personal &amp; Contact Info</div>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="dc-label" for="patientNameInput">Full Name *</label>
+                                <input type="text" id="patientNameInput" name="name" class="form-control" value="{{ form_data.name|default_if_none:'' }}" placeholder="Enter full name" required>
+                            </div>
+                            <div class="col-md-6" id="emailField" {% if selected_parent %}style="display:none;"{% endif %}>
+                                <label class="dc-label" for="emailInput">Email (optional)</label>
+                                <input type="email" id="emailInput" name="email" class="form-control" value="{{ form_data.email|default_if_none:'' }}" placeholder="name@example.com">
+                                <div class="form-text">Needed only if the patient should get an online login.</div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="dc-label" for="dobInput">Date of Birth</label>
+                                <input type="date" id="dobInput" name="dob" class="form-control" value="{{ form_data.dob|default_if_none:'' }}">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="dc-label">Gender</label>
+                                <div class="leave-type-group patient-gender-group" role="group" aria-label="Gender">
+                                    <button type="button" class="leave-type-btn{% if form_data.gender == 'male' %} active{% endif %}" data-gender-value="male" aria-pressed="{% if form_data.gender == 'male' %}true{% else %}false{% endif %}">Male</button>
+                                    <button type="button" class="leave-type-btn{% if form_data.gender == 'female' %} active{% endif %}" data-gender-value="female" aria-pressed="{% if form_data.gender == 'female' %}true{% else %}false{% endif %}">Female</button>
+                                    <button type="button" class="leave-type-btn{% if form_data.gender == 'other' %} active{% endif %}" data-gender-value="other" aria-pressed="{% if form_data.gender == 'other' %}true{% else %}false{% endif %}">Other</button>
+                                </div>
+                                <select name="gender" id="genderSelect" class="form-select visually-hidden" tabindex="-1" aria-hidden="true">
+                                    <option value="">Select Gender</option>
+                                    <option value="male" {% if form_data.gender == 'male' %}selected{% endif %}>Male</option>
+                                    <option value="female" {% if form_data.gender == 'female' %}selected{% endif %}>Female</option>
+                                    <option value="other" {% if form_data.gender == 'other' %}selected{% endif %}>Other</option>
                                 </select>
                             </div>
-                        </div>
-                        <div id="modeHint" class="dc-hint">
-                            <i class="bi bi-info-circle"></i>
-                            <span id="modeText">{% if selected_parent %}Parent selected — this person will be added as a <strong>family member</strong> of <strong>{{ selected_parent.user.get_full_name|default:selected_parent.user.email }}</strong>. No separate login will be created.{% else %}No parent selected — this person will be added as a <strong>main patient</strong>. Add an email only if they need an online login.{% endif %}</span>
+                            <div class="col-md-4">
+                                <label class="dc-label" for="bloodGroupSelect">Blood Group</label>
+                                <select name="bld_grop" id="bloodGroupSelect" class="form-select">
+                                    <option value="">Select Blood Group</option>
+                                    <option value="A+" {% if form_data.bld_grop == 'A+' %}selected{% endif %}>A+</option>
+                                    <option value="A-" {% if form_data.bld_grop == 'A-' %}selected{% endif %}>A-</option>
+                                    <option value="B+" {% if form_data.bld_grop == 'B+' %}selected{% endif %}>B+</option>
+                                    <option value="B-" {% if form_data.bld_grop == 'B-' %}selected{% endif %}>B-</option>
+                                    <option value="AB+" {% if form_data.bld_grop == 'AB+' %}selected{% endif %}>AB+</option>
+                                    <option value="AB-" {% if form_data.bld_grop == 'AB-' %}selected{% endif %}>AB-</option>
+                                    <option value="O+" {% if form_data.bld_grop == 'O+' %}selected{% endif %}>O+</option>
+                                    <option value="O-" {% if form_data.bld_grop == 'O-' %}selected{% endif %}>O-</option>
+                                </select>
+                            </div>
+                            <div class="col-12" id="addressField" {% if selected_parent %}style="display:none;"{% endif %}>
+                                <label class="dc-label" for="addressInput">Address</label>
+                                <textarea id="addressInput" name="address" class="form-control" rows="3" placeholder="House no., street, area, city">{{ form_data.address|default_if_none:'' }}</textarea>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Section 2: Personal info -->
-                <div class="dc-section">
-                    <h3 class="dc-section-title"><i class="bi bi-person"></i> Personal &amp; Contact Info</h3>
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="dc-label">Full Name *</label>
-                            <input type="text" name="name" class="form-control" value="{{ form_data.name|default_if_none:'' }}" placeholder="Enter full name" required>
-                        </div>
-
-                        <div class="col-md-6" id="phoneField">
-                            <label class="dc-label" id="phoneLabel">
-                                Phone <small id="phoneHint">(optional)</small>
-                            </label>
-                            <input type="tel" name="phone" id="phoneInput" class="form-control" value="{{ form_data.phone|default_if_none:'' }}"
-                                   placeholder="e.g. 9876543210" maxlength="15"
-                                   inputmode="numeric" pattern="[0-9]{7,15}"
-                                   title="Phone number must contain only digits (7–15 digits)">
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="dc-label">Date of Birth</label>
-                            <input type="date" name="dob" class="form-control" value="{{ form_data.dob|default_if_none:'' }}">
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="dc-label">Gender</label>
-                            <select name="gender" class="form-select">
-                                <option value="">Select Gender</option>
-                                <option value="male" {% if form_data.gender == 'male' %}selected{% endif %}>Male</option>
-                                <option value="female" {% if form_data.gender == 'female' %}selected{% endif %}>Female</option>
-                                <option value="other" {% if form_data.gender == 'other' %}selected{% endif %}>Other</option>
-                            </select>
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="dc-label">Blood Group</label>
-                            <select name="bld_grop" class="form-select">
-                                <option value="">Select Blood Group</option>
-                                <option value="A+" {% if form_data.bld_grop == 'A+' %}selected{% endif %}>A+</option>
-                                <option value="A-" {% if form_data.bld_grop == 'A-' %}selected{% endif %}>A-</option>
-                                <option value="B+" {% if form_data.bld_grop == 'B+' %}selected{% endif %}>B+</option>
-                                <option value="B-" {% if form_data.bld_grop == 'B-' %}selected{% endif %}>B-</option>
-                                <option value="AB+" {% if form_data.bld_grop == 'AB+' %}selected{% endif %}>AB+</option>
-                                <option value="AB-" {% if form_data.bld_grop == 'AB-' %}selected{% endif %}>AB-</option>
-                                <option value="O+" {% if form_data.bld_grop == 'O+' %}selected{% endif %}>O+</option>
-                                <option value="O-" {% if form_data.bld_grop == 'O-' %}selected{% endif %}>O-</option>
-                            </select>
-                        </div>
-
-                        <div class="col-md-6" id="emailField" {% if selected_parent %}style="display:none;"{% endif %}>
-                            <label class="dc-label" for="emailInput">Email (optional)</label>
-                            <input type="email" id="emailInput" name="email" class="form-control" value="{{ form_data.email|default_if_none:'' }}" placeholder="name@example.com">
-                            <div class="form-text">Needed only if the patient should get an online login.</div>
-                        </div>
-
-                        <div class="col-12" id="addressField" {% if selected_parent %}style="display:none;"{% endif %}>
-                            <label class="dc-label">Address</label>
-                            <textarea name="address" class="form-control" rows="3"
-                                      placeholder="House no., street, area, city">{{ form_data.address|default_if_none:'' }}</textarea>
-                        </div>
-
+                    <div class="dc-form-footer">
+                        <a href="{% url 'doctor:manage_patients' %}" class="btn-page btn-page-outline"><i class="bi bi-x-lg"></i> Cancel</a>
+                        <button type="submit" class="btn-page btn-page-primary patient-bottom-save" id="submitBtn">
+                            <i class="bi bi-check2-circle"></i>
+                            <span id="submitText">{% if selected_parent %}Save Family Member{% else %}Save Patient{% endif %}</span>
+                        </button>
                     </div>
-                </div>
-
+                </form>
             </div>
 
-            <!-- Footer actions -->
-            <div class="dc-form-footer">
-                <a href="{% url 'doctor:manage_patients' %}" class="btn-page btn-page-outline"><i class="bi bi-x-lg"></i> Cancel</a>
-                <button type="submit" class="btn-page btn-page-primary" id="submitBtn">
-                    <i class="bi bi-check2-circle"></i>
-                    <span id="submitText">{% if selected_parent %}Save Family Member{% else %}Save Patient{% endif %}</span>
-                </button>
+            <div class="col-lg-4">
+                <aside class="booking-summary patient-preview" aria-labelledby="patientPreviewTitle">
+                    <h3 class="booking-summary-title" id="patientPreviewTitle"><i class="bi bi-person-vcard-fill" aria-hidden="true"></i> Patient Preview</h3>
+                    <div class="pp-head">
+                        <div class="patient-preview-avatar" id="previewAvatar">?</div>
+                        <div class="patient-preview-name" id="previewName">New patient</div>
+                        <div class="patient-case-pill is-empty" id="previewCaseNo" style="display:none;">—</div>
+                    </div>
+                    <div class="bs-row" id="previewCaseRow"><span class="bs-label">Case No.</span><span class="bs-value is-empty">—</span></div>
+                    <div class="bs-row"><span class="bs-label">Phone</span><span class="bs-value is-empty" id="previewPhone">—</span></div>
+                    <div class="bs-row"><span class="bs-label">Gender · Blood Group</span><span class="bs-value is-empty" id="previewGenderBlood">—</span></div>
+                    <div class="bs-row"><span class="bs-label">DOB</span><span class="bs-value is-empty" id="previewDob">—</span></div>
+                    <div class="bs-row"><span class="bs-label">Type</span><span class="bs-value" id="previewType">Main patient</span></div>
+                    <div class="bs-row"><span class="bs-label">Email</span><span class="bs-value is-empty" id="previewEmail">No online login</span></div>
+                    <div class="booking-summary-divider"></div>
+                    <button type="submit" form="patientForm" class="btn-page btn-page-primary summary-submit-btn">Save Patient</button>
+                </aside>
             </div>
-        </form>
+        </div>
 
     </div>
 </main>
@@ -162,6 +166,89 @@
         var pasted = (e.clipboardData || window.clipboardData).getData('text');
         if (!/^[0-9]+$/.test(pasted)) e.preventDefault();
     });
+})();
+</script>
+<script>
+(function () {
+    const form = document.getElementById('patientForm');
+    if (!form) return;
+    const byId = id => document.getElementById(id);
+    const nameInput = byId('patientNameInput');
+    const caseInput = byId('caseNoInput');
+    const phoneInput = byId('phoneInput');
+    const genderSelect = byId('genderSelect');
+    const bloodSelect = byId('bloodGroupSelect');
+    const dobInput = byId('dobInput');
+    const emailInput = byId('emailInput');
+    const parentInput = byId('parent_patient_input');
+    const parentSearch = byId('parentSearch');
+    const genderLabels = { male: 'Male', female: 'Female', other: 'Other' };
+    const emptyValue = element => {
+        element.textContent = '—';
+        element.classList.add('is-empty');
+    };
+
+    function updatePreview() {
+        const name = nameInput.value.trim();
+        byId('previewName').textContent = name || 'New patient';
+        byId('previewName').classList.toggle('is-empty', !name);
+        byId('previewAvatar').textContent = name ? name.charAt(0).toUpperCase() : '?';
+
+        const caseNo = caseInput.value.trim();
+        const casePill = byId('previewCaseNo');
+        const caseRow = byId('previewCaseRow');
+        casePill.textContent = caseNo || '—';
+        casePill.classList.toggle('is-empty', !caseNo);
+        casePill.style.display = caseNo ? 'inline-flex' : 'none';
+        caseRow.style.display = caseNo ? 'none' : 'flex';
+
+        const phone = phoneInput.value.trim();
+        if (phone) { byId('previewPhone').textContent = phone; byId('previewPhone').classList.remove('is-empty'); }
+        else emptyValue(byId('previewPhone'));
+
+        const genderBlood = [genderLabels[genderSelect.value], bloodSelect.value].filter(Boolean).join(' · ');
+        if (genderBlood) { byId('previewGenderBlood').textContent = genderBlood; byId('previewGenderBlood').classList.remove('is-empty'); }
+        else emptyValue(byId('previewGenderBlood'));
+
+        const dob = dobInput.value;
+        if (dob) {
+            const [year, month, day] = dob.split('-').map(Number);
+            const birthDate = new Date(year, month - 1, day);
+            const today = new Date();
+            let age = today.getFullYear() - year;
+            if (today.getMonth() < month - 1 || (today.getMonth() === month - 1 && today.getDate() < day)) age--;
+            const dateLabel = birthDate.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+            byId('previewDob').textContent = `${dateLabel} · ${age} years`;
+            byId('previewDob').classList.remove('is-empty');
+        } else emptyValue(byId('previewDob'));
+
+        const parentName = parentInput.value ? parentSearch.value.trim() : '';
+        byId('previewType').textContent = parentName ? `Family member of ${parentName}` : 'Main patient';
+        const email = parentInput.value ? '' : emailInput.value.trim();
+        byId('previewEmail').textContent = email || 'No online login';
+        byId('previewEmail').classList.toggle('is-empty', !email);
+    }
+
+    form.querySelectorAll('input, select, textarea').forEach(input => {
+        input.addEventListener('input', updatePreview);
+        input.addEventListener('change', updatePreview);
+    });
+
+    document.querySelectorAll('.patient-gender-group .leave-type-btn').forEach(button => {
+        button.addEventListener('click', function () {
+            genderSelect.value = this.dataset.genderValue;
+            genderSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            document.querySelectorAll('.patient-gender-group .leave-type-btn').forEach(option => {
+                const active = option === this;
+                option.classList.toggle('active', active);
+                option.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            updatePreview();
+        });
+    });
+
+    window.updatePatientPreview = updatePreview;
+    updatePreview();
 })();
 </script>
 

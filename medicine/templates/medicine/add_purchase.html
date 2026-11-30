@@ -2,10 +2,11 @@
 {% load hashid_tags %}
 {% load static %}
 {% block title %}Add Purchase - Medicine Store{% endblock %}
+{% block page_title %}Add Purchase{% endblock %}
 {% block content %}
 
-<main class="main-content" id="mainContent">
-    <div class="dc-form-shell">
+<main class="main-content purchase-add-page" id="mainContent">
+    <div class="dc-form-shell narrow-form-page">
         <div class="page-head">
             <div>
                 <h2 class="page-title">Add Purchase</h2>
@@ -22,7 +23,7 @@
 
                 <div class="dc-card-body pb-0">
                     <section class="dc-section">
-                        <h3 class="dc-section-title"><i class="bi bi-receipt"></i> Purchase details</h3>
+                        <h3 class="dc-section-title form-step"><span class="step-no">1</span> Vendor</h3>
                         <div class="row g-3">
                             <div class="col-12">
                                 <label class="dc-label" for="vendor">Select Vendor <span class="dc-muted">*</span></label>
@@ -42,7 +43,7 @@
 
                     <section class="dc-section">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                            <h3 class="dc-section-title mb-0"><i class="bi bi-box-seam"></i> Purchase items</h3>
+                            <h3 class="dc-section-title form-step mb-0"><span class="step-no">2</span> Purchase Items</h3>
                             <button type="button" id="addItemBtn" class="btn-ghost">
                                 <i class="bi bi-plus-circle"></i> Add Item
                             </button>
@@ -53,6 +54,7 @@
                         {% if preselected_variant %}
                         <!-- Pre-selected from Low Stock -->
                         <div class="purchase-item-row dc-callout mb-2">
+                            <div class="purchase-item-index">#1</div>
 
                             <!-- Low stock badge -->
                             <div class="mb-2">
@@ -106,7 +108,7 @@
                                 </div>
                                 <div class="col-12 col-md-1 mt-2 mt-md-0 pb-md-1 text-end">
                                     <button type="button"
-                                        class="btn-ghost remove-item-btn w-100 justify-content-center btn-act delete"
+                                        class="remove-item-btn purchase-remove-btn"
                                         title="Remove item" disabled>
                                         <i class="bi bi-trash"></i>
                                     </button>
@@ -117,6 +119,7 @@
                         {% else %}
                         <!-- Default blank row -->
                         <div class="purchase-item-row dc-callout mb-2">
+                            <div class="purchase-item-index">#1</div>
                             <div class="row g-3 align-items-end">
                                 <div class="col-12 col-md-5 position-relative">
                                     <label class="dc-label">Medicine <span class="dc-muted">*</span></label>
@@ -147,7 +150,7 @@
                                 </div>
                                 <div class="col-12 col-md-1 mt-2 mt-md-0 pb-md-1 text-end">
                                     <button type="button"
-                                        class="btn-ghost remove-item-btn w-100 justify-content-center btn-act delete"
+                                        class="remove-item-btn purchase-remove-btn"
                                         title="Remove item" disabled>
                                         <i class="bi bi-trash"></i>
                                     </button>
@@ -161,8 +164,11 @@
                 </div>
 
                 <div class="dc-form-footer">
-                    <a href="{% url 'medicine:purchase_list' %}" class="btn-ghost">Cancel</a>
-                    <button type="submit" class="btn btn-primary">Save Purchase</button>
+                    <span class="purchase-footer-summary" id="purchaseFooterSummary">1 item · 0 packs</span>
+                    <div class="purchase-footer-actions">
+                        <a href="{% url 'medicine:purchase_list' %}" class="btn-ghost">Cancel</a>
+                        <button type="submit" class="btn btn-primary">Save Purchase</button>
+                    </div>
                 </div>
 
             </form>
@@ -171,5 +177,35 @@
 </main>
 
 <script src="{% static 'assets/js/add_purchase.js' %}"></script>
+<script>
+(function () {
+    const container = document.getElementById('itemsContainer');
+    const summary = document.getElementById('purchaseFooterSummary');
+    if (!container || !summary) return;
+    function refreshPurchaseRows() {
+        const rows = Array.from(container.querySelectorAll('.purchase-item-row'));
+        let packs = 0;
+        rows.forEach((row, index) => {
+            let badge = row.querySelector('.purchase-item-index');
+            if (!badge) {
+                badge = document.createElement('div');
+                badge.className = 'purchase-item-index';
+                row.prepend(badge);
+            }
+            badge.textContent = `#${index + 1}`;
+            const remove = row.querySelector('.remove-item-btn');
+            if (remove) remove.classList.add('purchase-remove-btn');
+            const quantity = Number(row.querySelector('[name="quantity_strips[]"]')?.value || 0);
+            if (Number.isFinite(quantity)) packs += quantity;
+        });
+        summary.textContent = `${rows.length} item${rows.length === 1 ? '' : 's'} · ${packs} packs`;
+    }
+    container.addEventListener('input', event => {
+        if (event.target.matches('[name="quantity_strips[]"]')) refreshPurchaseRows();
+    });
+    new MutationObserver(refreshPurchaseRows).observe(container, { childList: true });
+    refreshPurchaseRows();
+})();
+</script>
 
 {% endblock %}

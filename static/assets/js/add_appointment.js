@@ -137,12 +137,38 @@
     document.getElementById('id_appointment_date').addEventListener('change', function () {
         const date   = this.value;
         const select = document.getElementById('id_time_slot');
+        if (!date) {
+            select.innerHTML = '<option value="">-- Select a date first --</option>';
+            return;
+        }
         select.innerHTML = '<option value="">-- Loading slots... --</option>';
 
-        fetch(`/appointment/get-slots/?appointment_date=${date}`, { cache: 'no-store' })
-            .then(res => res.json())
+        const params = new URLSearchParams({ appointment_date: date });
+        fetch(`/appointment/get-slots/?${params}`, {
+            cache: 'no-store',
+            headers: { Accept: 'application/json' },
+        })
+            .then(async response => {
+                let data;
+                try {
+                    data = await response.json();
+                } catch {
+                    const error = new Error(`Slot service returned a non-JSON response (HTTP ${response.status})`);
+                    error.status = response.status;
+                    throw error;
+                }
+                if (!response.ok) {
+                    const error = new Error(data.error || `Slot request failed (HTTP ${response.status})`);
+                    error.status = response.status;
+                    error.requiresPatient = Boolean(data.requires_patient) || /(?:select|choose).*patient|patient.*(?:required|select)/i.test(data.error || '');
+                    throw error;
+                }
+                return data;
+            })
             .then(data => {
-                if (data.slots && data.slots.length > 0) {
+                if (data.requires_patient || /(?:select|choose).*patient|patient.*(?:required|select)/i.test(data.error || '')) {
+                    select.innerHTML = '<option value="">Select patient first</option>';
+                } else if (Array.isArray(data.slots) && data.slots.length > 0) {
                     select.innerHTML = '<option value="">-- Select Time --</option>';
                     data.slots.forEach(slot => {
                         const option = document.createElement('option');
@@ -150,13 +176,22 @@
                         option.textContent = slot;
                         select.appendChild(option);
                     });
-                } else {
+                } else if (Array.isArray(data.slots)) {
                     select.innerHTML = '<option value="">No slots available</option>';
+                } else {
+                    throw new Error(data.error || 'Slot service returned an invalid response');
                 }
             })
             .catch(err => {
                 console.error('Error fetching slots:', err);
-                select.innerHTML = '<option value="">Error loading slots</option>';
+                const option = document.createElement('option');
+                option.value = '';
+                option.textContent = err.requiresPatient
+                    ? 'Select patient first'
+                    : err.status
+                        ? `Unable to load slots (HTTP ${err.status})`
+                        : 'Unable to load slots. Please try again.';
+                select.replaceChildren(option);
             });
     });
 

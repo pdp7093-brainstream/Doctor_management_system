@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.core.paginator import Paginator
 from django.utils.dateparse import parse_date
 
@@ -533,6 +533,12 @@ class Manage_appointments(View):
         if appointment_date:
             appointments = appointments.filter(appointment_date=appointment_date)
 
+        appointment_status_counts = {
+            row['status']: row['total']
+            for row in appointments.values('status').annotate(total=Count('pk'))
+        }
+        appointment_status_counts['all'] = sum(appointment_status_counts.values())
+
         if status and status != 'all':
             appointments = appointments.filter(status=status)
 
@@ -547,6 +553,8 @@ class Manage_appointments(View):
             'search'          : search,
             'appointment_date': appointment_date,
             'status'          : status,
+            'appointment_status_counts': appointment_status_counts,
+            'today': timezone.localdate(),
             'filter_patient'  : filter_family_member or filter_patient,
             'filter_patient_name': (
                 filter_family_member.name if filter_family_member

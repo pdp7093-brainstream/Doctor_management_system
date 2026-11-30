@@ -1,7 +1,8 @@
 {% extends "doctor/main.html" %}
 {% block title %}Import Medicines - {% if request.user.innermember.role == 'biller' %}Billing Dashboard{% else %}Doctor Dashboard{% endif %}{% endblock %}
+{% block page_title %}Import Medicines{% endblock %}
 {% block content %}
-<main class="main-content" id="mainContent">
+<main class="main-content import-medicines-page" id="mainContent">
     <div class="page-head">
         <div><h2 class="page-title">Import Medicines</h2><p class="page-subtitle">Upload, preview, then import your medicine workbook.</p></div>
         <a href="{% url 'medicine:manage_medicine' %}" class="btn-page btn-page-outline"><i class="bi bi-arrow-left"></i> Back to Store</a>
@@ -35,15 +36,28 @@
                 <div class="dc-card-header"><h3 class="dc-card-title"><i class="bi bi-file-earmark-arrow-up"></i> Upload Medicine Workbook</h3></div>
                 <form method="post" enctype="multipart/form-data" class="dc-card-body p-4">
                     {% csrf_token %}<input type="hidden" name="action" value="upload">
-                    <div class="mb-3"><label class="dc-label fw-bold mb-2" for="excel_file">Select Excel File</label><input id="excel_file" type="file" name="excel_file" class="form-control" accept=".xlsx" required><div class="dc-hint mt-2">Only .xlsx files, maximum 5 MB.</div></div>
+                    <div class="mb-3"><label class="dc-label fw-bold mb-2" for="excel_file">Select Excel File</label>
+                        <label class="drop-zone" for="excel_file" id="medicineDropZone">
+                            <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i>
+                            <strong>Choose a workbook or drop it here</strong>
+                            <small>Only .xlsx · max 5 MB</small>
+                            <input id="excel_file" type="file" name="excel_file" class="drop-zone-input" accept=".xlsx" required>
+                        </label>
+                        <div class="file-chip" id="medicineFileChip" hidden>
+                            <i class="bi bi-file-earmark-excel file-chip-icon" aria-hidden="true"></i>
+                            <span class="file-chip-name" id="medicineFileName"></span>
+                            <span class="file-chip-size" id="medicineFileSize"></span>
+                            <button type="button" class="file-chip-clear" id="medicineClearFile" aria-label="Remove selected file"><i class="bi bi-x-lg"></i></button>
+                        </div>
+                    </div>
                     <fieldset class="mb-3"><legend class="dc-label fw-bold mb-2">Import type <span class="text-danger">*</span></legend>
-                        <div class="form-check mb-2"><input class="form-check-input" type="radio" name="import_type" id="importFull" value="full" checked required><label class="form-check-label" for="importFull">Full import (with pack size &amp; prices)</label></div>
-                        <div class="form-check"><input class="form-check-input" type="radio" name="import_type" id="importNamesOnly" value="names_only" required><label class="form-check-label" for="importNamesOnly">Names only (name, type, company)</label></div>
+                        <label class="option-card" for="importFull"><input class="form-check-input" type="radio" name="import_type" id="importFull" value="full" checked required><span><span class="oc-title">Full import</span><span class="oc-desc">Creates medicines with pack size, prices and stock</span></span></label>
+                        <label class="option-card" for="importNamesOnly"><input class="form-check-input" type="radio" name="import_type" id="importNamesOnly" value="names_only" required><span><span class="oc-title">Names only</span><span class="oc-desc">Only name, type and company, no prices</span></span></label>
                     </fieldset>
                     <fieldset class="mb-3" id="stockOptionFields"><legend class="dc-label fw-bold mb-2">Stock option <span class="text-danger">*</span></legend>
-                        <div class="form-check mb-2"><input class="form-check-input" type="radio" name="stock_option" id="stockAdd" value="add" checked required><label class="form-check-label" for="stockAdd">Add to existing stock</label></div>
-                        <div class="form-check mb-2"><input class="form-check-input" type="radio" name="stock_option" id="stockReplace" value="replace" required><label class="form-check-label" for="stockReplace">Replace existing stock</label></div>
-                        <div class="form-check"><input class="form-check-input" type="radio" name="stock_option" id="stockKeep" value="keep" required><label class="form-check-label" for="stockKeep">Don't change stock of existing variants</label></div>
+                        <label class="option-card" for="stockAdd"><input class="form-check-input" type="radio" name="stock_option" id="stockAdd" value="add" checked required><span><span class="oc-title">Add</span><span class="oc-desc">Adds workbook stock to current stock</span></span></label>
+                        <label class="option-card" for="stockReplace"><input class="form-check-input" type="radio" name="stock_option" id="stockReplace" value="replace" required><span><span class="oc-title">Replace</span><span class="oc-desc">Overwrites current stock with workbook stock</span><span class="oc-warning">⚠ Existing stock will be lost</span></span></label>
+                        <label class="option-card" for="stockKeep"><input class="form-check-input" type="radio" name="stock_option" id="stockKeep" value="keep" required><span><span class="oc-title">Don't change</span><span class="oc-desc">Keeps current stock for existing variants</span></span></label>
                     </fieldset>
                     <div class="dc-callout small mb-3" id="stockOptionNote"><i class="bi bi-info-circle me-1"></i> Stock is stored in individual units: packs × units_per_pack. If units_per_pack is blank, packs are treated as units. New variants always receive the workbook stock.</div>
                     <div class="dc-callout small mb-3" id="namesOnlyNote" style="display:none;"><i class="bi bi-info-circle me-1"></i> Names-only mode creates medicine entries without variants, pack sizes, or prices. Add pack &amp; price later from the Medicine Store.</div>
@@ -56,20 +70,22 @@
         </div>
         <div class="col-lg-5">
             <div class="dc-card"><div class="dc-card-header"><h3 class="dc-card-title"><i class="bi bi-card-checklist"></i> Workbook columns</h3></div><div class="p-3 px-4"><p class="small text-muted" id="columnGuideNote">Headers are case-insensitive and can be in any order. Aliases are accepted.</p>
-                <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Header</th><th>Required</th><th>Accepted aliases / notes</th></tr></thead><tbody id="columnGuideRows">
+                <div class="table-responsive"><table class="table table-sm align-middle mb-0 cols-table"><thead><tr><th>Header</th><th>Required</th><th>Accepted aliases / notes</th></tr></thead><tbody id="columnGuideRows">
                     <tr data-required="true"><td><code>name</code></td><td>Yes</td><td>medicine, medicine name</td></tr>
                     <tr data-required="true"><td><code>short_name</code></td><td>Yes</td><td>short, code</td></tr>
                     <tr data-required="true"><td><code>pack_size</code></td><td>Yes</td><td>power, strength, pack size</td></tr>
                     <tr data-required="true"><td><code>cost_price</code></td><td>Yes</td><td></td></tr>
                     <tr data-required="true"><td><code>selling_price</code></td><td>Yes</td><td>Must be greater than 0</td></tr>
-                    <tr data-required="false"><td><code>type</code></td><td>No</td><td>medicine type</td></tr>
-                    <tr data-required="false"><td><code>company</code></td><td>No</td><td>manufacturer</td></tr>
-                    <tr data-required="false"><td><code>unit</code></td><td>No</td><td>piece, tablet, bottle, jar, box, packet, tube, sachet, ml, gm; defaults to piece</td></tr>
-                    <tr data-required="false"><td><code>units_per_pack</code></td><td>No</td><td>unit_per_strip</td></tr>
-                    <tr data-required="false"><td><code>packs</code></td><td>No</td><td>total packs, strips, stock_strips</td></tr>
-                    <tr data-required="false"><td><code>low_stock_alert</code></td><td>No</td><td>Defaults to 10</td></tr>
-                    <tr data-required="false"><td><code>mfg_date</code>, <code>exp_date</code></td><td>No</td><td>Dates: dd/mm/yyyy, dd-mm-yyyy, yyyy-mm-dd, or Excel date</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>type</code></td><td>No</td><td>medicine type</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>company</code></td><td>No</td><td>manufacturer</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>unit</code></td><td>No</td><td>piece, tablet, bottle, jar, box, packet, tube, sachet, ml, gm; defaults to piece</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>units_per_pack</code></td><td>No</td><td>unit_per_strip</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>packs</code></td><td>No</td><td>total packs, strips, stock_strips</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>low_stock_alert</code></td><td>No</td><td>Defaults to 10</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>mfg_date</code></td><td>No</td><td>Manufacturing date</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>exp_date</code></td><td>No</td><td>Expiry date; dates: dd/mm/yyyy, dd-mm-yyyy, yyyy-mm-dd, or Excel date</td></tr>
                 </tbody></table></div>
+                <button type="button" class="optional-columns-toggle" id="optionalColumnsToggle" aria-expanded="false">Show optional columns (8)</button>
             </div></div>
         </div>
     </div>
@@ -115,14 +131,31 @@
     const namesOnlyNote = document.getElementById('namesOnlyNote');
     const columnGuideRows = document.getElementById('columnGuideRows');
     const columnGuideNote = document.getElementById('columnGuideNote');
+    const optionalColumnsToggle = document.getElementById('optionalColumnsToggle');
+    let showOptionalColumns = false;
     const fullColumnGuideRows = Array.from(columnGuideRows?.rows || [], row => row.cloneNode(true));
     const fullColumnGuideNote = columnGuideNote?.textContent || '';
+
+    function updateOptionalColumns(reset = false) {
+        if (reset) showOptionalColumns = false;
+        const optionalRows = Array.from(columnGuideRows?.querySelectorAll('tr[data-required="false"]') || []);
+        optionalRows.forEach(row => {
+            row.classList.add('optional-column-row');
+            row.classList.toggle('d-none', !showOptionalColumns);
+        });
+        if (optionalColumnsToggle) {
+            optionalColumnsToggle.classList.toggle('d-none', optionalRows.length === 0);
+            optionalColumnsToggle.textContent = `${showOptionalColumns ? 'Hide' : 'Show'} optional columns (${optionalRows.length})`;
+            optionalColumnsToggle.setAttribute('aria-expanded', String(showOptionalColumns));
+        }
+    }
 
     function updateColumnGuide(isNamesOnly) {
         if (!columnGuideRows) return;
         if (!isNamesOnly) {
             columnGuideRows.replaceChildren(...fullColumnGuideRows.map(row => row.cloneNode(true)));
             if (columnGuideNote) columnGuideNote.textContent = fullColumnGuideNote;
+            updateOptionalColumns(true);
             return;
         }
 
@@ -146,6 +179,7 @@
             return row;
         });
         columnGuideRows.replaceChildren(...rows);
+        updateOptionalColumns(true);
         if (columnGuideNote) {
             columnGuideNote.textContent = 'short_name is generated automatically; pack size and price can be added later.';
         }
@@ -162,5 +196,43 @@
     namesOnlyMode?.addEventListener('change', updateImportModeFields);
     fullImportMode?.addEventListener('change', updateImportModeFields);
     updateImportModeFields();
+
+    optionalColumnsToggle?.addEventListener('click', function () {
+        showOptionalColumns = !showOptionalColumns;
+        updateOptionalColumns();
+    });
+
+    const workbookInput = document.getElementById('excel_file');
+    const workbookDropZone = document.getElementById('medicineDropZone');
+    const workbookChip = document.getElementById('medicineFileChip');
+    const workbookName = document.getElementById('medicineFileName');
+    const workbookSize = document.getElementById('medicineFileSize');
+    const clearWorkbook = document.getElementById('medicineClearFile');
+    function showWorkbook(file) {
+        if (!file || !workbookChip) return;
+        workbookName.textContent = file.name;
+        workbookSize.textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
+        workbookChip.hidden = false;
+        workbookDropZone?.classList.add('has-file');
+    }
+    workbookInput?.addEventListener('change', () => showWorkbook(workbookInput.files[0]));
+    clearWorkbook?.addEventListener('click', () => {
+        workbookInput.value = '';
+        workbookChip.hidden = true;
+        workbookDropZone?.classList.remove('has-file');
+    });
+    workbookDropZone?.addEventListener('dragover', event => { event.preventDefault(); workbookDropZone.classList.add('dragover'); });
+    workbookDropZone?.addEventListener('dragleave', () => workbookDropZone.classList.remove('dragover'));
+    workbookDropZone?.addEventListener('drop', event => {
+        event.preventDefault();
+        workbookDropZone.classList.remove('dragover');
+        const file = event.dataTransfer.files[0];
+        if (!file) return;
+        const transfer = new DataTransfer();
+        transfer.items.add(file);
+        workbookInput.files = transfer.files;
+        workbookInput.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    workbookInput?.files[0] && showWorkbook(workbookInput.files[0]);
 </script>
 {% endblock %}
