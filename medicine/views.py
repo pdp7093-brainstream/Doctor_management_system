@@ -45,6 +45,7 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
     login_url = "doctor:login"
 
     def get(self, request):
+        search = request.GET.get("search", "").strip()
         selected_type = request.GET.get("type", "").strip()
         if selected_type:
             try:
@@ -74,6 +75,13 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
             .all()
             .order_by("-created_at")
         )
+        if search:
+            medicines_list = medicines_list.filter(
+                Q(name__icontains=search)
+                | Q(short_name__icontains=search)
+                | Q(company__icontains=search)
+                | Q(medicine_type__name__icontains=search)
+            )
         low_stock_medicines = MedicineVariant.objects.filter(
             medicine_id=OuterRef("pk"),
             medicine__is_active=True,
@@ -174,6 +182,7 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
             "medicine/manage_medicine.html",
             {
                 "medicines": medicines,
+                "search": search,
                 "medicine_types": medicine_types,
                 "companies": companies,
                 "selected_type": selected_type,
@@ -644,7 +653,6 @@ def low_stock_list(request):
     # Get total count for the whole system
     total_count = base_query.count()
 
-    # Get just the top 10 for the UI
     variants = base_query.select_related("medicine").order_by("stock")[:10]
 
     data = [
@@ -881,6 +889,22 @@ class AddPurchaseView(LoginRequiredMixin, StaffRequiredMixin, View):
         if not any(variant_ids):
             messages.error(request, "Please add at least one medicine!")
             return redirect("medicine:add_purchase")
+
+        row_count = max(len(variant_ids), len(qty_strips_list))
+        for index in range(row_count):
+            variant_id = variant_ids[index].strip() if index < len(variant_ids) else ""
+            quantity = qty_strips_list[index].strip() if index < len(qty_strips_list) else ""
+
+            if not variant_id:
+                messages.error(request, "Please select a medicine for every item.")
+                return redirect("medicine:add_purchase")
+            try:
+                pack_count = int(quantity)
+            except (TypeError, ValueError):
+                pack_count = 0
+            if pack_count < 1:
+                messages.error(request, "Enter at least 1 pack for every selected medicine.")
+                return redirect("medicine:add_purchase")
 
         selected_variant_ids = [v_id for v_id in variant_ids if v_id]
 

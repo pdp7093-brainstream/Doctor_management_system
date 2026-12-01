@@ -13,7 +13,7 @@
             <h2 class="page-title">Purchase Orders</h2>
             <p class="page-subtitle">Track all medicine purchases from vendors.</p>
         </div>
-        <a href="{% url 'medicine:add_purchase' %}" class="btn-page btn-page-primary">
+        <a href="{% url 'medicine:add_purchase' %}" class="btn-page btn-page-primary{% if not total_purchases %} purchase-add-header-empty{% endif %}">
             <i class="bi bi-plus-lg"></i> Add Purchase
         </a>
     </div>
@@ -42,7 +42,7 @@
             <div class="stat-card">
                 <div class="stat-content">
                     <div class="stat-number dc-mono" data-count="{{ month_spending_value }}" data-currency="₹">₹{{ month_spending }}</div>
-                    <div class="stat-label">This Month ({% now 'M' %})</div>
+                    <div class="stat-label"><span class="d-none d-md-inline">This Month ({% now 'M' %})</span><span class="d-md-none">{% now 'M' %}</span></div>
                 </div>
                 <div class="stat-icon warning"><i class="bi bi-calendar3"></i></div>
             </div>
@@ -183,35 +183,9 @@
         </div>
         {% endif %}
 
-        {% if purchases %}
         <div id="paginationContainer">
-            <div id="paginationWrapper" class="dc-card-footer d-flex justify-content-center">
-                {% if page_obj.paginator.num_pages > 1 %}
-                <ul class="pagination">
-                    {% if page_obj.has_previous %}
-                    <li class="page-item">
-                        <a class="page-link pagination-link" data-page="{{ page_obj.previous_page_number }}"
-                            href="#">Prev</a>
-                    </li>
-                    {% endif %}
-
-                    <li class="page-item active">
-                        <span class="page-link">
-                            {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
-                        </span>
-                    </li>
-
-                    {% if page_obj.has_next %}
-                    <li class="page-item">
-                        <a class="page-link pagination-link" data-page="{{ page_obj.next_page_number }}"
-                            href="#">Next</a>
-                    </li>
-                    {% endif %}
-                </ul>
-                {% endif %}
-            </div>
+            {% include "partials/pagination.html" with page_obj=page_obj label="purchases" %}
         </div>
-        {% endif %}
     </div>
 
 </main>

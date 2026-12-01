@@ -15,20 +15,20 @@
         </a>
     </div>
 
-    <div class="row g-3 mb-4">
-        <div class="col-md-6">
+    <div class="row dashboard-stats archive-stats g-3 mb-4">
+        <div class="dashboard-stat-item">
             <div class="stat-card warning h-100">
                 <div class="stat-content">
-                    <div class="stat-number dc-mono">{{ active_bills_count }}</div>
+                    <div class="stat-number dc-mono" data-count="{{ active_bills_count }}">{{ active_bills_count }}</div>
                     <div class="stat-label text-nowrap">Active Bills</div>
                 </div>
                 <div class="stat-icon warning"><i class="bi bi-receipt"></i></div>
             </div>
         </div>
-        <div class="col-md-6">
+        <div class="dashboard-stat-item">
             <div class="stat-card warning h-100">
                 <div class="stat-content">
-                    <div class="stat-number dc-mono">{{ archived_bills_count }}</div>
+                    <div class="stat-number dc-mono" data-count="{{ archived_bills_count }}">{{ archived_bills_count }}</div>
                     <div class="stat-label text-nowrap">Archived Bills</div>
                 </div>
                 <div class="stat-icon warning"><i class="bi bi-archive-fill"></i></div>
@@ -82,7 +82,7 @@
         </div>
         {% if bills %}
         <div class="dc-table-wrap">
-            <table class="table table-hover dc-table" style="min-width:900px;">
+            <table class="table table-hover dc-table archive-table" style="min-width:900px;">
                 <thead>
                     <tr>
                         <th>Bill Number</th>
@@ -96,20 +96,23 @@
                 </thead>
                     <tbody id="tableBody">
                         {% for bill in bills %}
-                        <tr>
-                            <td class="dc-mono">{{ bill.bill_number }}</td>
-                            <td class="dc-name">{{ bill.visit.patient.user.get_full_name|default:bill.visit.patient.user.username }}
+                        <tr class="archive-row">
+                            <td class="dc-mono archive-primary-cell">
+                                <div class="archive-mobile-titleline"><span class="archive-mobile-title">Bill {{ bill.bill_number }}</span><span class="dc-badge grey">{{ bill.get_payment_status_display }}</span></div>
+                                <span class="archive-desktop-value">{{ bill.bill_number }}</span>
                             </td>
-                            <td class="dc-mono">{{ bill.bill_date|date:"d M Y" }}</td>
-                            <td class="text-end dc-mono">₹{{ bill.total }}</td>
-                            <td><span class="dc-badge grey">{{ bill.get_payment_status_display }}</span></td>
-                            <td class="dc-mono">{{ bill.archived_at|date:"d M Y, h:i A"|default:"Not recorded" }}</td>
-                            <td class="col-actions text-end">
+                            <td class="dc-name archive-patient-cell">{{ bill.visit.patient.user.get_full_name|default:bill.visit.patient.user.username }}
+                            </td>
+                            <td class="dc-mono archive-date-cell"><span class="archive-desktop-value">{{ bill.bill_date|date:"d M Y" }}</span><span class="archive-mobile-meta">{{ bill.bill_date|date:"d M Y" }} · ₹{{ bill.total }}</span></td>
+                            <td class="text-end dc-mono archive-total-cell">₹{{ bill.total }}</td>
+                            <td class="archive-status-cell"><span class="dc-badge grey">{{ bill.get_payment_status_display }}</span></td>
+                            <td class="dc-mono archive-timestamp-cell">{{ bill.archived_at|date:"d M Y, h:i A"|default:"Not recorded" }}</td>
+                            <td class="col-actions text-end archive-actions-cell">
                                 <div class="action-btns">
                                     <form action="{% url 'reports_archive:restore_bill' bill.id|hid %}" method="POST"
                                         class="m-0 d-inline">
                                         {% csrf_token %}
-                                        <button type="button" class="btn-act btn-act-view restore-btn" title="Restore" aria-label="Restore">
+                                        <button type="button" class="btn-act btn-act-view archive-action-btn restore-btn" title="Restore" aria-label="Restore">
                                             <i class="bi bi-arrow-counterclockwise"></i>
                                         </button>
                                     </form>
@@ -128,38 +131,12 @@
         {% endif %}
         </div>
         <div id="paginationContainer">
-            {% if bills %}
-            {% if page_obj.paginator.num_pages > 1 %}
-            <div id="paginationWrapper" class="dc-card-footer d-flex flex-column align-items-center">
-                <div class="w-100 d-flex justify-content-between align-items-center mb-3 px-1 small">
-                    <span>
-                        <strong>{{ page_obj.start_index }} - {{ page_obj.end_index }}</strong>
-                        <span class="text-muted"> of {{ page_obj.paginator.count }} archived bills</span>
-                    </span>
-                    <span class="text-muted">
-                        Page <strong>{{ page_obj.number }}</strong> of <strong>{{ page_obj.paginator.num_pages }}</strong>
-                    </span>
-                </div>
-                <nav aria-label="Archived bills pagination" class="w-100">
-                    <ul class="pagination pagination-sm justify-content-center flex-wrap gap-1 mb-0">
-                        <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
-                            <a class="page-link pagination-link" {% if page_obj.has_previous %}data-page="{{ page_obj.previous_page_number }}" {% endif %} href="#">Prev</a>
-                        </li>
-                        <li class="page-item active">
-                            <span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
-                        </li>
-                        <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
-                            <a class="page-link pagination-link" {% if page_obj.has_next %}data-page="{{ page_obj.next_page_number }}" {% endif %} href="#">Next</a>
-                        </li>
-                    </ul>
-                </nav>
-            </div>
-            {% endif %}
-            {% endif %}
+            {% include "partials/pagination.html" with page_obj=page_obj label="archived bills" %}
         </div>
     </div>
 </main>
 
 <script src="{% static 'assets/js/archived_bills.js' %}"></script>
+<script src="{% static 'assets/js/archive_stats.js' %}?v=1"></script>
 
 {% endblock %}

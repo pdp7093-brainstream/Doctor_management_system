@@ -22,9 +22,9 @@
             <form method="POST" action="{% url 'medicine:add_medicine' %}" class="patient-form-grid"
                 id="addMedicineForm">
                 {% csrf_token %}
-                <div class="dc-card-body">
+                <div class="dc-card-body medicine-form-body">
                     <section class="dc-section">
-                        <h3 class="dc-section-title form-step"><span class="step-no">1</span> Medicine Details</h3>
+                        <h3 class="dc-section-title form-step"><span class="step-label">Step 1</span><span class="step-title">Medicine Details</span></h3>
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="dc-label" for="medicine-name">Medicine Name <span class="dc-muted">*</span></label>
@@ -85,7 +85,7 @@
                     <section class="dc-section">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                             <div>
-                                <h3 class="dc-section-title form-step mb-1"><span class="step-no">2</span> Variants</h3>
+                                <h3 class="dc-section-title form-step mb-1"><span class="step-label">Step 2</span><span class="step-title">Variants</span></h3>
                                 <p class="dc-muted small mb-0">Pack size, pricing, stock, units and dates.</p>
                             </div>
                             <button type="button" id="addVariantBtn" class="btn-ghost">
@@ -274,8 +274,9 @@
 <style>
 /* Professional Variant Cards Styling */
 .main-content:has(#variantsContainer) .dc-form-shell { width: 100%; max-width: none; }
-.form-step { display:flex; align-items:center; gap:10px; }
-.form-step .step-no { width:30px; height:30px; display:inline-flex; flex:0 0 30px; align-items:center; justify-content:center; border-radius:50%; background:#EAF5EC; color:#015315; font-size:.85rem; font-weight:700; }
+.form-step { display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
+.form-step .step-label { font-size:.68rem; letter-spacing:1.2px; text-transform:uppercase; color:#FD6801; font-weight:700; }
+.form-step .step-title { font-size:1.05rem; font-weight:700; color:#14281A; }
 #variantsContainer { display: flex; flex-direction: column; gap: 16px; }
 .vcard { background: #ffffff; border: 1px solid #DCEBDC; border-radius: 14px; padding: 20px 22px; box-shadow: 0 2px 10px rgba(1, 83, 21, 0.05); transition: border-color 0.2s ease, box-shadow 0.2s ease; position: relative; }
 .vcard:hover { border-color: #C2DFC2; box-shadow: 0 4px 14px rgba(1, 83, 21, 0.08); }
@@ -313,6 +314,42 @@
 @media (min-width: 992px) { .medicine-summary-card { position: sticky; top: 100px; } .medicine-bottom-actions button[type="submit"] { display:none; } }
 @media (max-width: 991.98px) { .medicine-summary-card { margin-top: 0; } }
 @media (max-width: 575px) { .vcard { padding: 14px 16px; } }
+@media (max-width: 767px) {
+  .main-content:has(#variantsContainer) > .dc-form-shell > .row { display:grid; grid-template-columns:1fr; }
+  .main-content:has(#variantsContainer) > .dc-form-shell > .row > .col-lg-8 { display:contents; }
+  .main-content:has(#variantsContainer) > .dc-form-shell > .row > .col-lg-4 { grid-row:2; }
+  .main-content:has(#variantsContainer) .medicine-bottom-actions { order:initial; }
+  .medicine-summary-card { padding:14px 16px; }
+  .medicine-summary-card > .dc-card-body { padding:0 !important; }
+  .medicine-summary-card .medicine-summary-save,
+  .medicine-summary-card .summary-submit-hint { display:none !important; }
+  .medicine-summary-card .booking-summary-title { font-size:1.15rem; }
+  .medicine-summary-card .medicine-summary-variant,
+  .medicine-summary-card .bs-row { font-size:.85rem; }
+  .main-content:has(#variantsContainer) .col-lg-8 > .dc-card { border:none !important; box-shadow:none !important; padding:0 !important; background:transparent !important; }
+  .main-content:has(#variantsContainer) .col-lg-8 > .dc-card > form { padding:0 12px !important; }
+  .medicine-form-body { padding:0 !important; }
+  .medicine-bottom-actions { margin-left:-12px; margin-right:-12px; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .col-6.col-lg-3 { width:50%; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .row > .col-6:nth-child(1) { order:3; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .row > .col-6:nth-child(2) { order:1; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .row > .col-6:nth-child(3) { order:2; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .row > .col-6:nth-child(4) { order:4; }
+  #variantsContainer .vcard .vcard-group:nth-child(3) .col-6.col-lg-4 { width:50%; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .row,
+  #variantsContainer .vcard .vcard-group:nth-child(3) .row { --bs-gutter-y:12px; }
+  #variantsContainer .vcard .vcard-group:first-of-type .row > .col-12.col-lg-4:first-child { width:100%; }
+  #variantsContainer .vcard .vcard-group:first-of-type .row > .col-6.col-lg-4 { width:50%; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:0; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .row > .col-6.col-lg-3 { width:auto; padding:0; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .row > .col-6:nth-child(1) { order:0; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .row > .col-6:nth-child(2) { order:0; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .row > .col-6:nth-child(3) { order:0; }
+  #variantsContainer .vcard .vcard-group:nth-child(2) .row > .col-6:nth-child(4) { order:0; }
+  #variantsContainer .vcard .vcard-group:last-child { margin-bottom:0; padding-bottom:0; }
+  #variantsContainer .vcard .vcard-group:last-child .row { --bs-gutter-y:12px; }
+  #variantsContainer .vcard .vcard-group:last-child .col-12.col-lg-4 { display:none; }
+}
 </style>
 {% endblock %}
 

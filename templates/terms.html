@@ -26,17 +26,46 @@
 
     <section class="about-section dr-section py-4">
       <div class="container">
-        <nav class="nav nav-pills terms-tabs" aria-label="Policy sections">
-          <a class="nav-link active" href="#terms-of-service" data-policy-tab="terms">Terms of Service</a>
-          <a class="nav-link" href="#privacy" data-policy-tab="privacy">Privacy Policy</a>
-        </nav>
+        <details class="terms-mobile-toc d-lg-none">
+          <summary>Contents</summary>
+          <nav aria-label="Policy sections">
+            <div class="terms-toc-group">
+              <span class="terms-toc-label">Terms</span>
+              <a href="#agreement">About our services</a>
+              <a href="#intellectual-property">Not for emergencies</a>
+              <a href="#user-accounts">Your account</a>
+              <a href="#prohibited">Appointments</a>
+              <a href="#disclaimer">Fees and payments</a>
+              <a href="#limitation">Medicines and therapies</a>
+              <a href="#indemnification">Documents you upload</a>
+              <a href="#termination">Feedback</a>
+              <a href="#governing-law">Proper use</a>
+              <a href="#changes">Limitation of liability</a>
+              <a href="#terms-changes">Changes and suspension</a>
+              <a href="#terms-law">Governing law</a>
+            </div>
+            <div class="terms-toc-group">
+              <span class="terms-toc-label">Privacy</span>
+              <a href="#privacy-1">Data we collect</a>
+              <a href="#privacy-2">Why we use it</a>
+              <a href="#privacy-3">Who can see your data</a>
+              <a href="#privacy-4">How we protect it</a>
+              <a href="#privacy-5">How long we keep it</a>
+              <a href="#privacy-6">Your rights</a>
+              <a href="#privacy-7">Children</a>
+              <a href="#privacy-8">Changes to this policy</a>
+              <a href="#terms-contact-card">Grievance Officer &amp; Contact</a>
+            </div>
+          </nav>
+        </details>
 
         <div class="row g-4 align-items-start terms-layout">
           <aside class="col-lg-3 d-none d-lg-block">
-            <div class="treatment-card terms-toc sticky-top" id="terms-toc">
+            <div class="treatment-card terms-toc" id="terms-toc">
               <h2>On this page</h2>
-              <nav aria-label="Current policy sections">
-                <div class="terms-toc-list is-active" data-policy-toc="terms">
+              <nav aria-label="Policy sections">
+                <div class="terms-toc-group terms-toc-list" data-policy-toc="terms">
+                  <span class="terms-toc-label">Terms</span>
                   <a class="active" href="#agreement">1. About our services</a>
                   <a href="#intellectual-property">2. Not for emergencies</a>
                   <a href="#user-accounts">3. Your account</a>
@@ -49,9 +78,9 @@
                   <a href="#changes">10. Limitation of liability</a>
                   <a href="#terms-changes">11. Changes and suspension</a>
                   <a href="#terms-law">12. Governing law</a>
-                  <a href="#terms-contact-card">13. Contact</a>
                 </div>
-                <div class="terms-toc-list" data-policy-toc="privacy" hidden>
+                <div class="terms-toc-group terms-toc-list" data-policy-toc="privacy">
+                  <span class="terms-toc-label">Privacy</span>
                   <a href="#privacy-1">1. Data we collect</a>
                   <a href="#privacy-2">2. Why we use it</a>
                   <a href="#privacy-3">3. Who can see your data</a>
@@ -60,13 +89,13 @@
                   <a href="#privacy-6">6. Your rights</a>
                   <a href="#privacy-7">7. Children</a>
                   <a href="#privacy-8">8. Changes to this policy</a>
-                  <a href="#terms-contact-card">9. Grievance Officer / Contact</a>
+                  <a href="#terms-contact-card">9. Grievance Officer &amp; Contact</a>
                 </div>
               </nav>
             </div>
           </aside>
 
-          <div class="col-lg-9">
+          <div class="col-lg-9 terms-content-column">
             <section id="terms-of-service" class="terms-of-service" data-policy-group="terms">
         <!-- Page Header -->
         <div class="tos-header" data-aos="fade-up">
@@ -277,10 +306,9 @@
             </section>
 
             <section id="terms-contact-card" class="terms-contact-card dr-card" data-policy-card="privacy">
-              <h2><span class="terms-number">13.</span><span>Contact</span></h2>
-              <h2><span class="terms-number">9.</span><span>Grievance Officer / Contact</span></h2>
+              <h2>Grievance Officer &amp; Contact</h2>
               <p>{{ clinic.clinic_name }}</p>
-              <p>{{ clinic.doctor_name|default:clinic.clinic_name }}, {{ clinic.clinic_name }}</p>
+              {% if clinic.doctor_name %}<p>{{ clinic.doctor_name }}, {{ clinic.clinic_name }}</p>{% endif %}
               <div class="terms-contact-lines">
                 {% if clinic.address %}
                 <div class="info-item d-flex align-items-start gap-3 mb-3">
@@ -312,54 +340,32 @@
 {% block extra_js %}
     <script>
       (() => {
-        const tabs = [...document.querySelectorAll('[data-policy-tab]')];
-        const lists = [...document.querySelectorAll('[data-policy-toc]')];
-        const tocLinks = [...document.querySelectorAll('.terms-toc-list a')];
+        const tocLinks = [...document.querySelectorAll('.terms-toc a, .terms-mobile-toc a')];
         const cards = [...document.querySelectorAll('[data-policy-card]')];
         const visibleCards = new Set();
 
-        const activatePolicy = (policy, activeId = null) => {
-          tabs.forEach((tab) => tab.classList.toggle('active', tab.dataset.policyTab === policy));
-          lists.forEach((list) => {
-            const isActive = list.dataset.policyToc === policy;
-            list.hidden = !isActive;
-            list.classList.toggle('is-active', isActive);
+        const activateLink = (activeId) => {
+          tocLinks.forEach((link) => {
+            link.classList.toggle('active', link.hash === `#${activeId}`);
           });
-          if (activeId) {
-            tocLinks.forEach((link) => link.classList.toggle('active', link.hash === `#${activeId}`));
-          } else {
-            const firstLink = tocLinks.find((link) =>
-              link.closest('[data-policy-toc]').dataset.policyToc === policy
-            );
-            tocLinks.forEach((link) => link.classList.toggle('active', link === firstLink));
-          }
         };
 
-        tabs.forEach((tab) => {
-          tab.addEventListener('click', () => activatePolicy(tab.dataset.policyTab));
-        });
-
-        document.addEventListener('DOMContentLoaded', () => {
-          if (window.location.hash === '#privacy') {
-            document.querySelector('a[data-policy-tab="privacy"]')?.click();
-            document.querySelector('#privacy')?.scrollIntoView();
-          }
+        document.querySelectorAll('.terms-mobile-toc a').forEach((link) => {
+          link.addEventListener('click', () => {
+            link.closest('details')?.removeAttribute('open');
+          });
         });
 
         const observer = new IntersectionObserver((entries) => {
           entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              visibleCards.add(entry.target);
-            } else {
-              visibleCards.delete(entry.target);
-            }
+            if (entry.isIntersecting) visibleCards.add(entry.target);
+            else visibleCards.delete(entry.target);
           });
+
           const currentCard = [...visibleCards].sort((a, b) =>
             Math.abs(a.getBoundingClientRect().top) - Math.abs(b.getBoundingClientRect().top)
           )[0];
-          if (currentCard) {
-            activatePolicy(currentCard.dataset.policyCard, currentCard.id);
-          }
+          if (currentCard) activateLink(currentCard.id);
         }, {
           rootMargin: `-${Math.round(window.innerHeight * 0.12)}px 0px -${Math.round(window.innerHeight * 0.7)}px 0px`
         });

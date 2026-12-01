@@ -14,44 +14,36 @@
     </div>
 
     <!-- Summary Cards -->
-    <div class="row mb-4 g-3">
-        <div class="col-6 col-md-3">
-            <div class="stat-card success h-100">
-                <div class="stat-content">
-                    <div class="stat-number dc-mono">{{ total_appointments|default:0|intcomma }}</div>
-                    <div class="stat-label text-nowrap">Appointments</div>
-                </div>
-                <div class="stat-icon success"><i class="bi bi-calendar-check"></i></div>
+    <div class="dashboard-stats archive-stats mb-4">
+        <div class="stat-card success">
+            <div class="stat-content">
+                <div class="stat-number dc-mono" data-count="{{ total_appointments|default:0 }}">{{ total_appointments|default:0|intcomma }}</div>
+                <div class="stat-label text-nowrap">Appointments</div>
             </div>
+            <div class="stat-icon success"><i class="bi bi-calendar-check"></i></div>
         </div>
-        <div class="col-6 col-md-3">
-            <div class="stat-card warning h-100">
-                <div class="stat-content">
-                    <div class="stat-number dc-mono">{{ total_bills|default:0|intcomma }}</div>
-                    <div class="stat-label text-nowrap">Bills</div>
-                </div>
-                <div class="stat-icon warning"><i class="bi bi-receipt"></i></div>
+        <div class="stat-card warning">
+            <div class="stat-content">
+                <div class="stat-number dc-mono" data-count="{{ total_bills|default:0 }}">{{ total_bills|default:0|intcomma }}</div>
+                <div class="stat-label text-nowrap">Bills</div>
             </div>
+            <div class="stat-icon warning"><i class="bi bi-receipt"></i></div>
         </div>
-        <div class="col-6 col-md-3">
-            <div class="stat-card success h-100">
-                <div class="stat-content">
-                    <div class="stat-number dc-mono">₹{{ total_revenue|floatformat:2|intcomma }}</div>
-                    <div class="stat-label text-nowrap">Revenue</div>
-                    <small class="dc-sub">All billed</small>
-                </div>
-                <div class="stat-icon success"><i class="bi bi-currency-rupee"></i></div>
+        <div class="stat-card success">
+            <div class="stat-content">
+                <div class="stat-number dc-mono" data-count="{{ total_revenue|default:0 }}" data-prefix="₹" data-decimals="2">₹{{ total_revenue|floatformat:2|intcomma }}</div>
+                <div class="stat-label text-nowrap">Revenue</div>
+                <small class="dc-sub">All billed</small>
             </div>
+            <div class="stat-icon success"><i class="bi bi-currency-rupee"></i></div>
         </div>
-        <div class="col-6 col-md-3">
-            <div class="stat-card success h-100">
-                <div class="stat-content">
-                    <div class="stat-number dc-mono">₹{{ total_collected|floatformat:2|intcomma }}</div>
-                    <div class="stat-label text-nowrap">Collected</div>
-                    <small class="dc-sub">Paid only</small>
-                </div>
-                <div class="stat-icon success"><i class="bi bi-check-circle"></i></div>
+        <div class="stat-card success">
+            <div class="stat-content">
+                <div class="stat-number dc-mono" data-count="{{ total_collected|default:0 }}" data-prefix="₹" data-decimals="2">₹{{ total_collected|floatformat:2|intcomma }}</div>
+                <div class="stat-label text-nowrap">Collected</div>
+                <small class="dc-sub">Paid only</small>
             </div>
+            <div class="stat-icon success"><i class="bi bi-check-circle"></i></div>
         </div>
     </div>
 
@@ -111,4 +103,5 @@
         </div>
     </div>
 </main>
+<script src="{% static 'assets/js/archive_stats.js' %}?v=1"></script>
 {% endblock %}

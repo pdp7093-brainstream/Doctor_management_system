@@ -1,4 +1,3 @@
-
 const toggleSidebar = document.getElementById('toggleSidebar');
 const sidebar = document.getElementById('sidebar');
 const sidebarOverlay = document.getElementById('sidebarOverlay');
@@ -97,7 +96,6 @@ menuToggles.forEach(toggle => {
         if (!isActive) {
             submenu.classList.add('active');
             this.classList.add('expanded');
-            this.classList.add('parent-active');
         }
     });
 });
@@ -114,7 +112,7 @@ submenuItems.forEach(item => {
         // Add active class to clicked item
         this.classList.add('active');
 
-        // Keep parent menu expanded and highlighted
+        // Keep parent menu expanded
         const submenu = this.closest('.submenu');
         const parentToggle = submenu.previousElementSibling;
         if (!submenu.classList.contains('active')) {
@@ -122,9 +120,6 @@ submenuItems.forEach(item => {
         }
         if (!parentToggle.classList.contains('expanded')) {
             parentToggle.classList.add('expanded');
-        }
-        if (!parentToggle.classList.contains('parent-active')) {
-            parentToggle.classList.add('parent-active');
         }
 
         closeSidebarOnMobile();

@@ -7525,3 +7525,128 @@ a:hover .bi-arrow-right, button:hover .bi-arrow-right { transform: translateX(4p
 #ayurveda-wisdom.aw-section ul { margin-top: 16px !important; }
 #ayurveda-wisdom.aw-section .aw-therapies-points li,
 #ayurveda-wisdom.aw-section ul li { margin-bottom: 10px; }
+
+/* Terms & Privacy final readability and navigation layout */
+.terms-page .terms-layout {
+  --bs-gutter-x:24px;
+  display:grid;
+  grid-template-columns:220px minmax(0,760px);
+  justify-content:center;
+  gap:24px;
+}
+.terms-page .terms-layout > .terms-content-column,
+.terms-page .terms-layout > aside {
+  width:auto;
+  max-width:none;
+  padding:0;
+}
+.terms-page .terms-layout > .terms-content-column {
+  width:760px;
+  max-width:760px;
+}
+.terms-page .terms-toc {
+  position:sticky !important;
+  top:110px;
+  max-height:calc(100vh - 140px);
+  overflow:auto;
+  scrollbar-width:thin;
+  padding:18px;
+}
+.terms-page .terms-toc h2 { font-size:1.4rem; }
+.terms-page .terms-toc-group + .terms-toc-group { margin-top:18px; }
+.terms-page .terms-toc-label {
+  display:block;
+  margin:0 10px 6px;
+  color:#7A867D;
+  font-size:.68rem;
+  font-weight:700;
+  letter-spacing:.12em;
+  text-transform:uppercase;
+}
+.terms-page .terms-toc-list a { display:block; }
+.terms-page .terms-toc-list a.active,
+.terms-page .terms-mobile-toc a.active {
+  background:#EAF5EC;
+  color:#015315;
+}
+
+.terms-page .terms-layout p,
+.terms-page .terms-layout li,
+.terms-page .terms-layout .intro-text,
+.terms-page .terms-layout .info-item {
+  font-size:1rem;
+  line-height:1.75;
+  color:#2E3B31;
+}
+.terms-page .terms-policy-card,
+.terms-page .terms-contact-card {
+  margin:0 0 24px;
+}
+.terms-page .terms-policy-card h2,
+.terms-page .terms-policy-card h3,
+.terms-page .terms-contact-card h2 {
+  font-family:"Cormorant Garamond",serif;
+  font-weight:700;
+  font-size:1.35rem;
+  color:#014a13;
+}
+.terms-page .terms-policy-card:last-child,
+.terms-page .terms-contact-card:last-child { margin-bottom:0; }
+
+.terms-page .terms-number + span { margin-left:.25em; }
+
+.page-banner .breadcrumb,
+.page-banner .breadcrumbs,
+.terms-page .terms-breadcrumbs .breadcrumb {
+  margin-top:10px;
+  font-size:.9rem;
+}
+.page-banner .breadcrumb a,
+.page-banner .breadcrumbs a,
+.terms-page .terms-breadcrumbs .breadcrumb a {
+  color:rgba(255,255,255,.85) !important;
+  text-decoration:none;
+}
+.page-banner .breadcrumb a:hover,
+.page-banner .breadcrumbs a:hover,
+.terms-page .terms-breadcrumbs .breadcrumb a:hover { color:#FFD9B8 !important; }
+.page-banner .breadcrumb .active,
+.page-banner .breadcrumbs .current,
+.page-banner .breadcrumb li:last-child,
+.terms-page .terms-breadcrumbs .breadcrumb .active { color:#fff !important; font-weight:600; }
+.page-banner .breadcrumb-item + .breadcrumb-item::before,
+.terms-page .terms-breadcrumbs .breadcrumb-item + .breadcrumb-item::before { color:rgba(255,255,255,.6) !important; }
+
+.terms-page .terms-mobile-toc {
+  margin-bottom:16px;
+  border:1px solid #E3E8E1;
+  border-radius:12px;
+  background:#fff;
+}
+.terms-page .terms-mobile-toc summary {
+  cursor:pointer;
+  list-style:none;
+  padding:12px 14px;
+  color:#014a13;
+  font-weight:700;
+}
+.terms-page .terms-mobile-toc summary::-webkit-details-marker { display:none; }
+.terms-page .terms-mobile-toc nav { padding:4px 12px 12px; }
+.terms-page .terms-mobile-toc a {
+  display:block;
+  border-radius:8px;
+  padding:8px 10px;
+  color:#2E3B31;
+  text-decoration:none;
+}
+
+@media (max-width:991.98px) {
+  .terms-page .terms-layout {
+    display:block;
+  }
+  .terms-page .terms-layout > .terms-content-column {
+    width:100%;
+    max-width:760px;
+    margin:0 auto;
+  }
+}

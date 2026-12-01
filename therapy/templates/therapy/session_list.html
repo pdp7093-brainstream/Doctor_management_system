@@ -223,30 +223,43 @@
   white-space: nowrap;
 }
 .therapy-sessions .btn-record {
+  width: auto !important;
   background: #015315 !important;
   color: #ffffff !important;
-  border: 1px solid #015315 !important;
-  font-size: 13px !important;
+  border: none !important;
+  font-size: .82rem;
   font-weight: 600;
-  height: 32px !important;
-  padding: 6px 12px !important;
-  border-radius: 8px;
+  height: 34px;
+  padding: 0 14px !important;
+  border-radius: 50px !important;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  white-space: nowrap !important;
+  gap: 6px;
+  white-space: nowrap;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   transition: all 0.15s ease;
   flex-shrink: 0;
   line-height: 1;
 }
 .therapy-sessions .btn-record:hover {
-  background: #013A0F !important;
-  border-color: #013A0F !important;
+  background: #014a13 !important;
   color: #ffffff !important;
   transform: translateY(-1px);
   box-shadow: 0 4px 10px rgba(1, 83, 21, 0.25) !important;
+}
+.therapy-sessions .therapy-completed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border: 1px solid #E3E8E1;
+  border-radius: 50px;
+  background: #F1F3EF;
+  color: #7A867D;
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 .therapy-sessions .btn-act-delete,
 .therapy-sessions .btn-delete-session {
@@ -276,8 +289,8 @@
   color: #ffffff !important;
   transform: translateY(-1px);
 }
-.record-session-modal .btn-save-bill { background:#015315 !important; color:#fff !important; border:1px solid #015315; border-radius:8px; font-weight:600; height:40px; padding:0 1.1rem; display:inline-flex; align-items:center; gap:.35rem; }
-.record-session-modal .btn-save-bill:hover { background:#013A0F !important; border-color:#013A0F; color:#fff !important; }
+.record-session-modal .btn-save-bill { background:#fff !important; color:#015315 !important; border:1px solid #015315; border-radius:8px; font-weight:600; height:40px; padding:0 1.1rem; display:inline-flex; align-items:center; gap:.35rem; }
+.record-session-modal .btn-save-bill:hover { background:#EAF4EA !important; border-color:#013A0F; color:#013A0F !important; }
 .record-session-modal .btn-save-bill:disabled { opacity:.75; cursor:wait; }
 .record-session-modal .modal-dialog { max-width:440px; width:100%; }
 .record-session-modal .modal-content { border:0; border-radius:16px; overflow:hidden; }
@@ -326,9 +339,18 @@
   .therapy-sessions .therapy-filter { display:grid!important; grid-template-columns:1fr; }
   .therapy-sessions .therapy-filter > * { width:100%!important; }
   .therapy-sessions .therapy-progress { min-width:0; flex:1; }
+  .therapy-sessions td[data-label="Action"] > div.action-cell { width:100%; justify-content:space-between !important; }
   .record-session-modal .modal-dialog { margin:0; max-width:100%; min-height:100%; }
-  .record-session-modal .modal-content { min-height:100vh; border-radius:0; }
+  .record-session-modal .modal-content { min-height:100vh; height:100vh; border-radius:0; }
+  .record-session-modal .modal-body { flex:1 1 auto; min-height:0; overflow-y:auto; }
   .record-session-modal .modal-header, .record-session-modal .modal-body, .record-session-modal .modal-footer { padding-left:1.25rem; padding-right:1.25rem; }
+  #recordSessionModal .modal-footer { display:grid !important; grid-template-columns:1fr 1fr; gap:8px; padding:10px 14px calc(10px + env(safe-area-inset-bottom)) !important; }
+  #recordSessionModal .modal-footer .btn-cancel { display:none !important; }
+  #recordSessionModal .modal-footer .btn { width:100%; margin:0 !important; padding:10px 8px !important; font-size:.88rem; justify-content:center; }
+  #recordSessionModal .modal-footer .btn-save,
+  #recordSessionModal .modal-footer .btn-save-bill { min-width:0; height:auto; }
+  #recordSessionModal .modal-footer .btn-save,
+  #recordSessionModal .modal-footer .btn-save-bill { white-space:nowrap; }
 }
 
 .therapy-sessions table td { vertical-align:middle; }
@@ -523,8 +545,10 @@
             </td>
             <td data-label="Action" class="text-end" style="white-space: nowrap;">
               <div class="action-cell">
-                {% if item.status == 'active' and item.sessions_remaining %}
-                  <button type="button" class="btn btn-record btn-page-primary btn-sm" data-bs-toggle="modal" data-bs-target="#recordSessionModal" data-therapy-id="{{ item.pk }}" data-session-url="{% url 'doctor:therapy:mark_session_done' item.pk %}" data-session-no="{{ item.next_session_no }}" data-session-total="{{ item.total_sessions }}" data-session-therapy="{{ item.therapy.name|escape }}" data-billing-type="{{ item.billing_type }}" data-session-price="{{ item.session_price|default_if_none:0|floatformat:0 }}" data-session-patient="{% if item.prescription.visit.appointment.family_member %}{{ item.prescription.visit.appointment.family_member.name|escape }}{% else %}{{ item.prescription.visit.patient.user.get_full_name|default:item.prescription.visit.patient.user.username|escape }}{% endif %}" title="Record session" aria-label="Record session">
+                {% if item.sessions_done == item.total_sessions %}
+                  <span class="therapy-completed"><i class="bi bi-check2-circle" aria-hidden="true"></i>Completed</span>
+                {% elif item.status == 'active' and item.sessions_remaining %}
+                  <button type="button" class="btn btn-text btn-record btn-page-primary btn-sm" data-bs-toggle="modal" data-bs-target="#recordSessionModal" data-therapy-id="{{ item.pk }}" data-session-url="{% url 'doctor:therapy:mark_session_done' item.pk %}" data-session-no="{{ item.next_session_no }}" data-session-total="{{ item.total_sessions }}" data-session-therapy="{{ item.therapy.name|escape }}" data-billing-type="{{ item.billing_type }}" data-session-price="{{ item.session_price|default_if_none:0|floatformat:0 }}" data-session-patient="{% if item.prescription.visit.appointment.family_member %}{{ item.prescription.visit.appointment.family_member.name|escape }}{% else %}{{ item.prescription.visit.patient.user.get_full_name|default:item.prescription.visit.patient.user.username|escape }}{% endif %}" title="Record session" aria-label="Record session">
                     <i class="bi bi-plus-lg"></i> Record
                   </button>
                 {% else %}
@@ -667,8 +691,8 @@
       <div id="recordSessionError" class="alert alert-danger d-none py-2 px-3 small mb-3" role="alert"></div>
       <label class="form-label" for="recordSessionDate">Date</label><input class="form-control mb-3" type="date" name="date" id="recordSessionDate" value="{{ today|date:'Y-m-d' }}" max="{{ today|date:'Y-m-d' }}" required>
       <span class="form-label d-block mb-2">Status</span><input type="hidden" name="status" id="recordSessionStatus" value="done"><div class="session-segment mb-3" role="group" aria-label="Session status"><button class="btn session-toggle active" type="button" data-session-status="done" aria-pressed="true"><i class="bi bi-check-lg"></i> Done</button><button class="btn session-toggle" type="button" data-session-status="missed" aria-pressed="false"><i class="bi bi-dash-lg"></i> Missed</button></div>
-      <label class="form-label" for="recordSessionNotes">Notes <span class="text-muted fw-normal">(optional)</span></label><textarea class="form-control" name="notes" id="recordSessionNotes" rows="2" maxlength="1000" placeholder="Add a note about this session"></textarea>
-    </div><div class="modal-footer"><button type="button" class="btn btn-cancel" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-save" id="recordSessionSubmit" form="recordSessionForm"><i class="bi bi-check-lg"></i> <span>Save session</span></button><button type="button" class="btn btn-save-bill" id="recordSessionAndBillBtn"><i class="bi bi-receipt"></i> <span>Save & create bill</span></button></div></form>
+      <label class="form-label" for="recordSessionNotes">Notes <span class="text-muted fw-normal">(optional)</span></label><textarea class="form-control" name="notes" id="recordSessionNotes" rows="3" maxlength="1000" placeholder="Add a note about this session"></textarea>
+    </div><div class="modal-footer"><button type="button" class="btn btn-cancel" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-save" id="recordSessionSubmit" form="recordSessionForm"><i class="bi bi-check-lg"></i> <span class="d-md-none">Save</span><span class="d-none d-md-inline">Save session</span></button><button type="button" class="btn btn-save-bill" id="recordSessionAndBillBtn"><i class="bi bi-receipt"></i> <span class="d-md-none">Save &amp; Bill</span><span class="d-none d-md-inline">Save &amp; create bill</span></button></div></form>
   </div></div>
 </div>
 

@@ -108,6 +108,21 @@
     .pharmacy-banner .btn-page-primary { background: #FD6801; border-color: #FD6801; color: #fff; border-radius: 50px; }
     .add-variant-pill { font-size: .75rem; font-weight: 600; color: #C2560A; background: #FFF1E5; border-radius: 50px; padding: 3px 10px; text-decoration: none; }
     .medicine-inactive-pill { display: inline-block; border-radius: 50px; padding: 3px 10px; background: #F1F3EF; color: #7A867D; font-size: .75rem; font-weight: 600; }
+    .medicine-mobile-cell, .medicine-mobile-card { display:none; }
+    @media (max-width: 767px) {
+        .medicine-manage-page > .dc-card { border:0 !important; box-shadow:none !important; padding:0 !important; background:transparent !important; }
+        .medicine-manage-page > .dc-card > .dc-card-header { padding:12px 0 14px; }
+        .medicine-manage-page .medicine-main-row { display:block !important; padding:0 !important; border:0 !important; background:transparent !important; }
+        .medicine-manage-page .medicine-main-row > td:not(.medicine-mobile-cell) { display:none !important; }
+        .medicine-manage-page .medicine-main-row > .medicine-mobile-cell { display:block !important; padding:0 !important; border:0 !important; text-align:left !important; }
+        .medicine-manage-page .medicine-mobile-cell::before { display:none !important; content:none !important; }
+        .medicine-mobile-card { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px 10px; padding:12px 14px; border:1px solid #E6ECE4; border-radius:12px; margin-bottom:8px; background:#fff; text-align:left !important; }
+        .medicine-mobile-main { display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0; }
+        .medicine-mobile-name { font-weight:600; font-size:1rem; overflow-wrap:anywhere; }
+        .medicine-mobile-type { white-space:nowrap; }
+        .medicine-mobile-meta { grid-column:1; grid-row:2; color:#8a968d; font-size:.8rem; overflow-wrap:anywhere; }
+        .medicine-mobile-actions { grid-column:2; grid-row:1 / span 2; align-self:center; justify-self:end; }
+    }
     @media (max-width: 767.98px) {
         .medicine-filter-panel {
             position: static;
@@ -117,7 +132,7 @@
 
 </style>
 
-<main class="main-content" id="mainContent">
+<main class="main-content medicine-manage-page" id="mainContent">
 
     <!-- Page Header -->
     <div class="pharmacy-banner">
@@ -146,10 +161,11 @@
             </h3>
             <div class="dc-search">
                 <i class="bi bi-search"></i>
-                <input type="text" id="searchInput" class="form-control" placeholder="Search name, type, company..." autocomplete="off">
+                <input type="text" id="searchInput" class="form-control" value="{{ search }}" placeholder="Search name, type, company..." autocomplete="off">
             </div>
             <div class="medicine-filter-container">
                 <form method="get" id="medicineFilterForm" class="m-0">
+                    <input type="hidden" name="search" id="medicineSearchParam" value="{{ search }}">
                     <button class="btn-page btn-page-outline" type="button" id="filterToggleBtn" aria-expanded="false" aria-controls="filterPanel">
                         <i class="bi bi-funnel"></i> Filter{% if active_filter_count %} ({{ active_filter_count }}){% endif %}
                     </button>
@@ -258,6 +274,23 @@
                                 </form>
                             </div>
                         </td>
+                        <td class="medicine-mobile-cell" colspan="7">
+                            <div class="medicine-mobile-card">
+                                <div class="medicine-mobile-main">
+                                    <span class="medicine-mobile-name">{{ medicine.name }}</span>
+                                    <span class="dc-badge grey medicine-mobile-type">{{ medicine.medicine_type.name|default:"—" }}</span>
+                                </div>
+                                <div class="action-btns medicine-mobile-actions" onclick="event.stopPropagation();">
+                                    {% if not medicine.variant_count %}<a href="{% url 'medicine:edit_medicine' medicine.id|hid %}" class="add-variant-pill" title="Add a pack size and price">+ Add</a>{% endif %}
+                                    <a href="{% url 'medicine:edit_medicine' medicine.id|hid %}" class="btn-act btn-act-edit" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></a>
+                                    <form method="post" action="{% url 'medicine:delete_medicine' medicine.id|hid %}" class="deleteMedicineForm">
+                                        {% csrf_token %}
+                                        <button type="button" class="btn-act btn-act-delete deleteMedicineBtn" data-name="{{ medicine.name }}" title="Delete" aria-label="Delete"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </div>
+                                <div class="medicine-mobile-meta">{{ medicine.short_name|default:"—" }} · {{ medicine.company|default:"—" }}</div>
+                            </div>
+                        </td>
                     </tr>
 
                     <!-- Expanded Variant Row -->
@@ -306,31 +339,7 @@
         </div>
 
         <!-- Pagination -->
-        {% if medicines.has_other_pages %}
-        <div class="dc-card-footer d-flex justify-content-center">
-            <ul class="pagination pagination-sm gap-1 mb-0">
-                {% if medicines.has_previous %}
-                <li class="page-item"><a class="page-link" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ medicines.previous_page_number }}">&laquo; Prev</a></li>
-                {% else %}
-                <li class="page-item disabled"><span class="page-link">&laquo; Prev</span></li>
-                {% endif %}
-
-                {% for num in medicines.paginator.page_range %}
-                    {% if medicines.number == num %}
-                    <li class="page-item active"><span class="page-link">{{ num }}</span></li>
-                    {% elif num > medicines.number|add:'-3' and num < medicines.number|add:'3' %}
-                    <li class="page-item"><a class="page-link" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ num }}">{{ num }}</a></li>
-                    {% endif %}
-                {% endfor %}
-
-                {% if medicines.has_next %}
-                <li class="page-item"><a class="page-link" href="?{% if pagination_query %}{{ pagination_query }}&amp;{% endif %}page={{ medicines.next_page_number }}">Next &raquo;</a></li>
-                {% else %}
-                <li class="page-item disabled"><span class="page-link">Next &raquo;</span></li>
-                {% endif %}
-            </ul>
-        </div>
-        {% endif %}
+        {% include "partials/pagination.html" with page_obj=medicines label="medicines" %}
     </div>
 
 </main>
@@ -344,29 +353,21 @@
         if (mainRow) mainRow.classList.toggle('is-open', open);
     }
 
-    // Live search
+    // Search across the full filtered medicine list.
     const searchInput = document.getElementById('searchInput');
-    const tableBody   = document.getElementById('tableBody');
-    const emptyState  = document.getElementById('emptyState');
-    function filterMedicineRows() {
-        const q = searchInput.value.toLowerCase();
-        const rows = tableBody.querySelectorAll('tr.medicine-main-row');
-        let visible = 0;
-
-        rows.forEach(row => {
-            const show = row.textContent.toLowerCase().includes(q);
-            row.style.display = show ? '' : 'none';
-            const nextRow = row.nextElementSibling;
-            if (nextRow && nextRow.id && nextRow.id.startsWith('variant-row-')) {
-                nextRow.style.display = 'none';
-                row.classList.remove('is-open');
-            }
-            if (show) visible++;
-        });
-
-        emptyState.style.display = visible === 0 && q.length > 0 ? 'block' : 'none';
-    }
-    searchInput.addEventListener('input', filterMedicineRows);
+    const searchParam = document.getElementById('medicineSearchParam');
+    let medicineSearchTimer;
+    searchInput.addEventListener('input', () => {
+        searchParam.value = searchInput.value;
+        clearTimeout(medicineSearchTimer);
+        medicineSearchTimer = setTimeout(() => {
+            const params = new URLSearchParams(window.location.search);
+            const value = searchInput.value.trim();
+            if (value) params.set('search', value); else params.delete('search');
+            params.delete('page');
+            window.location.search = params.toString();
+        }, 350);
+    });
 
     const filterToggleBtn = document.getElementById('filterToggleBtn');
     const filterPanel = document.getElementById('filterPanel');

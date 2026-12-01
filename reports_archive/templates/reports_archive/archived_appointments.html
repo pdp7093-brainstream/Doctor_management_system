@@ -16,20 +16,20 @@
         </a>
     </div>
 
-    <div class="row g-3 mb-4">
-        <div class="col-md-6">
+    <div class="row dashboard-stats archive-stats g-3 mb-4">
+        <div class="dashboard-stat-item">
             <div class="stat-card success h-100">
                 <div class="stat-content">
-                    <div class="stat-number dc-mono">{{ active_appointments_count }}</div>
+                    <div class="stat-number dc-mono" data-count="{{ active_appointments_count }}">{{ active_appointments_count }}</div>
                     <div class="stat-label text-nowrap">Active Appointments</div>
                 </div>
                 <div class="stat-icon success"><i class="bi bi-calendar-check"></i></div>
             </div>
         </div>
-        <div class="col-md-6">
+        <div class="dashboard-stat-item">
             <div class="stat-card success h-100">
                 <div class="stat-content">
-                    <div class="stat-number dc-mono">{{ archived_appointments_count }}</div>
+                    <div class="stat-number dc-mono" data-count="{{ archived_appointments_count }}">{{ archived_appointments_count }}</div>
                     <div class="stat-label text-nowrap">Archived Appointments</div>
                 </div>
                 <div class="stat-icon success"><i class="bi bi-archive-fill"></i></div>
@@ -83,9 +83,9 @@
 
             {% if appointments %}
             <div class="dc-table-wrap">
-                <table class="table table-hover dc-table" style="min-width:900px;">
+                <table class="table table-hover dc-table archive-table" style="min-width:900px;">
                     <thead>
-                        <tr>
+                        <tr class="archive-row">
                             <th>Patient</th>
                             <th>Date</th>
                             <th>Time Slot</th>
@@ -97,7 +97,11 @@
                     <tbody id="tableBody">
                         {% for appointment in appointments %}
                         <tr>
-                            <td>
+                            <td class="archive-primary-cell">
+                                <div class="archive-mobile-titleline">
+                                    <span class="archive-mobile-title">{% if appointment.family_member %}{{ appointment.family_member.name }}{% else %}{{ appointment.patient.user.get_full_name|default:appointment.patient.user.username }}{% endif %}</span>
+                                    {% if appointment.status == 'pending' %}<span class="dc-badge peach">Pending</span>{% elif appointment.status == 'confirmed' %}<span class="dc-badge green">Confirmed</span>{% elif appointment.status == 'cancelled' %}<span class="dc-badge red">Cancelled</span>{% elif appointment.status == 'completed' %}<span class="dc-badge green">Completed</span>{% endif %}
+                                </div>
                                 <div class="dc-person">
                                     <div class="dc-avatar">
                                         {% if appointment.family_member %}
@@ -121,9 +125,9 @@
                                     <span class="dc-badge grey mt-1">{{ appointment.family_member.relation }}</span>
                                 {% endif %}
                             </td>
-                            <td class="dc-mono">{{ appointment.appointment_date|date:"d M Y" }}</td>
-                            <td class="dc-mono">{{ appointment.time_slot|time:"h:i A" }}</td>
-                            <td>
+                            <td class="dc-mono archive-date-cell"><span class="archive-desktop-value">{{ appointment.appointment_date|date:"d M Y" }}</span><span class="archive-mobile-meta">{{ appointment.appointment_date|date:"d M Y" }} · {{ appointment.time_slot|time:"h:i A" }}</span></td>
+                            <td class="dc-mono archive-time-cell">{{ appointment.time_slot|time:"h:i A" }}</td>
+                            <td class="archive-status-cell">
                                 {% if appointment.status == 'pending' %}
                                     <span class="dc-badge peach">Pending</span>
                                 {% elif appointment.status == 'confirmed' %}
@@ -134,18 +138,18 @@
                                     <span class="dc-badge green">Completed</span>
                                 {% endif %}
                             </td>
-                            <td>
+                            <td class="archive-timestamp-cell">
                                 {% if appointment.archived_at %}
                                     <span class="dc-mono">{{ appointment.archived_at|date:"d M Y, h:i A" }}</span>
                                 {% else %}
                                     <span class="dc-muted">Not recorded</span>
                                 {% endif %}
                             </td>
-                            <td class="col-actions text-end">
+                            <td class="col-actions text-end archive-actions-cell">
                                 <div class="action-btns">
                                     <form action="{% url 'reports_archive:restore_appointment' appointment.id|hid %}" method="POST" class="m-0 d-inline">
                                         {% csrf_token %}
-                                        <button type="button" class="btn-act btn-act-view restore-btn" title="Restore" aria-label="Restore">
+                                        <button type="button" class="btn-act btn-act-view archive-action-btn restore-btn" title="Restore" aria-label="Restore">
                                             <i class="bi bi-arrow-counterclockwise"></i>
                                         </button>
                                     </form>
@@ -165,38 +169,12 @@
         </div>
 
         <div id="paginationContainer">
-            {% if appointments %}
-            {% if page_obj.paginator.num_pages > 1 %}
-            <div id="paginationWrapper" class="dc-card-footer d-flex flex-column align-items-center">
-                <div class="w-100 d-flex justify-content-between align-items-center mb-3 px-1 small">
-                    <span>
-                        <strong>{{ page_obj.start_index }} - {{ page_obj.end_index }}</strong>
-                        <span class="text-muted"> of {{ page_obj.paginator.count }} archived appointments</span>
-                    </span>
-                    <span class="text-muted">
-                        Page <strong>{{ page_obj.number }}</strong> of <strong>{{ page_obj.paginator.num_pages }}</strong>
-                    </span>
-                </div>
-                <nav aria-label="Archived appointment pagination" class="w-100">
-                    <ul class="pagination pagination-sm justify-content-center flex-wrap gap-1 mb-0">
-                        <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
-                            <a class="page-link pagination-link" {% if page_obj.has_previous %}data-page="{{ page_obj.previous_page_number }}"{% endif %} href="#">Prev</a>
-                        </li>
-                        <li class="page-item active">
-                            <span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
-                        </li>
-                        <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
-                            <a class="page-link pagination-link" {% if page_obj.has_next %}data-page="{{ page_obj.next_page_number }}"{% endif %} href="#">Next</a>
-                        </li>
-                    </ul>
-                </nav>
-            </div>
-            {% endif %}
-            {% endif %}
+            {% include "partials/pagination.html" with page_obj=page_obj label="archived appointments" %}
         </div>
     </div>
 </main>
 
 <script src="{% static 'assets/js/archived_appointments.js' %}"></script>
+<script src="{% static 'assets/js/archive_stats.js' %}?v=1"></script>
 
 {% endblock %}

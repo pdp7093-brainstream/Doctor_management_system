@@ -5,7 +5,7 @@
 {% block page_title %}Billing{% endblock %}
 {% block content %}
 
-<main class="main-content" id="mainContent">
+<main class="main-content billing-page" id="mainContent">
 
     <!-- Page Header -->
     <div class="page-head">
@@ -23,45 +23,37 @@
         </div>
     </div>
 
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-3">
-            <div class="stat-card success h-100">
-                <div class="stat-content">
-                    <div class="stat-number dc-mono">{{ total_bills_count }}</div>
-                    <div class="stat-label text-nowrap">Total Bills</div>
-                </div>
-                <div class="stat-icon success"><i class="bi bi-receipt"></i></div>
+    <div class="dashboard-stats mb-4">
+        <div class="stat-card success">
+            <div class="stat-content">
+                <div class="stat-number dc-mono">{{ total_bills_count }}</div>
+                <div class="stat-label text-nowrap">Total Bills</div>
             </div>
+            <div class="stat-icon success"><i class="bi bi-receipt"></i></div>
         </div>
 
-        <div class="col-6 col-md-3">
-            <div class="stat-card success h-100">
-                <div class="stat-content">
-                    <div class="stat-number dc-mono">{{ this_month_count }}</div>
-                    <div class="stat-label text-nowrap">This Month</div>
-                </div>
-                <div class="stat-icon success"><i class="bi bi-calendar-week"></i></div>
+        <div class="stat-card success">
+            <div class="stat-content">
+                <div class="stat-number dc-mono">{{ this_month_count }}</div>
+                <div class="stat-label text-nowrap">This Month</div>
             </div>
+            <div class="stat-icon success"><i class="bi bi-calendar-week"></i></div>
         </div>
 
-        <div class="col-6 col-md-3">
-            <div class="stat-card danger h-100">
-                <div class="stat-content">
-                    <div class="stat-number dc-mono" id="unpaidCount">{{ total_unpaid }}</div>
-                    <div class="stat-label text-nowrap">Unpaid</div>
-                </div>
-                <div class="stat-icon danger"><i class="bi bi-exclamation-circle"></i></div>
+        <div class="stat-card danger">
+            <div class="stat-content">
+                <div class="stat-number dc-mono{% if total_unpaid > 0 %} has-unpaid{% endif %}" id="unpaidCount">{{ total_unpaid }}</div>
+                <div class="stat-label text-nowrap">Unpaid</div>
             </div>
+            <div class="stat-icon danger"><i class="bi bi-exclamation-circle"></i></div>
         </div>
 
-        <div class="col-6 col-md-3">
-            <div class="stat-card warning h-100">
-                <div class="stat-content">
-                    <div class="stat-number dc-mono" id="partialCount">{{ total_partial }}</div>
-                    <div class="stat-label text-nowrap">Partial</div>
-                </div>
-                <div class="stat-icon warning"><i class="bi bi-clock"></i></div>
+        <div class="stat-card warning">
+            <div class="stat-content">
+                <div class="stat-number dc-mono" id="partialCount">{{ total_partial }}</div>
+                <div class="stat-label text-nowrap">Partial</div>
             </div>
+            <div class="stat-icon warning"><i class="bi bi-clock"></i></div>
         </div>
     </div>
 
@@ -124,7 +116,7 @@
     <!-- Month Cards -->
     <div id="monthsContainer">
         {% for month_info in month_data %}
-        <div class="dc-card mb-4">
+        <div class="dc-card mb-4 billing-month-card">
             <div class="dc-card-header justify-content-between">
                 <h3 class="dc-card-title">{{ month_info.month_name }}</h3>
                 <div class="d-flex flex-wrap gap-2">
@@ -150,20 +142,24 @@
                         </thead>
                         <tbody>
                             {% for bill in month_info.bills %}
-                            <tr>
+                            <tr class="bill-mobile-row{% if bill.payment_status == 'unpaid' %} is-unpaid{% elif bill.payment_status == 'partial' %} is-partial{% endif %}">
                                 <td class="text-center" data-label="Select"><input type="checkbox" class="form-check-input bill-checkbox" value="{{ bill.id|hid }}" aria-label="Select bill"></td>
                                 <td class="col-num">{{ forloop.counter }}</td>
-                                <td class="dc-mono" data-label="Bill No.">{{ bill.bill_number }}</td>
+                                <td class="dc-mono bill-number-cell" data-label="Bill No.">
+                                    {{ bill.bill_number }}
+                                    <div class="bill-mobile-meta"><span class="bill-mobile-number">{{ bill.bill_number }}</span><span>{{ bill.bill_date|date:"d M" }}</span><span class="bill-mobile-method">{% if bill.payment_method == 'cash' %}<i class="bi bi-cash"></i>{% elif bill.payment_method == 'card' %}<i class="bi bi-credit-card"></i>{% elif bill.payment_method == 'upi' %}<i class="bi bi-phone"></i>{% else %}<i class="bi bi-globe"></i>{% endif %} {{ bill.get_payment_method_display }}</span></div>
+                                </td>
                                 <td data-label="Patient">
                                     {% with display_name=bill.visit.appointment.family_member.name|default:bill.visit.patient.user.get_full_name|default:bill.visit.patient.user.username %}
-                                    <div class="dc-person">
+                                    <div class="dc-person bill-mobile-person">
                                         <div class="dc-avatar">{{ display_name|first|upper }}</div>
                                         <span class="dc-name">{{ display_name }}</span>
+                                        {% if bill.payment_status == 'paid' %}<span class="dc-badge green bill-mobile-status">Paid</span>{% elif bill.payment_status == 'partial' %}<span class="dc-badge peach bill-mobile-status">Partial</span>{% else %}<span class="dc-badge red bill-mobile-status">Unpaid</span>{% endif %}
                                     </div>
                                     {% endwith %}
                                 </td>
                                 <td class="dc-mono" data-label="Date">{{ bill.bill_date|date:"d M Y" }}</td>
-                                <td class="text-end dc-mono" data-label="Total">₹{{ bill.total|floatformat:2 }}</td>
+                                <td class="text-end dc-mono bill-total-cell" data-label="Total"><span class="bill-desktop-total">₹{{ bill.total|floatformat:2 }}</span><span class="bill-mobile-total" data-amount="{{ bill.total }}">₹{{ bill.total|floatformat:2 }}</span></td>
                                 <td data-label="Method">
                                     <span class="dc-muted">
                                         {% if bill.payment_method == 'cash' %}
@@ -219,23 +215,7 @@
                     </table>
                 </div>
             <!-- Inner Pagination -->
-            {% if month_info.bills.paginator.num_pages > 1 %}
-            <div class="dc-card-footer d-flex justify-content-end">
-                <nav aria-label="Month pagination" class="w-100">
-                    <ul class="pagination pagination-sm justify-content-end mb-0">
-                        <li class="page-item {% if not month_info.bills.has_previous %}disabled{% endif %}">
-                            <a class="page-link pagination-link" data-param-name="{{ month_info.page_param }}" {% if month_info.bills.has_previous %}data-page="{{ month_info.bills.previous_page_number }}"{% endif %} href="#">Prev</a>
-                        </li>
-                        <li class="page-item active">
-                            <span class="page-link">{{ month_info.bills.number }} / {{ month_info.bills.paginator.num_pages }}</span>
-                        </li>
-                        <li class="page-item {% if not month_info.bills.has_next %}disabled{% endif %}">
-                            <a class="page-link pagination-link" data-param-name="{{ month_info.page_param }}" {% if month_info.bills.has_next %}data-page="{{ month_info.bills.next_page_number }}"{% endif %} href="#">Next</a>
-                        </li>
-                    </ul>
-                </nav>
-            </div>
-            {% endif %}
+            {% include "partials/pagination.html" with page_obj=month_info.bills pagination_param=month_info.page_param pagination_id=month_info.page_param label="bills" %}
         </div>
         {% empty %}
         <div class="dc-empty">
@@ -248,51 +228,29 @@
         {% endfor %}
 
         <!-- Outer Pagination for months -->
-        {% if page_obj.paginator.num_pages > 1 %}
         <div id="paginationContainer" class="mt-4">
-            <div id="paginationWrapper" class="dc-card-footer d-flex flex-column align-items-center">
-                <div class="w-100 d-flex justify-content-between align-items-center mb-3 px-3 small">
-                    <span>
-                        <strong>{{ page_obj.start_index }} – {{ page_obj.end_index }}</strong>
-                        <span class="text-muted"> of {{ page_obj.paginator.count }} months</span>
-                    </span>
-                    <span class="text-muted">
-                        Page <strong>{{ page_obj.number }}</strong> of <strong>{{ page_obj.paginator.num_pages }}</strong>
-                    </span>
-                </div>
-                <nav aria-label="Outer pagination" class="w-100 px-3">
-                    <ul class="pagination justify-content-center flex-wrap gap-1 mb-0">
-                        <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
-                            <a class="page-link pagination-link" data-param-name="page" {% if page_obj.has_previous %}data-page="{{ page_obj.previous_page_number }}"{% endif %} href="#">Prev</a>
-                        </li>
-                        <li class="page-item active">
-                            <span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
-                        </li>
-                        <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
-                            <a class="page-link pagination-link" data-param-name="page" {% if page_obj.has_next %}data-page="{{ page_obj.next_page_number }}"{% endif %} href="#">Next</a>
-                        </li>
-                    </ul>
-                </nav>
-            </div>
+            {% include "partials/pagination.html" with page_obj=page_obj label="months" %}
         </div>
-        {% endif %}
     </div>
 
         <!-- Add Bill Modal -->
         <div class="modal fade" id="addBillModal" tabindex="-1" aria-labelledby="addBillModalLabel" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
-                    <form method="POST" action="{% url 'billing:add_bill' %}">
+                    <form method="POST" action="{% url 'billing:add_bill' %}" autocomplete="off">
                         {% csrf_token %}
-                        <div class="modal-header">
-                            <h5 class="modal-title" id="addBillModalLabel">Add Bill (without appointment)</h5>
+                        <div class="modal-header bill-create-header">
+                            <div>
+                                <h5 class="modal-title" id="addBillModalLabel">New Bill</h5>
+                                <small class="bill-create-subtitle">Without appointment</small>
+                            </div>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
                         <div class="modal-body dc-card-body">
                             <div class="dc-form-shell">
                                 <section class="dc-section">
                                     <h3 class="dc-section-title"><i class="bi bi-person-plus"></i> Patient details</h3>
-                                    <div class="row g-3">
+                                    <div class="row g-3 bill-date-time-row">
                                         <div class="col-12">
                                             <label class="dc-label" for="patientSearch">Patient Name <span class="dc-muted">*</span></label>
                                             <input type="text" id="patientSearch" name="name" class="form-control" placeholder="Full name" autocomplete="off" required>
@@ -302,36 +260,36 @@
                                         </div>
                                         <div class="col-12">
                                             <label class="dc-label" for="patientPhone">Mobile <span class="dc-muted">*</span></label>
-                                            <input type="text" id="patientPhone" name="phone" class="form-control" placeholder="Mobile number" required>
+                                            <input type="text" id="patientPhone" name="phone" class="form-control" placeholder="Mobile number" inputmode="tel" autocomplete="tel" required>
                                         </div>
                                         <div class="col-12">
                                             <label class="dc-label" for="patientEmail">Email <span class="dc-muted">*</span></label>
-                                            <input type="email" id="patientEmail" name="email" class="form-control" placeholder="name@example.com" required>
+                                            <input type="email" id="patientEmail" name="email" class="form-control" placeholder="name@example.com" autocomplete="off" readonly required>
                                         </div>
-                                        <div class="col-md-6">
-                                            <label class="dc-label">Appointment Date <span class="dc-muted">*</span></label>
-                                            <input type="date" name="appointment_date" class="form-control" required>
+                                        <div class="col-md-6 bill-date-field">
+                                            <label class="dc-label"><span class="bill-label-desktop">Appointment Date</span><span class="bill-label-mobile">Date</span> <span class="dc-muted">*</span></label>
+                                            <input type="date" id="billAppointmentDate" name="appointment_date" class="form-control" required>
                                         </div>
-                                        <div class="col-md-6">
-                                            <label class="dc-label">Appointment Time <span class="dc-muted">*</span></label>
-                                            <input type="time" name="appointment_time" class="form-control" required>
+                                        <div class="col-md-6 bill-time-field">
+                                            <label class="dc-label"><span class="bill-label-desktop">Appointment Time</span><span class="bill-label-mobile">Time</span> <span class="dc-muted">*</span></label>
+                                            <input type="time" id="billAppointmentTime" name="appointment_time" class="form-control" required>
                                         </div>
                                         <div class="col-12">
                                             <label class="dc-label">Consultation Mode</label>
                                             <input type="hidden" name="consultation_type" id="consultation_type" value="in_person">
-                                            <div class="d-flex flex-wrap gap-2">
-                                                <button type="button" class="btn btn-outline-primary btn-mode active" data-value="in_person">In Person</button>
-                                                <button type="button" class="btn btn-outline-primary btn-mode" data-value="phone">Phone Consultant</button>
-                                                <button type="button" class="btn btn-outline-primary btn-mode" data-value="video">Video Call Consultant</button>
+                                            <div class="leave-type-group bill-mode-group">
+                                                <button type="button" class="leave-type-btn btn-mode active" data-value="in_person" aria-pressed="true">In Person</button>
+                                                <button type="button" class="leave-type-btn btn-mode" data-value="phone" aria-pressed="false">Phone</button>
+                                                <button type="button" class="leave-type-btn btn-mode" data-value="video" aria-pressed="false">Video</button>
                                             </div>
                                         </div>
                                     </div>
                                 </section>
                             </div>
                         </div>
-                        <div class="modal-footer dc-form-footer">
-                            <button type="button" class="btn-ghost" data-bs-dismiss="modal">Cancel</button>
-                            <button type="submit" class="btn btn-primary">Create Bill</button>
+                        <div class="modal-footer dc-form-footer bill-create-footer">
+                            <button type="button" class="btn-ghost btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-primary btn-save">Create Bill</button>
                         </div>
                     </form>
                 </div>
@@ -340,6 +298,33 @@
 
 </main>
 
+<script>
+    (function () {
+        const modal = document.getElementById('addBillModal');
+        const dateInput = document.getElementById('billAppointmentDate');
+        const timeInput = document.getElementById('billAppointmentTime');
+        function setEmptyDefaults() {
+            const now = new Date();
+            if (dateInput && !dateInput.value) {
+                dateInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            }
+            if (timeInput && !timeInput.value) {
+                now.setMinutes(Math.ceil(now.getMinutes() / 5) * 5, 0, 0);
+                timeInput.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            }
+        }
+        setEmptyDefaults();
+        modal?.addEventListener('show.bs.modal', setEmptyDefaults);
+    })();
+</script>
+<script>
+    document.querySelectorAll('.bill-mobile-total[data-amount]').forEach(function (total) {
+        const amount = Number(total.dataset.amount);
+        if (Number.isFinite(amount)) {
+            total.textContent = `₹${new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)}`;
+        }
+    });
+</script>
 <script src="{% static 'assets/js/bill_list.js' %}?v={% now 'U' %}"></script>
 
 {% endblock %}

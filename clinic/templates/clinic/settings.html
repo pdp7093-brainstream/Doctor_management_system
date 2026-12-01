@@ -4,7 +4,7 @@
 {% block page_title %}Clinic Settings{% endblock %}
 
 {% block content %}
-<main class="main-content" id="mainContent">
+<main class="main-content settings-page" id="mainContent">
 
   <!-- Page Header -->
   <div class="page-head">
@@ -12,15 +12,15 @@
       <h2 class="page-title">Clinic Settings</h2>
       <p class="page-subtitle">Manage clinic details, schedule and billing defaults.</p>
     </div>
-    <button type="submit" form="settingsForm" class="btn-page btn-page-primary">
+    <button type="submit" form="settingsForm" class="btn-page btn-page-primary settings-top-save">
       <i class="bi bi-floppy-fill"></i> Save Settings
     </button>
   </div>
 
-  <form method="POST" enctype="multipart/form-data" id="settingsForm">
+  <form method="POST" enctype="multipart/form-data" id="settingsForm" class="settings-form">
     {% csrf_token %}
 
-    <div class="row g-4">
+    <div class="row g-4 settings-layout">
 
       <!-- LEFT COLUMN -->
       <div class="col-lg-8">
@@ -77,7 +77,7 @@
               <!-- Address -->
               <div class="mb-3">
                 <label class="dc-label" for="address">Address</label>
-                <textarea name="address" id="address" class="form-control" rows="2" placeholder="Street / Building No.">{{ clinic.address|default:'' }}</textarea>
+                <textarea name="address" id="address" class="form-control" rows="4" placeholder="Street / Building No.">{{ clinic.address|default:'' }}</textarea>
               </div>
 
               <!-- City / State / Pincode -->
@@ -264,7 +264,7 @@
       </div><!-- /LEFT COLUMN -->
 
       <!-- RIGHT COLUMN — Clinic Summary Card -->
-      <div class="col-lg-4">
+      <div class="col-lg-4 settings-summary-column">
         <div style="position:sticky;top:calc(var(--navbar-height) + 20px);">
 
           <!-- Clinic Preview Card -->
@@ -364,10 +364,10 @@
     </div><!-- /row -->
 
     <!-- Form Footer Card (left column width) -->
-    <div class="row g-4">
-      <div class="col-lg-8">
+    <div class="row g-4 settings-actions-layout">
+      <div class="col-lg-8 settings-actions-column">
         <div class="dc-card dc-form-footer-card">
-          <div class="dc-form-footer">
+          <div class="dc-form-footer form-actions">
             <a href="{% url 'doctor:dashboard' %}" class="btn-page btn-page-outline"><i class="bi bi-x-lg"></i> Cancel</a>
             <button type="submit" form="settingsForm" class="btn-page btn-page-primary"><i class="bi bi-check2"></i> Save Settings</button>
           </div>

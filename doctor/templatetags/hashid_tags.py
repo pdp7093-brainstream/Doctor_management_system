@@ -1,4 +1,6 @@
 from django import template
+from django.http import QueryDict
+from django.utils.html import format_html
 from .. import hashid
 
 register = template.Library()
@@ -25,3 +27,11 @@ def format_working_days(value):
     }
     days = [labels.get(day.strip().lower()) for day in value.split(',')]
     return ', '.join(day for day in days if day)
+
+
+@register.simple_tag(takes_context=True)
+def page_url(context, param_name, number):
+    request = context.get("request")
+    query_params = request.GET.copy() if request else QueryDict("", mutable=True)
+    query_params[param_name] = number
+    return format_html("?{}", query_params.urlencode())

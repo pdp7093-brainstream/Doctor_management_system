@@ -25,7 +25,7 @@
     }
 </style>
 
-<main class="main-content" id="mainContent">
+<main class="main-content expense-list-page" id="mainContent">
     <!-- Page Header -->
     <div class="page-head">
         <div>
@@ -39,11 +39,11 @@
 
     <div class="dc-card mb-4">
         <div class="dc-card-header">
-            <h3 class="dc-card-title"><i class="bi bi-wallet2"></i> Expenses <span class="dc-count">{{ expenses|length }} total</span></h3>
+            <h3 class="dc-card-title"><i class="bi bi-wallet2"></i> Expenses <span class="dc-count">{{ expense_count }} total</span></h3>
             <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
                 <div class="dc-search">
                     <i class="bi bi-search"></i>
-                    <input type="text" class="form-control" id="searchInput" placeholder="Search expenses by title or category...">
+                    <input type="text" class="form-control" id="searchInput" value="{{ search }}" placeholder="Search expenses by title or category...">
                 </div>
                 <div class="d-flex gap-2">
                     <div class="medicine-filter-container">
@@ -58,19 +58,21 @@
                             <div class="mb-3">
                                 <label class="form-label small fw-semibold text-muted mb-1" for="filterStatus">Status</label>
                                 <select class="form-select form-select-sm" id="filterStatus">
-                                    <option value="">All</option><option value="approved">Approved</option>
-                                    <option value="pending">Pending</option><option value="rejected">Rejected</option>
+                                    <option value="" {% if not selected_status %}selected{% endif %}>All</option><option value="approved" {% if selected_status == 'approved' %}selected{% endif %}>Approved</option>
+                                    <option value="pending" {% if selected_status == 'pending' %}selected{% endif %}>Pending</option><option value="rejected" {% if selected_status == 'rejected' %}selected{% endif %}>Rejected</option>
                                 </select>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label small fw-semibold text-muted mb-1" for="filterCategory">Category</label>
-                                <select class="form-select form-select-sm" id="filterCategory"><option value="">All</option></select>
+                                <select class="form-select form-select-sm" id="filterCategory"><option value="" {% if not selected_category %}selected{% endif %}>All</option>
+                                    {% for category in categories %}<option value="{{ category.name }}" {% if selected_category == category.name %}selected{% endif %}>{{ category.name }}</option>{% endfor %}
+                                </select>
                             </div>
                             <div class="row g-2 mb-3">
                                 <div class="col-6"><label class="form-label small fw-semibold text-muted mb-1" for="filterFrom">From</label>
-                                    <input type="date" class="form-control form-control-sm" id="filterFrom"></div>
+                                    <input type="date" class="form-control form-control-sm" id="filterFrom" value="{{ from_date }}"></div>
                                 <div class="col-6"><label class="form-label small fw-semibold text-muted mb-1" for="filterTo">To</label>
-                                    <input type="date" class="form-control form-control-sm" id="filterTo"></div>
+                                    <input type="date" class="form-control form-control-sm" id="filterTo" value="{{ to_date }}"></div>
                             </div>
                             <div class="d-flex justify-content-end gap-2">
                                 <button type="button" class="btn-clear" id="filterResetBtn">Clear</button>
@@ -99,15 +101,16 @@
                 <tbody id="tableBody">
                     {% for expense in expenses %}
                     <tr class="expense-row" data-search="{{ expense.title|lower }} {{ expense.category.name|lower }}" data-status="{{ expense.status }}" data-category="{{ expense.category.name }}" data-date="{{ expense.expense_date|date:'Y-m-d' }}">
-                        <td class="dc-mono" data-label="Date">{{ expense.expense_date|date:"d M Y" }}</td>
-                        <td data-label="Expense Title">
-                            <span class="dc-name">{{ expense.title }}</span>
+                        <td class="dc-mono expense-date-cell" data-label="Date"><span class="expense-mobile-date">{{ expense.expense_date|date:"d M Y" }}</span>{{ expense.expense_date|date:"d M Y" }}</td>
+                        <td class="expense-title-cell" data-label="Expense Title">
+                            <div class="expense-mobile-titleline"><span class="dc-name">{{ expense.title }}</span>{% if expense.status == 'approved' %}<span class="dc-badge green">Approved</span>{% elif expense.status == 'pending' %}<span class="dc-badge peach">Pending</span>{% else %}<span class="dc-badge red">Rejected</span>{% endif %}</div>
+                            <span class="dc-name expense-desktop-title">{{ expense.title }}</span>
                             {% if expense.attachment %}
                                 <div><span class="dc-badge grey mt-1"><i class="bi bi-paperclip"></i> Attached</span></div>
                             {% endif %}
                         </td>
                         <td data-label="Category"><span class="dc-badge grey">{{ expense.category.name }}</span></td>
-                        <td class="text-end dc-mono" data-label="Amount">₹{{ expense.amount }}</td>
+                        <td class="text-end dc-mono expense-amount-cell" data-label="Amount">₹{{ expense.amount }}</td>
                         <td data-label="Status">
                             {% if expense.status == 'approved' %}
                             <span class="dc-badge green">Approved</span>
@@ -117,7 +120,7 @@
                             <span class="dc-badge red">Rejected</span>
                             {% endif %}
                         </td>
-                        <td class="col-actions text-end" data-label="Actions">
+                        <td class="col-actions text-end expense-actions-cell" data-label="Actions">
                             <div class="action-btns">
                                 {% if request.user.innermember.role == 'doctor' or expense.status == 'pending' and request.user == expense.created_by %}
                                 <a href="{% url 'expenses:edit_expense' expense.id|hid %}" class="btn-act btn-act-edit" title="Edit" aria-label="Edit">
@@ -144,8 +147,8 @@
                     {% endfor %}
                 </tbody>
             </table>
-            <p id="noMatchMsg" class="text-center text-muted py-4 mb-0 d-none">No expenses match your search or filters.</p>
         </div>
+        {% include "partials/pagination.html" with page_obj=page_obj label="expenses" %}
         {% if not expenses %}
         <div class="dc-empty dashboard-list-empty-state">
             <i class="bi bi-wallet2"></i>
@@ -160,7 +163,6 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const rows = Array.from(document.querySelectorAll('.expense-row'));
     const searchInput = document.getElementById('searchInput');
     const toggleBtn = document.getElementById('filterToggleBtn');
     const panel = document.getElementById('filterPanel');
@@ -169,33 +171,30 @@ document.addEventListener('DOMContentLoaded', function () {
     const fromInp = document.getElementById('filterFrom');
     const toInp = document.getElementById('filterTo');
     const countEl = document.getElementById('filterCount');
-    const noMatch = document.getElementById('noMatchMsg');
-
-    [...new Set(rows.map(r => r.dataset.category).filter(Boolean))].sort().forEach(c => {
-        const o = document.createElement('option'); o.value = c; o.textContent = c; catSel.appendChild(o);
-    });
 
     function applyAll() {
-        const q = (searchInput?.value || '').toLowerCase().trim();
-        const st = statusSel.value, cat = catSel.value, from = fromInp.value, to = toInp.value;
-        let shown = 0;
-        rows.forEach(r => {
-            const ok = (r.dataset.search || '').includes(q)
-                && (!st || r.dataset.status === st)
-                && (!cat || r.dataset.category === cat)
-                && (!from || r.dataset.date >= from)
-                && (!to || r.dataset.date <= to);
-            r.style.display = ok ? '' : 'none';
-            if (ok) shown++;
-        });
-        const n = [st, cat, from, to].filter(Boolean).length;
+        const params = new URLSearchParams(window.location.search);
+        const values = {
+            search: (searchInput?.value || '').trim(),
+            status: statusSel.value,
+            category: catSel.value,
+            from: fromInp.value,
+            to: toInp.value,
+        };
+        Object.entries(values).forEach(([key, value]) => value ? params.set(key, value) : params.delete(key));
+        params.delete('page');
+        const n = [values.status, values.category, values.from, values.to].filter(Boolean).length;
         countEl.textContent = n ? ' (' + n + ')' : '';
-        if (noMatch) noMatch.classList.toggle('d-none', !rows.length || shown > 0);
+        window.location.search = params.toString();
     }
 
     function closePanel() { panel.classList.add('d-none'); toggleBtn.setAttribute('aria-expanded', 'false'); }
 
-    searchInput?.addEventListener('input', applyAll);
+    let searchTimer;
+    searchInput?.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(applyAll, 350);
+    });
     toggleBtn.addEventListener('click', e => {
         e.stopPropagation();
         const open = toggleBtn.getAttribute('aria-expanded') === 'true';
@@ -210,6 +209,9 @@ document.addEventListener('DOMContentLoaded', function () {
     panel.addEventListener('click', e => e.stopPropagation());
     document.addEventListener('click', e => { if (!panel.classList.contains('d-none') && !toggleBtn.contains(e.target)) closePanel(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
+    const st = statusSel.value, cat = catSel.value, from = fromInp.value, to = toInp.value;
+    const n = [st, cat, from, to].filter(Boolean).length;
+    countEl.textContent = n ? ' (' + n + ')' : '';
 });
 </script>
 

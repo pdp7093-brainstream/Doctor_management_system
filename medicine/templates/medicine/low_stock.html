@@ -5,6 +5,42 @@
 {% block page_title %}Low Stock Alert{% endblock %}
 {% block content %}
 
+<style>
+    .lowstock-mobile-cell { display:none; }
+    @media (max-width: 767px) {
+        .lowstock-page .lowstock-stats .stat-card { flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:6px; min-height:auto; }
+        .lowstock-page .lowstock-stats .stat-icon { display:none !important; }
+        .lowstock-page .lowstock-stats .stat-number { font-size:1.6rem !important; }
+        .lowstock-page .lowstock-stats .stat-label { font-size:.72rem; white-space:normal; line-height:1.2; }
+        .lowstock-page > .dc-card { border:0 !important; box-shadow:none !important; padding:0 !important; background:transparent !important; }
+        .lowstock-page > .dc-card > .dc-card-header { padding:12px 0 14px; }
+        .lowstock-page .lowstock-row { display:block !important; width:100% !important; padding:0 !important; border:0 !important; background:transparent !important; }
+        .lowstock-page .lowstock-row > td:not(.lowstock-mobile-cell) { display:none !important; }
+        .lowstock-page .lowstock-row > .lowstock-mobile-cell { display:block !important; padding:0 !important; border:0 !important; text-align:left !important; background:transparent !important; }
+        .lowstock-page .lowstock-mobile-cell::before { display:none !important; content:none !important; }
+        .lowstock-page .lowstock-mobile-card {
+            display:grid;
+            grid-template-columns:minmax(0,1fr) auto;
+            align-items:center;
+            gap:6px 10px;
+            padding:12px 14px;
+            border:1px solid #E6ECE4;
+            border-radius:12px;
+            margin-bottom:8px;
+            background:#fff;
+        }
+        .lowstock-page .lowstock-row.is-out .lowstock-mobile-card { background:#FFF7F6; border-color:#F6CFCB; }
+        .lowstock-page .lowstock-mobile-name { min-width:0; font-weight:600; overflow-wrap:anywhere; }
+        .lowstock-page .lowstock-mobile-status { grid-column:2; grid-row:1; white-space:nowrap; }
+        .lowstock-page .lowstock-mobile-meta { display:contents; color:#8a968d; font-size:.82rem; }
+        .lowstock-page .lowstock-mobile-meta-text { grid-column:1; grid-row:2; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .lowstock-page .lowstock-mobile-meta .stock-bar { grid-column:1; grid-row:3; width:100%; flex:none; height:5px; margin:0; }
+        .lowstock-page .lowstock-mobile-action { grid-column:2; grid-row:2; }
+        .lowstock-page .lowstock-mobile-action .btn-restock { white-space:nowrap; }
+        .lowstock-page .lowstock-mobile-action .btn-view-mobile { display:inline-flex; align-items:center; padding:6px 14px; border:1px solid #DCEBDC; border-radius:50px; background:#fff; color:#015315; font-size:.82rem; font-weight:600; text-decoration:none; white-space:nowrap; }
+    }
+</style>
+
 <main class="main-content lowstock-page" id="mainContent">
 
     <!-- Page Head -->
@@ -20,9 +56,9 @@
 
     <!-- Stats -->
     <div class="row g-4 mb-4 dashboard-stats lowstock-stats">
-        <div class="col-md-4 dashboard-stat-item"><div class="stat-card"><div class="stat-content"><div class="stat-number" data-count="{{ count }}">{{ count }}</div><div class="stat-label">Total Low Stock</div></div><div class="stat-icon warning"><i class="bi bi-exclamation-triangle"></i></div></div></div>
-        <div class="col-md-4 dashboard-stat-item"><div class="stat-card success"><div class="stat-content"><div class="stat-number" data-count="{{ variants|length }}">{{ variants|length }}</div><div class="stat-label">Variants Affected</div></div><div class="stat-icon success"><i class="bi bi-box-seam"></i></div></div></div>
-        <div class="col-md-4 dashboard-stat-item"><div class="stat-card danger{% if out_of_stock_count > 0 %} is-danger{% endif %}"><div class="stat-content"><div class="stat-number{% if out_of_stock_count > 0 %} has-out-stock{% endif %}" data-count="{{ out_of_stock_count }}">{{ out_of_stock_count }}</div><div class="stat-label">Out of Stock</div></div><div class="stat-icon danger"><i class="bi bi-x-octagon"></i></div></div></div>
+        <div class="dashboard-stat-item"><div class="stat-card"><div class="stat-content"><div class="stat-number" data-count="{{ count }}">{{ count }}</div><div class="stat-label">Total Low Stock</div></div><div class="stat-icon warning"><i class="bi bi-exclamation-triangle"></i></div></div></div>
+        <div class="dashboard-stat-item"><div class="stat-card success"><div class="stat-content"><div class="stat-number" data-count="{{ variants|length }}">{{ variants|length }}</div><div class="stat-label">Variants Affected</div></div><div class="stat-icon success"><i class="bi bi-box-seam"></i></div></div></div>
+        <div class="dashboard-stat-item"><div class="stat-card danger{% if out_of_stock_count > 0 %} is-danger{% endif %}"><div class="stat-content"><div class="stat-number{% if out_of_stock_count > 0 %} has-out-stock{% endif %}" data-count="{{ out_of_stock_count }}">{{ out_of_stock_count }}</div><div class="stat-label">Out of Stock</div></div><div class="stat-icon danger"><i class="bi bi-x-octagon"></i></div></div></div>
     </div>
 
     <!-- Table -->
@@ -45,7 +81,7 @@
                 </thead>
                 <tbody>
                     {% for v in variants %}
-                    <tr{% if v.stock == 0 %} class="is-out"{% endif %}>
+                    <tr class="lowstock-row{% if v.stock == 0 %} is-out{% endif %}">
                         <td class="col-index">{{ forloop.counter }}</td>
                         <td data-label="Medicine"><span class="dc-name">{{ v.medicine.name }}</span></td>
                         <td class="dc-muted" data-label="Pack Size">{{ v.power }}</td>
@@ -68,6 +104,23 @@
                                 <i class="bi bi-cart-plus"></i> Restock
                             </a>
                             {% endif %}
+                        </td>
+                        <td class="lowstock-mobile-cell" colspan="7">
+                            <div class="lowstock-mobile-card">
+                                <span class="lowstock-mobile-name">{{ v.medicine.name }}</span>
+                                <span class="lowstock-mobile-status dc-badge {% if v.stock == 0 %}red{% else %}peach{% endif %}">{% if v.stock == 0 %}Out of Stock{% else %}Low Stock{% endif %}</span>
+                                <div class="lowstock-mobile-meta">
+                                    <span class="lowstock-mobile-meta-text">{{ v.power }} · Stock {{ v.stock }} / {{ v.low_stock_alert }}</span>
+                                    <div class="stock-bar"><span style="width:{{ v.stock_bar_pct }}%"></span></div>
+                                </div>
+                                <div class="lowstock-mobile-action">
+                                    {% if v.is_ordered %}
+                                    <a href="{% url 'medicine:purchase_detail' v.pending_purchase_id|hid %}" class="btn-view-mobile" title="View" aria-label="View">View</a>
+                                    {% else %}
+                                    <a href="{% url 'medicine:add_purchase' %}?variant={{ v.pk }}" class="btn-restock"><i class="bi bi-cart-plus"></i> Restock</a>
+                                    {% endif %}
+                                </div>
+                            </div>
                         </td>
                     </tr>
                     {% empty %}

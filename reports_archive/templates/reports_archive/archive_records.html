@@ -4,7 +4,7 @@
 {% block page_title %}Archive Records{% endblock %}
 {% block content %}
 
-<main class="main-content" id="mainContent">
+<main class="main-content archive-records-page" id="mainContent">
     <!-- Page Header -->
     <div class="page-head">
         <div>
@@ -14,11 +14,11 @@
     </div>
 
     <!-- Summary Cards -->
-    <div class="row g-3 mb-4">
-        <div class="col-md-6">
+    <div class="row dashboard-stats archive-stats g-3 mb-4">
+        <div class="dashboard-stat-item">
             <div class="stat-card success h-100">
                 <div class="stat-content">
-                    <div class="stat-number dc-mono">{{ active_appointments_count }}</div>
+                    <div class="stat-number dc-mono" data-count="{{ active_appointments_count }}">{{ active_appointments_count }}</div>
                     <div class="stat-label text-nowrap">Active Appointments</div>
                 </div>
                 <div class="stat-icon success">
@@ -26,10 +26,10 @@
                 </div>
             </div>
         </div>
-        <div class="col-md-6">
+        <div class="dashboard-stat-item">
             <div class="stat-card success h-100">
                 <div class="stat-content">
-                    <div class="stat-number dc-mono">{{ archived_appointments_count }}</div>
+                    <div class="stat-number dc-mono" data-count="{{ archived_appointments_count }}">{{ archived_appointments_count }}</div>
                     <div class="stat-label text-nowrap">Archived Appointments</div>
                 </div>
                 <div class="stat-icon success">
@@ -43,12 +43,9 @@
         <div class="dc-card">
             <div class="dc-card-body">
 
-                    <div class="dc-callout d-flex align-items-start gap-3 mb-4" role="alert">
-                        <i class="bi bi-exclamation-triangle-fill fs-4"></i>
-                        <div>
-                            <h3 class="dc-name mb-1">Important Notice</h3>
-                            <span>Archived records will no longer appear in active system operations.</span>
-                        </div>
+                    <div class="notice-inline" role="alert">
+                        <i class="bi bi-exclamation-triangle"></i>
+                        <span>Archived records won't appear in active operations.</span>
                     </div>
 
                     <form method="POST">
@@ -92,7 +89,8 @@
                                     <div>
 
                                         <span class="d-block fw-bold mb-1">
-                                            Export & Archive
+                                            Export &amp; Archive
+                                            <span class="archive-recommended-pill">Recommended</span>
                                         </span>
 
                                         <span class="small dc-muted">
@@ -151,4 +149,5 @@
         </div>
     </div>
 </main>
+<script src="{% static 'assets/js/archive_stats.js' %}?v=1"></script>
 {% endblock %}

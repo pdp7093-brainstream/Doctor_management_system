@@ -8,6 +8,22 @@
 <style>
     .vendors-page .vendor-contact { color: #14281A; text-decoration: none; }
     .vendors-page .vendor-contact:hover { color: #015315; text-decoration: none; }
+    .vendor-mobile-cell, .vendor-mobile-card { display:none; }
+    @media (max-width: 767px) {
+        .vendors-page > .dc-card { border:0 !important; box-shadow:none !important; padding:0 !important; background:transparent !important; }
+        .vendors-page > .dc-card > .dc-card-header { padding:12px 0 14px; }
+        .vendors-page .vendor-row { display:block !important; padding:0 !important; border:0 !important; background:transparent !important; }
+        .vendors-page .vendor-row > td:not(.vendor-mobile-cell) { display:none !important; }
+        .vendors-page .vendor-row > .vendor-mobile-cell { display:block !important; padding:0 !important; border:0 !important; text-align:left !important; }
+        .vendors-page .vendor-mobile-cell::before { display:none !important; content:none !important; }
+        .vendor-mobile-card { display:grid; grid-template-columns:1fr auto; align-items:center; gap:4px 10px; padding:12px 14px; border:1px solid #E6ECE4; border-radius:12px; margin-bottom:8px; background:#fff; text-align:left !important; }
+        .vendor-mobile-main { display:flex; align-items:center; gap:9px; min-width:0; }
+        .vendor-mobile-name { font-weight:600; font-size:1rem; overflow-wrap:anywhere; }
+        .vendor-mobile-meta { grid-column:1; grid-row:2; display:flex; flex-direction:column; gap:3px; min-width:0; color:#8a968d; font-size:.8rem; }
+        .vendor-mobile-meta i { font-size:.75rem; }
+        .vendor-mobile-meta .vendor-mobile-email { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; display:block; }
+        .vendor-mobile-actions { grid-column:2; grid-row:1 / span 2; align-self:center; justify-self:end; }
+    }
 </style>
 
 <main class="main-content vendors-page" id="mainContent">
@@ -112,6 +128,33 @@
                                         <i class="bi bi-trash"></i>
                                     </button>
                                 </form>
+                            </div>
+                        </td>
+                        <td class="vendor-mobile-cell" colspan="7">
+                            <div class="vendor-mobile-card">
+                                <div class="vendor-mobile-main">
+                                    <div class="dc-avatar">{{ vendor.name|first|upper }}</div>
+                                    <span class="vendor-mobile-name">{{ vendor.name }}</span>
+                                </div>
+                                <div class="action-btns vendor-mobile-actions">
+                                    <a href="{% url 'medicine:edit_vendor' vendor.id|hid %}" class="btn-act btn-act-edit" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></a>
+                                    <form method="post" action="{% url 'medicine:delete_vendor' vendor.id|hid %}" onsubmit="return confirmDelete(event, '{{ vendor.name }}')">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn-act btn-act-delete" title="Delete" aria-label="Delete"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </div>
+                                <div class="vendor-mobile-meta">
+                                    {% if vendor.phone %}
+                                    <a href="tel:{{ vendor.phone }}" class="vendor-contact"><i class="bi bi-telephone me-1"></i>{{ vendor.phone }}</a>
+                                    {% else %}
+                                    <span><i class="bi bi-telephone me-1"></i>—</span>
+                                    {% endif %}
+                                    {% if vendor.email %}
+                                    <a href="mailto:{{ vendor.email }}" class="vendor-contact vendor-mobile-email"><i class="bi bi-envelope me-1"></i>{{ vendor.email }}</a>
+                                    {% else %}
+                                    <span><i class="bi bi-envelope me-1"></i>—</span>
+                                    {% endif %}
+                                </div>
                             </div>
                         </td>
                     </tr>

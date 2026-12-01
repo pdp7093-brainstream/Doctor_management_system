@@ -5,7 +5,7 @@
 {% block page_title %}Expense Categories{% endblock %}
 {% block content %}
 
-<main class="main-content" id="mainContent">
+<main class="main-content expense-categories-page" id="mainContent">
     <!-- Page Header -->
     <div class="page-head">
         <div>
@@ -17,10 +17,10 @@
         </a>
     </div>
 
-    <div class="row g-4">
+    <div class="row g-4 category-layout">
         <!-- Add Category Form -->
-        <div class="col-lg-4 dc-form-shell">
-            <div class="dc-card">
+        <div class="col-lg-4 dc-form-shell category-form-column">
+            <div class="dc-card category-add-card">
                 <div class="dc-card-header">
                     <h3 class="dc-card-title"><i class="bi bi-plus-circle"></i> Add Category</h3>
                 </div>
@@ -31,12 +31,12 @@
                             <label class="dc-label" for="newCategoryName">Category Name <span class="dc-muted">*</span></label>
                             <input type="text" id="newCategoryName" name="name" class="form-control" placeholder="e.g. Salary, Utilities" required>
                         </section>
-                        <div class="form-check form-switch mb-4">
+                        <div class="form-check form-switch mb-4 category-active-toggle">
                             <input class="form-check-input" type="checkbox" role="switch" id="isActiveSwitch" name="is_active" checked>
                             <label class="form-check-label ms-2" for="isActiveSwitch">Active Status</label>
                         </div>
-                        <div class="dc-form-footer mx-n3 mb-n3">
-                            <button type="submit" class="btn btn-primary w-100">
+                        <div class="dc-form-footer mx-n3 mb-n3 category-form-footer">
+                            <button type="submit" class="btn btn-primary w-100 category-submit-btn">
                                 <i class="bi bi-plus-circle"></i> Create Category
                             </button>
                         </div>
@@ -46,8 +46,8 @@
         </div>
 
         <!-- Category List -->
-        <div class="col-lg-8">
-            <div class="dc-card">
+        <div class="col-lg-8 category-list-column">
+            <div class="dc-card category-list-card">
                 <div class="dc-card-header">
                     <h3 class="dc-card-title"><i class="bi bi-tags"></i> Categories</h3>
                     <span class="dc-count">{{ categories|length }} total</span>
@@ -64,17 +64,17 @@
                         </thead>
                         <tbody>
                             {% for category in categories %}
-                            <tr>
-                                <td class="col-card-head" data-label="Category Name"><span class="dc-name">{{category.name}}</span></td>
-                                <td class="dc-mono" data-label="Date Created">{{category.created_at|date:"d M Y"}}</td>
-                                <td data-label="Status">
+                            <tr class="category-row">
+                                <td class="col-card-head category-name-cell" data-label="Category Name"><span class="dc-name category-desktop-name">{{category.name}}</span><div class="category-mobile-titleline"><span class="dc-name">{{category.name}}</span>{% if category.is_active %}<span class="dc-badge green">Active</span>{% else %}<span class="dc-badge grey">Inactive</span>{% endif %}</div></td>
+                                <td class="dc-mono category-date-cell" data-label="Date Created"><span class="category-mobile-date">Created {{category.created_at|date:"d M Y"}}</span>{{category.created_at|date:"d M Y"}}</td>
+                                <td class="category-status-cell" data-label="Status">
                                     {% if category.is_active %}
                                     <span class="dc-badge green">Active</span>
                                     {% else %}
                                     <span class="dc-badge grey">Inactive</span>
                                     {% endif %}
                                 </td>
-                                <td class="col-actions text-end" data-label="Actions">
+                                <td class="col-actions text-end category-actions-cell" data-label="Actions">
                                     <div class="action-btns">
                                     <button type="button" class="btn-act btn-act-edit" title="Edit" aria-label="Edit" data-bs-toggle="modal" data-bs-target="#editCategoryModal{{ category.id }}">
                                         <i class="bi bi-pencil"></i>

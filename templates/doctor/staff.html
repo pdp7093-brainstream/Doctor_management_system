@@ -38,24 +38,25 @@
                     <tbody>
                         {% for member in pending_doctors %}
                         <tr id="row-{{ member.id }}">
-                            <td class="col-card-head" data-label="Doctor">
+                            <td class="col-card-head staff-person-cell" data-label="Doctor">
                                 <div class="dc-person">
                                     <div class="dc-avatar">
                                         {{member.user.first_name|slice:":1"|upper|default:member.user.username|slice:":1"|upper}}
                                     </div>
-                                    <div>
+                                    <div class="staff-person-details">
                                         <div class="dc-name">{{member.user.get_full_name|default:member.user.username }}</div>
                                         <div class="dc-sub">Doctor (Pending)</div>
+                                        <span class="staff-mobile-pills"><span class="dc-badge peach">Pending</span></span>
                                     </div>
                                 </div>
                             </td>
-                            <td class="dc-mono" data-label="Username">{{ member.user.username }}</td>
-                            <td data-label="Email">{{ member.user.email|default:"—" }}</td>
-                            <td class="dc-mono" data-label="Phone">{{ member.phone|default:"—" }}</td>
-                            <td data-label="Status">
+                            <td class="dc-mono staff-username-cell" data-label="Username">{% if '@' not in member.user.username %}<span class="staff-mobile-at">@</span>{% endif %}{{ member.user.username }}</td>
+                            <td class="staff-email-cell{% if not member.user.email %} staff-cell-empty{% endif %}" data-label="Email">{% if member.user.email %}<span class="staff-email-value">{{ member.user.email }}</span>{% else %}—{% endif %}</td>
+                            <td class="dc-mono staff-phone-cell{% if not member.phone %} staff-cell-empty{% endif %}" data-label="Phone">{% if member.phone %}{% if member.user.email %}<span class="staff-contact-dot">·</span>{% endif %}{{ member.phone }}{% else %}—{% endif %}</td>
+                            <td class="staff-mobile-hidden" data-label="Status">
                                 <span class="dc-badge peach">Pending</span>
                             </td>
-                            <td class="text-end" data-label="Actions">
+                            <td class="text-end staff-actions-cell" data-label="Actions">
                                 <div class="action-btns pending-approval-actions">
                                     <button type="button" class="staff-approval-pill approve btn-approve-doc" data-id="{{ member.id }}" title="Approve" aria-label="Approve">
                                         <i class="bi bi-check2"></i> Approve
@@ -85,12 +86,12 @@
                 <tbody>
                     {% for member in doctors %}
                     <tr>
-                        <td class="col-card-head" data-label="Doctor"><div class="dc-person"><div class="dc-avatar">{{ member.user.first_name|slice:":1"|upper|default:member.user.username|slice:":1"|upper }}</div><div class="dc-name">{{ member.user.get_full_name|default:member.user.username }}</div></div></td>
-                        <td class="dc-mono" data-label="Username">{{ member.user.username }}</td>
-                        <td data-label="Email">{{ member.user.email|default:"—" }}</td>
-                        <td class="dc-mono" data-label="Phone">{{ member.phone|default:"—" }}</td>
-                        <td data-label="Default">{% if member.is_default_doctor %}<span class="dc-badge green">Default</span>{% endif %}</td>
-                        <td class="text-end" data-label="Actions"><button class="btn-act btn-act-edit btn-edit-staff" data-id="{{ member.id }}" data-role="doctor" data-default="{{ member.is_default_doctor|lower }}" data-name="{{ member.user.get_full_name|default:member.user.username }}" data-email="{{ member.user.email }}" data-phone="{{ member.phone }}" data-active="{{ member.user.is_active|lower }}" title="Edit doctor" aria-label="Edit doctor"><i class="bi bi-pencil"></i></button></td>
+                        <td class="col-card-head staff-person-cell" data-label="Doctor"><div class="dc-person"><div class="dc-avatar">{{ member.user.first_name|slice:":1"|upper|default:member.user.username|slice:":1"|upper }}</div><div class="staff-person-details"><div class="dc-name">{{ member.user.get_full_name|default:member.user.username }}</div><span class="staff-mobile-pills">{% if member.user.is_active %}<span class="dc-badge green">Active</span>{% else %}<span class="dc-badge grey">Inactive</span>{% endif %}{% if member.is_default_doctor %}<span class="dc-badge green">Default</span>{% endif %}</span></div></div></td>
+                        <td class="dc-mono staff-username-cell" data-label="Username">{% if '@' not in member.user.username %}<span class="staff-mobile-at">@</span>{% endif %}{{ member.user.username }}</td>
+                        <td class="staff-email-cell{% if not member.user.email %} staff-cell-empty{% endif %}" data-label="Email">{% if member.user.email %}<span class="staff-email-value">{{ member.user.email }}</span>{% else %}—{% endif %}</td>
+                        <td class="dc-mono staff-phone-cell{% if not member.phone %} staff-cell-empty{% endif %}" data-label="Phone">{% if member.phone %}{% if member.user.email %}<span class="staff-contact-dot">·</span>{% endif %}{{ member.phone }}{% else %}—{% endif %}</td>
+                        <td class="staff-mobile-hidden" data-label="Default">{% if member.is_default_doctor %}<span class="dc-badge green">Default</span>{% endif %}</td>
+                        <td class="text-end staff-actions-cell" data-label="Actions"><button class="btn-act btn-act-edit btn-edit-staff" data-id="{{ member.id }}" data-role="doctor" data-default="{{ member.is_default_doctor|lower }}" data-name="{{ member.user.get_full_name|default:member.user.username }}" data-email="{{ member.user.email }}" data-phone="{{ member.phone }}" data-active="{{ member.user.is_active|lower }}" title="Edit doctor" aria-label="Edit doctor"><i class="bi bi-pencil"></i></button></td>
                     </tr>
                     {% endfor %}
                 </tbody>
@@ -127,29 +128,30 @@
                     <tbody id="staffTableBody">
                         {% for member in billers %}
                         <tr id="row-{{ member.id }}">
-                            <td class="col-card-head" data-label="Staff">
+                            <td class="col-card-head staff-person-cell" data-label="Staff">
                                 <div class="d-flex align-items-center gap-2">
                                     <div class="dc-avatar">
                                         {{member.user.first_name|slice:":1"|upper|default:member.user.username|slice:":1"|upper}}
                                     </div>
-                                    <div>
+                                    <div class="staff-person-details">
                                         <div class="dc-name">
                                             {{member.user.get_full_name|default:member.user.username }}</div>
                                         <div class="dc-sub">Biller</div>
+                                        <span class="staff-mobile-pills"><span class="dc-badge green">{% if member.user.is_active %}Active{% else %}Inactive{% endif %}</span><span class="dc-badge grey">Biller</span></span>
                                     </div>
                                 </div>
                             </td>
-                            <td class="dc-mono" data-label="Username">{{ member.user.username }}</td>
-                            <td data-label="Email">{{ member.user.email|default:"—" }}</td>
-                            <td class="dc-mono" data-label="Phone">{{ member.phone|default:"—" }}</td>
-                            <td data-label="Status">
+                            <td class="dc-mono staff-username-cell" data-label="Username">{% if '@' not in member.user.username %}<span class="staff-mobile-at">@</span>{% endif %}{{ member.user.username }}</td>
+                            <td class="staff-email-cell{% if not member.user.email %} staff-cell-empty{% endif %}" data-label="Email">{% if member.user.email %}<span class="staff-email-value">{{ member.user.email }}</span>{% else %}—{% endif %}</td>
+                            <td class="dc-mono staff-phone-cell{% if not member.phone %} staff-cell-empty{% endif %}" data-label="Phone">{% if member.phone %}{% if member.user.email %}<span class="staff-contact-dot">·</span>{% endif %}{{ member.phone }}{% else %}—{% endif %}</td>
+                            <td class="staff-mobile-hidden" data-label="Status">
                                 {% if member.user.is_active %}
                                 <span class="dc-badge green">Active</span>
                                 {% else %}
                                 <span class="dc-badge grey">Inactive</span>
                                 {% endif %}
                             </td>
-                            <td class="text-end" data-label="Actions">
+                            <td class="text-end staff-actions-cell" data-label="Actions">
                                 <div class="action-btns">
                                     <button class="btn-act btn-act-edit btn-edit-staff" data-id="{{ member.id }}"
                                         data-role="biller"
@@ -191,10 +193,14 @@
     <!-- ══════════════════ ADD STAFF MODAL ══════════════════ -->
     <div class="modal-overlay" id="addStaffModal">
         <div class="modal-box">
-            <h5><i class="bi bi-person-plus"></i> Add Staff Member</h5>
+            <div class="modal-header">
+                <h5><i class="bi bi-person-plus"></i> Add Staff Member</h5>
+                <button type="button" class="modal-close" aria-label="Close" onclick="closeModal('addStaffModal')">&times;</button>
+            </div>
 
-            <div style="font-size: 0.78rem; font-weight: 700; color: var(--primary-color); margin: 16px 0 10px;">
-                Personal Info</div>
+            <form autocomplete="off" onsubmit="return false;">
+            <div class="modal-body">
+            <div style="font-size: 0.78rem; font-weight: 700; color: var(--primary-color); margin: 8px 0 10px;">Personal Info</div>
             <div class="mb-2">
                 <label class="form-label">Full Name *</label>
                 <input type="text" class="form-control" id="addName" placeholder="e.g. Rahul Sharma">
@@ -208,7 +214,7 @@
                 Info</div>
             <div class="mb-2">
                 <label class="form-label">Username *</label>
-                <input type="text" class="form-control" id="addUsername" placeholder="login username">
+                <input type="text" class="form-control" id="addUsername" placeholder="login username" autocomplete="off" readonly>
             </div>
             <div class="mb-2">
                 <label class="form-label">Email</label>
@@ -217,16 +223,18 @@
             <div class="mb-3">
                 <label class="form-label">Password *</label>
                 <div class="pwd-wrapper">
-                    <input type="password" class="form-control" id="addPassword" placeholder="min 6 characters">
+                    <input type="password" class="form-control" id="addPassword" placeholder="min 6 characters" autocomplete="new-password">
                     <i class="bi bi-eye pwd-toggle" onclick="togglePwd('addPassword', this)"></i>
                 </div>
             </div>
 
             <div class="modal-err" id="addErr"></div>
-            <div class="d-flex gap-2 mt-3">
-                <button class="btn-clear flex-grow-1" id="closeAddStaff">Cancel</button>
-                <button class="btn btn-primary flex-grow-1" id="saveAddStaff">Add Staff</button>
             </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-clear flex-grow-1" id="closeAddStaff">Cancel</button>
+                <button type="button" class="btn btn-primary flex-grow-1" id="saveAddStaff">Add Staff</button>
+            </div>
+            </form>
         </div>
     </div>
 
@@ -234,16 +242,20 @@
     <!-- ══════════════════ EDIT STAFF MODAL ══════════════════ -->
     <div class="modal-overlay" id="editStaffModal">
         <div class="modal-box">
-            <h5><i class="bi bi-pencil-square"></i> Edit Staff Member</h5>
+            <div class="modal-header">
+                <h5><i class="bi bi-pencil-square"></i> Edit Staff Member</h5>
+                <button type="button" class="modal-close" aria-label="Close" onclick="closeModal('editStaffModal')">&times;</button>
+            </div>
+            <div class="modal-body">
             <input type="hidden" id="editStaffId">
 
             <div class="mb-2">
                 <label class="form-label">Full Name *</label>
-                <input type="text" class="form-control" id="editStaffName">
+                <input type="text" class="form-control" id="editStaffName" autocomplete="off">
             </div>
             <div class="mb-2">
                 <label class="form-label">Email</label>
-                <input type="email" class="form-control" id="editStaffEmail">
+                <input type="email" class="form-control" id="editStaffEmail" autocomplete="off">
             </div>
             <div class="mb-2">
                 <label class="form-label">Phone</label>
@@ -264,7 +276,8 @@
             {% endif %}
 
             <div class="modal-err" id="editErr"></div>
-            <div class="d-flex gap-2 mt-3">
+            </div>
+            <div class="modal-footer">
                 <button class="btn-clear flex-grow-1" id="closeEditStaff">Cancel</button>
                 <button class="btn btn-primary flex-grow-1" id="saveEditStaff">Save Changes</button>
             </div>
@@ -275,7 +288,11 @@
     <!-- ══════════════════ RESET PASSWORD MODAL ══════════════════ -->
     <div class="modal-overlay" id="resetPwdModal">
         <div class="modal-box">
-            <h5><i class="bi bi-key"></i> Reset Password</h5>
+            <div class="modal-header">
+                <h5><i class="bi bi-key"></i> Reset Password</h5>
+                <button type="button" class="modal-close" aria-label="Close" onclick="closeModal('resetPwdModal')">&times;</button>
+            </div>
+            <div class="modal-body">
             <input type="hidden" id="resetPwdId">
             <p style="font-size:0.88rem;color:#666;margin-bottom:14px;">
                 Resetting password for: <strong id="resetPwdName"></strong>
@@ -297,7 +314,8 @@
             </div>
 
             <div class="modal-err" id="pwdErr"></div>
-            <div class="d-flex gap-2 mt-3">
+            </div>
+            <div class="modal-footer">
                 <button class="btn-clear flex-grow-1" id="closeResetPwd">Cancel</button>
                 <button class="btn btn-primary flex-grow-1" id="saveResetPwd">Reset Password</button>
             </div>

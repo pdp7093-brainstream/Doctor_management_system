@@ -31,7 +31,7 @@
                     <input type="hidden" name="next" value="{% url 'doctor:edit_patient' patient.id|hid %}">
                 </form>
                 {% endif %}
-                <form method="POST" enctype="multipart/form-data" class="row g-3">
+                <form method="POST" enctype="multipart/form-data" class="row g-3" autocomplete="off">
                     {% csrf_token %}
 
                     <div class="col-12">
@@ -66,7 +66,7 @@
                                 <button type="submit" form="resendPatientInviteForm" class="btn btn-link btn-sm p-0">Resend invite</button>
                             {% else %}<span class="badge bg-secondary">No login</span>{% endif %}
                         </div>
-                        <input id="patient-email" type="email" name="email" class="form-control" value="{{ form_data.email|default_if_none:patient.user.email|default_if_none:'' }}" {% if patient.login_status == 'active' %}readonly aria-describedby="patient-email-note"{% endif %}>
+                        <input id="patient-email" type="email" name="email" class="form-control" autocomplete="off" value="{{ form_data.email|default_if_none:patient.user.email|default_if_none:'' }}" {% if patient.login_status == 'active' %}readonly aria-describedby="patient-email-note"{% else %}readonly{% endif %}>
                         {% if patient.login_status == 'active' %}
                             <div id="patient-email-note" class="form-text">The patient manages this email from their own account</div>
                         {% else %}
@@ -157,6 +157,9 @@
     var ph = document.getElementById('patient-phone');
     var email = document.getElementById('patient-email');
     var invite = document.getElementById('send-login-invite');
+    if (email && !email.disabled && !email.hasAttribute('aria-describedby')) {
+        email.addEventListener('focus', function(){ this.removeAttribute('readonly'); });
+    }
     if (email && invite) {
         var syncInviteAvailability = function(){
             invite.disabled = !email.value.trim();

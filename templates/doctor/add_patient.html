@@ -21,10 +21,10 @@
 
         <div class="row g-4">
             <div class="col-lg-8">
-                <form method="POST" class="dc-card" id="patientForm">
+                <form method="POST" class="dc-card" id="patientForm" autocomplete="off">
                     {% csrf_token %}
                     <div class="dc-card-body">
-                        <div class="form-step"><span class="step-no">1</span> Case No.</div>
+                        <div class="form-step"><span class="step-label">Step 1</span><span class="step-title">Case No.</span></div>
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="dc-label" for="caseNoInput">Case No. <span class="text-danger">*</span></label>
@@ -37,7 +37,7 @@
                             </div>
                         </div>
 
-                        <div class="form-step"><span class="step-no">2</span> Booking Type</div>
+                        <div class="form-step"><span class="step-label">Step 2</span><span class="step-title">Booking Type</span></div>
                         <div class="dc-callout">
                             <div class="row g-3">
                                 <div class="col-md-6 position-relative">
@@ -68,7 +68,7 @@
                             </div>
                         </div>
 
-                        <div class="form-step"><span class="step-no">3</span> Personal &amp; Contact Info</div>
+                        <div class="form-step"><span class="step-label">Step 3</span><span class="step-title">Personal &amp; Contact Info</span></div>
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="dc-label" for="patientNameInput">Full Name *</label>
@@ -76,7 +76,7 @@
                             </div>
                             <div class="col-md-6" id="emailField" {% if selected_parent %}style="display:none;"{% endif %}>
                                 <label class="dc-label" for="emailInput">Email (optional)</label>
-                                <input type="email" id="emailInput" name="email" class="form-control" value="{{ form_data.email|default_if_none:'' }}" placeholder="name@example.com">
+                                <input type="email" id="emailInput" name="email" class="form-control" value="{{ form_data.email|default_if_none:'' }}" placeholder="name@example.com" autocomplete="off" readonly>
                                 <div class="form-text">Needed only if the patient should get an online login.</div>
                             </div>
                             <div class="col-md-4">
@@ -180,6 +180,9 @@
     const bloodSelect = byId('bloodGroupSelect');
     const dobInput = byId('dobInput');
     const emailInput = byId('emailInput');
+    emailInput.addEventListener('focus', function () {
+        this.removeAttribute('readonly');
+    });
     const parentInput = byId('parent_patient_input');
     const parentSearch = byId('parentSearch');
     const genderLabels = { male: 'Male', female: 'Female', other: 'Other' };

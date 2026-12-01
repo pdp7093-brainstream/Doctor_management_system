@@ -5,41 +5,54 @@
 {% block page_title %}My Profile{% endblock %}
 
 {% block content %}
-<div class="main-content">
-    <div class="container-fluid py-4">
-        
-        <div class="d-flex align-items-center mb-4">
-            <h3 class="mb-0 fw-bold text-dark"><i class="bi bi-person-badge text-primary me-2"></i>My Profile</h3>
+<main class="main-content profile-page" id="mainContent">
+        <div class="page-head">
+            <div>
+                <h2 class="page-title">My Profile</h2>
+                <p class="page-subtitle">Your account details</p>
+            </div>
         </div>
 
-        <div class="row g-4">
+        <div class="row g-4 profile-layout">
             <!-- Left Column: Avatar & Basic Info -->
-            <div class="col-xl-4 col-lg-5">
-                <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="col-xl-4 col-lg-5 profile-avatar-column">
+                <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100 profile-avatar-card">
                     <div class="card-body text-center p-5">
-                        <label for="profile_picture" class="position-relative d-inline-block mb-4 profile-avatar-trigger" id="profileAvatarTrigger" style="cursor: pointer;">
+                        <div class="position-relative d-inline-block mb-0 profile-avatar-trigger" id="profileAvatarTrigger">
                             {% if member.profile_picture %}
-                                <img src="{{ member.profile_picture.url }}" alt="Profile Picture" class="rounded-circle shadow-sm" data-avatar-image="profile" style="width: 150px; height: 150px; object-fit: cover; border: 4px solid #fff;">
+                                <img src="{{ member.profile_picture.url }}" alt="Profile Picture" class="pp-avatar-image" data-avatar-image="profile">
                             {% else %}
-                                <div class="rounded-circle d-flex align-items-center justify-content-center text-white shadow-sm fw-bold mx-auto" data-avatar-fallback="profile" style="width: 150px; height: 150px; background: linear-gradient(135deg, #0b7a4c, #0d5f3a); font-size: 3rem; border: 4px solid #fff;">
+                                <div class="pp-avatar-fallback" data-avatar-fallback="profile">
                                     {{ request.user.get_full_name|default:request.user.username|slice:":1"|upper }}
                                 </div>
                             {% endif %}
-                            <span class="position-absolute bottom-0 start-50 translate-middle-x badge rounded-pill bg-dark bg-opacity-75 px-3 py-2" style="transform: translate(-50%, 35%);">
-                                <i class="bi bi-camera me-1"></i> Change Photo
-                            </span>
-                        </label>
+                        </div>
+
+                        <div class="pp-photo-actions">
+                            <button type="button" class="pp-btn pp-change" id="profileChangePhoto">
+                                <i class="bi bi-camera"></i> Change
+                            </button>
+                            {% if member.profile_picture %}
+                            <form method="POST" action="{% url 'doctor:my_profile' %}" class="profile-remove-form">
+                                {% csrf_token %}
+                                <input type="hidden" name="remove_profile_picture" value="1">
+                                <button type="submit" class="pp-btn pp-remove">
+                                    <i class="bi bi-trash"></i> Remove
+                                </button>
+                            </form>
+                            {% endif %}
+                        </div>
                         
                         <h4 class="fw-bold mb-1">{{ request.user.get_full_name|default:request.user.username }}</h4>
-                        <p class="text-muted mb-3">{{ request.user.email }}</p>
+                        <p class="text-muted mb-3 profile-email">{{ request.user.email }}</p>
                         
-                        <span class="badge rounded-pill {% if member.role == 'doctor' %}bg-primary{% else %}bg-success{% endif %} px-3 py-2 text-uppercase" style="letter-spacing: 1px; font-weight: 600;">
+                        <span class="badge rounded-pill pp-role-pill {% if member.role == 'doctor' %}pp-role-doctor{% else %}pp-role-staff{% endif %}">
                             {{ member.get_role_display }}
                         </span>
                         
                         {% if member.is_owner %}
                         <div class="mt-3">
-                            <span class="badge bg-warning text-dark px-3 py-2 text-uppercase"><i class="bi bi-star-fill me-1"></i> Clinic Owner</span>
+                            <span class="badge pp-owner-pill"><i class="bi bi-star-fill me-1"></i> Clinic Owner</span>
                         </div>
                         {% endif %}
                     </div>
@@ -47,18 +60,18 @@
             </div>
 
             <!-- Right Column: Edit Forms -->
-            <div class="col-xl-8 col-lg-7">
-                <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100">
+            <div class="col-xl-8 col-lg-7 profile-edit-column">
+                <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100 profile-edit-card">
                     <div class="card-header bg-white border-bottom-0 pt-4 pb-0 px-4">
-                        <ul class="nav nav-tabs card-header-tabs" id="profileTabs" role="tablist">
+                        <ul class="nav nav-tabs card-header-tabs profile-tabs" id="profileTabs" role="tablist">
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link active fw-semibold text-primary" id="details-tab" data-bs-toggle="tab" data-bs-target="#details" type="button" role="tab" aria-controls="details" aria-selected="true">
-                                    <i class="bi bi-person-lines-fill me-1"></i> Personal Details
+                                    Personal Details
                                 </button>
                             </li>
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link fw-semibold text-muted" id="password-tab" data-bs-toggle="tab" data-bs-target="#password" type="button" role="tab" aria-controls="password" aria-selected="false">
-                                    <i class="bi bi-shield-lock me-1"></i> Change Password
+                                    Change Password
                                 </button>
                             </li>
                         </ul>
@@ -71,13 +84,14 @@
                                 <form method="POST" enctype="multipart/form-data" action="{% url 'doctor:my_profile' %}">
                                     {% csrf_token %}
                                     <input type="hidden" name="update_profile" value="1">
+                                    <input type="file" hidden class="profile-upload-input" id="profile_picture" name="profile_picture" accept="image/*">
                                     
-                                    <div class="row g-3">
-                                        <div class="col-md-6">
+                                    <div class="row g-3 profile-details-fields">
+                                        <div class="col-6 profile-name-field">
                                             <label for="first_name" class="form-label small fw-bold text-muted">First Name</label>
                                             <input type="text" class="form-control" id="first_name" name="first_name" value="{{ request.user.first_name }}" required>
                                         </div>
-                                        <div class="col-md-6">
+                                        <div class="col-6 profile-name-field">
                                             <label for="last_name" class="form-label small fw-bold text-muted">Last Name</label>
                                             <input type="text" class="form-control" id="last_name" name="last_name" value="{{ request.user.last_name }}">
                                         </div>
@@ -93,32 +107,14 @@
                                             <label for="phone" class="form-label small fw-bold text-muted">Phone Number</label>
                                             <input type="text" class="form-control" id="phone" name="phone" value="{{ member.phone }}">
                                         </div>
-                                        <div class="col-md-6">
-                                            <label for="profile_picture" class="form-label small fw-bold text-muted">Profile Picture</label>
-                                            <input type="file" class="form-control profile-upload-input" id="profile_picture" name="profile_picture" accept="image/*">
-                                            <label for="profile_picture" class="profile-upload-label mt-2">
-                                                <i class="bi bi-upload"></i>
-                                                Choose Photo
-                                            </label>
-                                            <div class="form-text">Choose a JPG or PNG image. Your current photo will be replaced when you save.</div>
-                                        </div>
                                     </div>
                                     
-                                    <div class="mt-4 text-end">
-                                        <button type="submit" class="btn btn-primary px-4 py-2 fw-semibold rounded-pill shadow-sm">
+                                    <div class="mt-4 text-end profile-save-actions">
+                                        <button type="submit" class="btn btn-primary px-4 py-2 fw-semibold rounded-pill shadow-sm profile-save-btn">
                                             <i class="bi bi-check2-circle me-1"></i> Save Changes
                                         </button>
                                     </div>
                                 </form>
-                                {% if member.profile_picture %}
-                                <form method="POST" action="{% url 'doctor:my_profile' %}" class="mt-3 text-end">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="remove_profile_picture" value="1">
-                                    <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">
-                                        <i class="bi bi-trash3 me-1"></i> Remove Photo
-                                    </button>
-                                </form>
-                                {% endif %}
                             </div>
 
                             <!-- Change Password Tab -->
@@ -171,8 +167,7 @@
                 </div>
             </div>
         </div>
-    </div>
-</div>
+</main>
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
@@ -183,6 +178,32 @@
         var currentPassword = document.getElementById('current_password');
         var newPassword = document.getElementById('new_password');
         var confirmPassword = document.getElementById('confirm_password');
+
+        document.querySelectorAll('.profile-remove-form').forEach(function(form) {
+            form.addEventListener('submit', function(event) {
+                if (form.dataset.confirmed === 'true') return;
+                event.preventDefault();
+                function removePhoto() {
+                    form.dataset.confirmed = 'true';
+                    form.submit();
+                }
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        title: 'Remove profile photo?',
+                        text: 'Your profile photo will be removed.',
+                        icon: 'warning',
+                        showCancelButton: true,
+                        confirmButtonColor: '#d33',
+                        cancelButtonColor: '#6c757d',
+                        confirmButtonText: 'Yes, remove it'
+                    }).then(function(result) {
+                        if (result.isConfirmed) removePhoto();
+                    });
+                } else if (window.confirm('Are you sure you want to remove your profile photo?')) {
+                    removePhoto();
+                }
+            });
+        });
 
         function renderAvatarMarkup(size, initials, isPreview) {
             var previewClass = isPreview ? 'shadow-sm' : 'rounded-circle shadow-sm';
@@ -205,9 +226,7 @@
 
         function updateAvatarPreview(src) {
             if (avatarTrigger) {
-                avatarTrigger.innerHTML = renderAvatarImage(src, 150, false) +
-                    '<span class="position-absolute bottom-0 start-50 translate-middle-x badge rounded-pill bg-dark bg-opacity-75 px-3 py-2" style="transform: translate(-50%, 35%);">' +
-                    '<i class="bi bi-camera me-1"></i> Change Photo</span>';
+                avatarTrigger.innerHTML = renderAvatarImage(src, 150, false).replace('class="rounded-circle shadow-sm"', 'class="pp-avatar-image"');
             }
 
             if (headerAvatar) {
@@ -217,14 +236,19 @@
 
         function resetAvatarPreview() {
             if (avatarTrigger) {
-                avatarTrigger.innerHTML = renderAvatarMarkup(150, userInitials, false) +
-                    '<span class="position-absolute bottom-0 start-50 translate-middle-x badge rounded-pill bg-dark bg-opacity-75 px-3 py-2" style="transform: translate(-50%, 35%);">' +
-                    '<i class="bi bi-camera me-1"></i> Change Photo</span>';
+                avatarTrigger.innerHTML = '<div class="pp-avatar-fallback">' + userInitials + '</div>';
             }
 
             if (headerAvatar) {
                 headerAvatar.innerHTML = renderAvatarMarkup(40, userInitials, true);
             }
+        }
+
+        var profileChangePhoto = document.getElementById('profileChangePhoto');
+        if (profileChangePhoto && avatarInput) {
+            profileChangePhoto.addEventListener('click', function() {
+                avatarInput.click();
+            });
         }
 
         if (avatarInput) {

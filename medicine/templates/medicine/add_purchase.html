@@ -50,115 +50,49 @@
                         </div>
 
                         <div id="itemsContainer">
-
-                        {% if preselected_variant %}
-                        <!-- Pre-selected from Low Stock -->
-                        <div class="purchase-item-row dc-callout mb-2">
-                            <div class="purchase-item-index">#1</div>
-
-                            <!-- Low stock badge -->
-                            <div class="mb-2">
-                                {% if preselected_variant.stock <= 0 %}
-                                <span class="dc-badge red">
-                                    <i class="bi bi-x-circle me-1"></i>
-                                    Out of Stock Order
-                                </span>
-                                {% else %}
-                                <span class="dc-badge peach">
-                                    <i class="bi bi-exclamation-triangle me-1"></i>
-                                    Low Stock Order
-                                </span>
-                                {% endif %}
-                                <span class="ms-2 dc-muted small">
-                                    Current Stock: <span class="dc-mono">{{ preselected_variant.stock }}</span>
-                                    (Alert at {{ preselected_variant.low_stock_alert }})
-                                </span>
-                            </div>
-
-                            <div class="row g-3 align-items-end">
-                                <div class="col-12 col-md-5 position-relative">
-                                    <label class="dc-label">Medicine <span class="dc-muted">*</span></label>
-                                    <input type="text" class="form-control patient-input medicine-search"
-                                        value="{{ preselected_variant.medicine.name }}"
-                                        placeholder="Name, short name, or company..." autocomplete="off" required>
-                                    <input type="hidden" name="variant_id[]" class="variant-id"
-                                        value="{{ preselected_variant.pk }}">
-                                    <input type="hidden" name="strip_price[]" value="0">
-                                    <input type="hidden" name="tax_percent[]" value="0">
-                                    <input type="hidden" name="discount_amount[]" value="0">
-                                    <div class="autocomplete-list"
-                                        style="display:none; position:absolute; top:100%; left:0; right:0;
-                                               background:white; border:1px solid #ddd; border-top:none;
-                                               border-radius:0 0 8px 8px; max-height:280px; overflow-y:auto;
-                                               z-index:1000; box-shadow:0 4px 8px rgba(0,0,0,0.12);">
+                            <template id="purchase-item-template">
+                                <div class="purchase-item-row dc-callout mb-2">
+                                    <div class="purchase-item-header">
+                                        <div class="purchase-item-index">#1</div>
+                                        <button type="button" class="remove-item-btn purchase-remove-btn" title="Remove item" aria-label="Remove item">
+                                            <i class="bi bi-trash" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                    {% if preselected_variant %}
+                                    <div class="purchase-preselected-stock mb-2">
+                                        {% if preselected_variant.stock <= 0 %}
+                                        <span class="dc-badge red"><i class="bi bi-x-circle me-1"></i>Out of Stock Order</span>
+                                        {% else %}
+                                        <span class="dc-badge peach"><i class="bi bi-exclamation-triangle me-1"></i>Low Stock Order</span>
+                                        {% endif %}
+                                        <span class="ms-2 dc-muted small">Current Stock: <span class="dc-mono">{{ preselected_variant.stock }}</span> (Alert at {{ preselected_variant.low_stock_alert }})</span>
+                                    </div>
+                                    {% endif %}
+                                    <div class="row g-3 align-items-end">
+                                        <div class="col-12 position-relative">
+                                            <label class="dc-label">Medicine <span class="dc-muted">*</span></label>
+                                            <input type="text" class="form-control patient-input medicine-search"
+                                                placeholder="Name, short name, or company..." autocomplete="off" required
+                                                value="{% if preselected_variant %}{{ preselected_variant.medicine.name }}{% endif %}">
+                                            <input type="hidden" name="variant_id[]" class="variant-id" value="{% if preselected_variant %}{{ preselected_variant.pk }}{% endif %}">
+                                            <input type="hidden" name="strip_price[]" value="0">
+                                            <input type="hidden" name="tax_percent[]" value="0">
+                                            <input type="hidden" name="discount_amount[]" value="0">
+                                            <div class="autocomplete-list" style="display:none; position:absolute; top:100%; left:0; right:0; background:white; border:1px solid #ddd; border-top:none; border-radius:0 0 8px 8px; max-height:280px; overflow-y:auto; z-index:1000; box-shadow:0 4px 8px rgba(0,0,0,0.12);"></div>
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="dc-label">Qty Packs <span class="dc-muted">*</span></label>
+                                            <input type="number" name="quantity_strips[]" class="form-control patient-input" placeholder="e.g. 10" min="1" required>
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="dc-label">Units per Pack</label>
+                                            <input type="number" name="unit_per_strip[]" class="form-control patient-input"
+                                                {% if preselected_variant %}value="{{ preselected_variant.unit_per_strip|default:1 }}"{% endif %}
+                                                placeholder="Optional" min="1">
+                                        </div>
                                     </div>
                                 </div>
-                                <div class="col-12 col-md-3">
-                                    <label class="dc-label">Qty Packs <span class="dc-muted">*</span></label>
-                                    <input type="number" name="quantity_strips[]"
-                                        class="form-control patient-input" placeholder="e.g. 10"
-                                        min="1" required>
-                                </div>
-                                <div class="col-12 col-md-3">
-                                    <label class="dc-label">Units per Pack <span class="dc-muted">*</span></label>
-                                    <input type="number" name="unit_per_strip[]"
-                                        class="form-control patient-input"
-                                        value="{{ preselected_variant.unit_per_strip|default:1 }}"
-                                        placeholder="Leave blank for bottle / jar" min="1">
-                                </div>
-                                <div class="col-12 col-md-1 mt-2 mt-md-0 pb-md-1 text-end">
-                                    <button type="button"
-                                        class="remove-item-btn purchase-remove-btn"
-                                        title="Remove item" disabled>
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
-                        {% else %}
-                        <!-- Default blank row -->
-                        <div class="purchase-item-row dc-callout mb-2">
-                            <div class="purchase-item-index">#1</div>
-                            <div class="row g-3 align-items-end">
-                                <div class="col-12 col-md-5 position-relative">
-                                    <label class="dc-label">Medicine <span class="dc-muted">*</span></label>
-                                    <input type="text" class="form-control patient-input medicine-search"
-                                        placeholder="Name, short name, or company..." autocomplete="off" required>
-                                    <input type="hidden" name="variant_id[]" class="variant-id">
-                                    <input type="hidden" name="strip_price[]" value="0">
-                                    <input type="hidden" name="tax_percent[]" value="0">
-                                    <input type="hidden" name="discount_amount[]" value="0">
-                                    <div class="autocomplete-list"
-                                        style="display:none; position:absolute; top:100%; left:0; right:0;
-                                               background:white; border:1px solid #ddd; border-top:none;
-                                               border-radius:0 0 8px 8px; max-height:280px; overflow-y:auto;
-                                               z-index:1000; box-shadow:0 4px 8px rgba(0,0,0,0.12);">
-                                    </div>
-                                </div>
-                                <div class="col-12 col-md-3">
-                                    <label class="dc-label">Qty Packs <span class="dc-muted">*</span></label>
-                                    <input type="number" name="quantity_strips[]"
-                                        class="form-control patient-input" placeholder="e.g. 10"
-                                        min="1" required>
-                                </div>
-                                <div class="col-12 col-md-3">
-                                    <label class="dc-label">Units per Pack</label>
-                                    <input type="number" name="unit_per_strip[]"
-                                        class="form-control patient-input" placeholder="Leave blank for bottle / jar"
-                                        min="1">
-                                </div>
-                                <div class="col-12 col-md-1 mt-2 mt-md-0 pb-md-1 text-end">
-                                    <button type="button"
-                                        class="remove-item-btn purchase-remove-btn"
-                                        title="Remove item" disabled>
-                                        <i class="bi bi-trash"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                        {% endif %}
-
+                            </template>
                         </div>
                     </section>
                 </div>

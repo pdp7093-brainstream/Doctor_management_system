@@ -23,6 +23,9 @@
           <span class="banner-shloka">आरोग्यं परमं भाग्यम्</span>
           <h1>Book an Appointment</h1>
           <p>Choose a convenient date and time to consult our Ayurvedic experts.</p>
+          <nav class="breadcrumbs" aria-label="breadcrumb">
+            <a href="{% url 'index' %}">Home</a><span aria-hidden="true"> / </span><span class="current">Appointment</span>
+          </nav>
         </div>
       </div>
     </section>
@@ -249,7 +252,7 @@
         <div id="memberError" style="color:#dc2626; font-size:0.85rem; display:none; margin-top:6px;"></div>
       </div>
 
-      <div class="modal-actions">
+      <div class="modal-footer modal-actions">
         <button class="btn-close-modal" id="closeAddMember">Cancel</button>
         <button class="btn-save" id="saveMember">Save Member</button>
       </div>

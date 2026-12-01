@@ -443,15 +443,17 @@
 .feedback-page .star-rating label,
 .contact-page .star-rating i,
 .contact-page .star-rating label {
-  font-size: 28px !important; color: #D9DDD3; cursor: pointer; transition: color .2s ease, transform .2s ease;
+  font-size: 30px !important; color: #D9DDD3; cursor: pointer; transition: color .2s ease, transform .2s ease;
 }
+.feedback-page .star-rating,
+.contact-page .star-rating { gap:6px !important; }
 .feedback-page .rating-stars i:hover,
 .feedback-page .rating-stars label:hover,
 .feedback-page .star-rating i:hover,
 .feedback-page .star-rating label:hover,
 .contact-page .star-rating i:hover,
 .contact-page .star-rating label:hover {
-  transform: scale(1.15);
+  transform: scale(1.12);
 }
 .feedback-page .rating-stars .active,
 .feedback-page .rating-stars .selected,
@@ -466,5 +468,13 @@
 .contact-page .star-rating label:hover ~ label,
 .contact-page .star-rating input:checked ~ label {
   color: #F5B301 !important;
+}
+.feedback-page .star-rating label:hover i,
+.feedback-page .star-rating label:hover ~ label i,
+.feedback-page .star-rating input:checked + label i,
+.contact-page .star-rating label:hover i,
+.contact-page .star-rating label:hover ~ label i,
+.contact-page .star-rating input:checked + label i {
+  color:#F5B301 !important;
 }
 

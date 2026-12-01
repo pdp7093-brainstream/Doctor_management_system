@@ -5,7 +5,7 @@
 {% block page_title %}Bill Details{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="{% static 'assets/css/billing.css' %}?v=3">
-<main class="main-content" id="mainContent">
+<main class="main-content bill-detail-page" id="mainContent">
     <div class="page-head">
         <div>
             <h2 class="page-title">Bill <span class="dc-mono">#{{ bill.bill_number }}</span></h2>
@@ -17,11 +17,11 @@
                 <span class="dc-mono">{{ visit.appointment.appointment_date|date:"d M, Y" }}</span>
             </p>
         </div>
-        <div class="page-btn-group">
-            <a href="{% url 'billing:print_bill' visit.id|hid %}?bill_id={{ bill.id|hid }}" target="_blank" class="btn-page btn-page-outline">
+        <div class="page-btn-group bill-detail-actions">
+            <a href="{% url 'billing:print_bill' visit.id|hid %}?bill_id={{ bill.id|hid }}" target="_blank" class="btn-page btn-page-outline bill-print-link">
                 <i class="bi bi-printer"></i> Print
             </a>
-            <a href="{% url 'billing:bill_list' %}" class="btn-page btn-page-outline">
+            <a href="{% url 'billing:bill_list' %}" class="btn-page btn-page-outline bill-back-link">
                 <i class="bi bi-arrow-left"></i> Back
             </a>
         </div>
@@ -31,7 +31,7 @@
         {% csrf_token %}
         <input type="hidden" name="bill_id" value="{{ bill.id|hid }}">
 
-        <div class="row g-3">
+        <div class="row g-3 bill-detail-grid">
             <div class="col-12 col-lg-8">
                 <div class="dc-card mb-3">
                     <div class="dc-card-header">
@@ -62,8 +62,8 @@
                         </div>
                     </div>
                 </div>
-
-                <div class="dc-card mb-3">
+                {% if bill.items.exists %}
+                <div class="dc-card mb-3 bill-medicines-card">
                     <div class="dc-card-header">
                         <h3 class="dc-card-title"><i class="bi bi-capsule"></i> Prescribed Medicines</h3>
                     </div>
@@ -114,6 +114,7 @@
                         </table>
                     </div>
                 </div>
+                {% endif %}
 
                 {% if therapy_bill_items %}
                 <div class="dc-card mb-3">
@@ -148,10 +149,7 @@
                 </div>
                 {% endif %}
 
-                <div class="dc-card">
-                    <div class="dc-card-header">
-                        <h3 class="dc-card-title"><i class="bi bi-calculator"></i> Billing Details</h3>
-                    </div>
+                <div class="dc-card bill-amounts-card">
                     <div class="dc-card-body">
                         <section class="dc-section">
                             <h3 class="dc-section-title"><i class="bi bi-receipt"></i> Amounts & payment</h3>
@@ -222,10 +220,10 @@
                                 {{ bill.get_payment_status_display }}
                             </span>
                         </div>
-                        <div class="d-flex justify-content-between align-items-center mb-3">
+                        {% if medicine_subtotal %}<div class="d-flex justify-content-between align-items-center mb-3">
                             <span class="dc-muted fw-semibold">Medicines</span>
                             <span class="fw-semibold dc-mono text-end" id="summaryMedicines">₹{{ medicine_subtotal|floatformat:2 }}</span>
-                        </div>
+                        </div>{% endif %}
                         {% if therapy_bill_items %}<div class="d-flex justify-content-between align-items-center mb-3"><span class="dc-muted fw-semibold">Therapy</span><span class="fw-semibold dc-mono text-end" id="summaryTherapy">₹{{ therapy_subtotal|floatformat:2 }}</span></div>{% endif %}
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <span class="dc-muted fw-semibold">Consultation Fee</span>

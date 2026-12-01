@@ -7,7 +7,7 @@
 {% block body_class %}contact-page feedback-page{% endblock %}
 {% block extra_css %}
   <link href="{% static 'assets/css/about.css' %}" rel="stylesheet">
-  <link href="{% static 'assets/css/feedback.css' %}" rel="stylesheet">
+  <link href="{% static 'assets/css/feedback.css' %}?v=2" rel="stylesheet">
 {% endblock %}
 {% block content %}
 
@@ -17,6 +17,9 @@
           <span class="banner-shloka">सर्वे भवन्तु सुखिनः</span>
           <h1>Feedback</h1>
           <p>We value your opinion! Share your experience with us and help us improve our healthcare services. Your feedback matters.</p>
+          <nav class="breadcrumbs" aria-label="breadcrumb">
+            <a href="{% url 'index' %}">Home</a><span aria-hidden="true"> / </span><span class="current">Feedback</span>
+          </nav>
         </div>
       </div>
     </section>

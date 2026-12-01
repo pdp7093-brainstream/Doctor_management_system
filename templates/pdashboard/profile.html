@@ -491,10 +491,14 @@
 ══════════════════════════════════ -->
         <div class="modal-overlay" id="editProfileModal">
             <div class="modal-box">
-                <h5><i class="fas fa-user-edit"></i> Edit My Profile</h5>
+                <div class="modal-header">
+                    <h5><i class="fas fa-user-edit"></i> Edit My Profile</h5>
+                    <button type="button" class="btn-close" aria-label="Close" onclick="document.getElementById('closeEditProfile').click()"></button>
+                </div>
 
                 <form method="POST" action="{% url 'profile-setting' %}" enctype="multipart/form-data" id="profileForm">
                     {% csrf_token %}
+                    <div class="modal-body">
 
                     <!-- Avatar + Photo Upload -->
                     <div class="modal-avatar-row">
@@ -594,7 +598,8 @@
                             value="{{ request.user.patient.address|default:'' }}">
                     </div>
 
-                    <div class="modal-actions">
+                    </div>
+                    <div class="modal-footer modal-actions">
                         <button type="button" class="btn-close-modal" id="closeEditProfile">Cancel</button>
                         <button type="submit" class="btn-save-modal">
                             <i class="fas fa-save"></i> Save Changes
@@ -609,8 +614,12 @@
 ══════════════════════════════════ -->
         <div class="modal-overlay" id="addMemberModal">
             <div class="modal-box">
-                <h5><i class="fas fa-user-plus"></i> Add Family Member</h5>
+                <div class="modal-header">
+                    <h5><i class="fas fa-user-plus"></i> Add Family Member</h5>
+                    <button type="button" class="btn-close" aria-label="Close" onclick="document.getElementById('closeAddMember').click()"></button>
+                </div>
 
+                <div class="modal-body">
                 <div class="modal-field">
                     <label>Full Name <span style="color: red;">*</span></label>
                     <input type="text" id="memberName">
@@ -664,8 +673,9 @@
                 </div>
 
                 <div id="memberError" class="modal-error"></div>
+                </div>
 
-                <div class="modal-actions">
+                <div class="modal-footer modal-actions">
                     <button class="btn-close-modal" id="closeAddMember">Cancel</button>
                     <button class="btn-save-modal" id="saveAddMember">Save Member</button>
                 </div>
@@ -677,7 +687,11 @@
         ══════════════════════════════════ -->
         <div class="modal-overlay" id="editMemberModal">
             <div class="modal-box">
-                <h5><i class="fas fa-user-edit"></i> Edit Family Member</h5>
+                <div class="modal-header">
+                    <h5><i class="fas fa-user-edit"></i> Edit Family Member</h5>
+                    <button type="button" class="btn-close" aria-label="Close" onclick="document.getElementById('closeEditModal').click()"></button>
+                </div>
+                <div class="modal-body">
                 <input type="hidden" id="editMemberId">
 
                 <div class="modal-field">
@@ -733,8 +747,9 @@
                 </div>
 
                 <div class="modal-error" id="editError"></div>
+                </div>
 
-                <div class="modal-actions">
+                <div class="modal-footer modal-actions">
                     <button class="btn-close-modal" id="closeEditModal">Cancel</button>
                     <button class="btn-save-modal" id="saveEditMember">Save Changes</button>
                 </div>

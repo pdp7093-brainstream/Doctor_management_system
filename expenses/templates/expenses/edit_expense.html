@@ -3,7 +3,7 @@
 {% block title %}Edit Expense{% endblock %}
 {% block page_title %}Edit Expense{% endblock %}
 {% block content %}
-<main class="main-content" id="mainContent">
+<main class="main-content expense-form-page narrow-form-page" id="mainContent">
 
     <!-- Page Header -->
     <div class="page-head">
@@ -17,13 +17,13 @@
     </div>
 
     <div class="dc-form-shell">
-        <div class="dc-card">
+        <div class="dc-card expense-details-card">
             <form method="post" action="{% url 'expenses:edit_expense' expense.id|hid %}" enctype="multipart/form-data">
                 {% csrf_token %}
                 <div class="dc-card-body">
                     <section class="dc-section">
                         <h3 class="dc-section-title"><i class="bi bi-wallet2"></i> Expense details</h3>
-                        <div class="row g-3">
+                        <div class="row g-3 expense-fields">
                             <div class="col-md-6">
                                 <label class="dc-label">Expense Title <span class="dc-muted">*</span></label>
                                 <input type="text" class="form-control" name="title" value="{{ expense.title }}" required>
@@ -41,7 +41,7 @@
                                     </a>
                                 </div>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-6 expense-amount-field">
                                 <label class="dc-label">Amount (₹) <span class="dc-muted">*</span></label>
                                 <div class="input-group">
                                     <span class="input-group-text">₹</span>
@@ -51,7 +51,7 @@
                                         pattern="^\d+(\.\d{1,2})?$">
                                 </div>
                             </div>
-                            <div class="col-md-6">
+                            <div class="col-md-6 expense-date-field">
                                 <label class="dc-label">Expense Date <span class="dc-muted">*</span></label>
                                 <input type="date" class="form-control" name="expense_date" value="{{ expense.expense_date|date:'Y-m-d' }}" required>
                             </div>
@@ -64,21 +64,27 @@
                                 {% if expense.attachment %}
                                 <div class="mb-2"><span class="dc-badge grey">Current File: {{ expense.attachment.name }}</span></div>
                                 {% endif %}
-                                <div class="dc-callout">
-                                    <div class="d-flex align-items-center gap-2 mb-2">
-                                        <i class="bi bi-cloud-arrow-up fs-4"></i>
-                                        <span class="dc-muted">Choose a new file to replace the current receipt.</span>
-                                    </div>
-                                    <input type="file" name="attachment" class="form-control">
+                                <label class="drop-zone expense-drop-zone" for="expenseAttachment" id="expenseDropZone">
+                                    <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                                    <span>Choose a new file to replace the current receipt</span>
+                                    <small>Image or PDF</small>
+                                    <input id="expenseAttachment" type="file" hidden name="attachment" class="drop-zone-input" accept="image/*,application/pdf">
+                                </label>
+                                <div class="file-chip expense-file-chip" id="expenseFileChip" hidden>
+                                    <img class="file-thumbnail" id="expenseFileThumbnail" alt="" hidden>
+                                    <i class="bi bi-file-earmark file-chip-icon" id="expenseFileIcon" aria-hidden="true"></i>
+                                    <span class="file-chip-name" id="expenseFileName"></span>
+                                    <span class="file-chip-size" id="expenseFileSize"></span>
+                                    <button type="button" class="file-chip-clear" id="expenseClearFile" aria-label="Remove selected file"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
                                 </div>
                             </div>
                         </div>
                     </section>
                 </div>
 
-                <div class="dc-form-footer">
-                    <a href="{% url 'expenses:expense_detail' expense.id|hid %}" class="btn-ghost">Cancel</a>
-                    <button type="submit" class="btn btn-primary">
+                <div class="dc-form-footer expense-form-footer">
+                    <a href="{% url 'expenses:expense_detail' expense.id|hid %}" class="btn-ghost btn-cancel">Cancel</a>
+                    <button type="submit" class="btn btn-primary btn-save">
                         <i class="bi bi-save"></i> Update Expense
                     </button>
                 </div>
@@ -102,6 +108,66 @@
         el.addEventListener('paste', function (e) {
             var pasted = (e.clipboardData || window.clipboardData).getData('text');
             if (!/^\d+(\.\d*)?$/.test(pasted)) e.preventDefault();
+        });
+    })();
+</script>
+<script>
+    (function () {
+        const input = document.getElementById('expenseAttachment');
+        const zone = document.getElementById('expenseDropZone');
+        const chip = document.getElementById('expenseFileChip');
+        const thumb = document.getElementById('expenseFileThumbnail');
+        const icon = document.getElementById('expenseFileIcon');
+        const name = document.getElementById('expenseFileName');
+        const size = document.getElementById('expenseFileSize');
+        let previewUrl;
+        function clearPreview() {
+            if (previewUrl) URL.revokeObjectURL(previewUrl);
+            previewUrl = null;
+        }
+        input?.addEventListener('change', () => {
+            const file = input.files?.[0];
+            clearPreview();
+            if (!file) { chip.hidden = true; zone.classList.remove('has-file'); return; }
+            name.textContent = file.name;
+            size.textContent = file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
+            const isImage = file.type.startsWith('image/');
+            thumb.hidden = !isImage;
+            icon.hidden = isImage;
+            if (isImage) { previewUrl = URL.createObjectURL(file); thumb.src = previewUrl; }
+            chip.hidden = false;
+            zone.classList.add('has-file');
+        });
+        document.getElementById('expenseClearFile')?.addEventListener('click', () => {
+            input.value = '';
+            clearPreview();
+            thumb.removeAttribute('src');
+            thumb.hidden = true;
+            icon.hidden = false;
+            chip.hidden = true;
+            zone.classList.remove('has-file');
+        });
+        ['dragenter', 'dragover'].forEach(function(eventName) {
+            zone?.addEventListener(eventName, function(event) {
+                event.preventDefault();
+                zone.classList.add('dragover');
+            });
+        });
+        ['dragleave', 'drop'].forEach(function(eventName) {
+            zone?.addEventListener(eventName, function(event) {
+                event.preventDefault();
+                zone.classList.remove('dragover');
+            });
+        });
+        zone?.addEventListener('drop', function(event) {
+            const file = event.dataTransfer?.files?.[0];
+            if (!file) return;
+            if (typeof DataTransfer !== 'undefined') {
+                const transfer = new DataTransfer();
+                transfer.items.add(file);
+                input.files = transfer.files;
+            }
+            input.dispatchEvent(new Event('change', { bubbles: true }));
         });
     })();
 </script>

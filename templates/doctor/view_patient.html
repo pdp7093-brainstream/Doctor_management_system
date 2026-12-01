@@ -273,10 +273,10 @@
                         <ul class="pagination mb-0">
                             {% if lab_page_obj.has_previous %}
                             <li class="page-item">
-                                <a class="page-link" href="?lab_page={{ lab_page_obj.previous_page_number }}{% if uploaded_page_obj %}&upload_page={{ uploaded_page_obj.number }}{% endif %}">Previous</a>
+                                <a class="page-link" href="?lab_page={{ lab_page_obj.previous_page_number }}{% if uploaded_page_obj %}&upload_page={{ uploaded_page_obj.number }}{% endif %}">« <span class="pg-text">Prev</span></a>
                             </li>
                             {% else %}
-                            <li class="page-item disabled"><span class="page-link">Previous</span></li>
+                            <li class="page-item disabled"><span class="page-link">« <span class="pg-text">Prev</span></span></li>
                             {% endif %}
 
                             {% for num in lab_page_obj.paginator.page_range %}
@@ -287,10 +287,10 @@
 
                             {% if lab_page_obj.has_next %}
                             <li class="page-item">
-                                <a class="page-link" href="?lab_page={{ lab_page_obj.next_page_number }}{% if uploaded_page_obj %}&upload_page={{ uploaded_page_obj.number }}{% endif %}">Next</a>
+                                <a class="page-link" href="?lab_page={{ lab_page_obj.next_page_number }}{% if uploaded_page_obj %}&upload_page={{ uploaded_page_obj.number }}{% endif %}"><span class="pg-text">Next</span> »</a>
                             </li>
                             {% else %}
-                            <li class="page-item disabled"><span class="page-link">Next</span></li>
+                            <li class="page-item disabled"><span class="page-link"><span class="pg-text">Next</span> »</span></li>
                             {% endif %}
                         </ul>
                     </nav>
@@ -371,10 +371,10 @@
                         <ul class="pagination mb-0">
                             {% if uploaded_page_obj.has_previous %}
                             <li class="page-item">
-                                <a class="page-link" href="?upload_page={{ uploaded_page_obj.previous_page_number }}{% if lab_page_obj %}&lab_page={{ lab_page_obj.number }}{% endif %}">Previous</a>
+                                <a class="page-link" href="?upload_page={{ uploaded_page_obj.previous_page_number }}{% if lab_page_obj %}&lab_page={{ lab_page_obj.number }}{% endif %}">« <span class="pg-text">Prev</span></a>
                             </li>
                             {% else %}
-                            <li class="page-item disabled"><span class="page-link">Previous</span></li>
+                            <li class="page-item disabled"><span class="page-link">« <span class="pg-text">Prev</span></span></li>
                             {% endif %}
 
                             {% for num in uploaded_page_obj.paginator.page_range %}
@@ -385,10 +385,10 @@
 
                             {% if uploaded_page_obj.has_next %}
                             <li class="page-item">
-                                <a class="page-link" href="?upload_page={{ uploaded_page_obj.next_page_number }}{% if lab_page_obj %}&lab_page={{ lab_page_obj.number }}{% endif %}">Next</a>
+                                <a class="page-link" href="?upload_page={{ uploaded_page_obj.next_page_number }}{% if lab_page_obj %}&lab_page={{ lab_page_obj.number }}{% endif %}"><span class="pg-text">Next</span> »</a>
                             </li>
                             {% else %}
-                            <li class="page-item disabled"><span class="page-link">Next</span></li>
+                            <li class="page-item disabled"><span class="page-link"><span class="pg-text">Next</span> »</span></li>
                             {% endif %}
                         </ul>
                     </nav>
@@ -484,10 +484,10 @@
                                 <ul class="pagination mb-0">
                                     {% if appt_page_obj.has_previous %}
                                     <li class="page-item">
-                                        <a class="page-link" href="?appt_page={{ appt_page_obj.previous_page_number }}{% if lab_page_obj %}&lab_page={{ lab_page_obj.number }}{% endif %}{% if uploaded_page_obj %}&upload_page={{ uploaded_page_obj.number }}{% endif %}">Previous</a>
+                                        <a class="page-link" href="?appt_page={{ appt_page_obj.previous_page_number }}{% if lab_page_obj %}&lab_page={{ lab_page_obj.number }}{% endif %}{% if uploaded_page_obj %}&upload_page={{ uploaded_page_obj.number }}{% endif %}">« <span class="pg-text">Prev</span></a>
                                     </li>
                                     {% else %}
-                                    <li class="page-item disabled"><span class="page-link">Previous</span></li>
+                                    <li class="page-item disabled"><span class="page-link">« <span class="pg-text">Prev</span></span></li>
                                     {% endif %}
 
                                     {% for num in appt_page_obj.paginator.page_range %}
@@ -498,10 +498,10 @@
 
                                     {% if appt_page_obj.has_next %}
                                     <li class="page-item">
-                                        <a class="page-link" href="?appt_page={{ appt_page_obj.next_page_number }}{% if lab_page_obj %}&lab_page={{ lab_page_obj.number }}{% endif %}{% if uploaded_page_obj %}&upload_page={{ uploaded_page_obj.number }}{% endif %}">Next</a>
+                                        <a class="page-link" href="?appt_page={{ appt_page_obj.next_page_number }}{% if lab_page_obj %}&lab_page={{ lab_page_obj.number }}{% endif %}{% if uploaded_page_obj %}&upload_page={{ uploaded_page_obj.number }}{% endif %}"><span class="pg-text">Next</span> »</a>
                                     </li>
                                     {% else %}
-                                    <li class="page-item disabled"><span class="page-link">Next</span></li>
+                                    <li class="page-item disabled"><span class="page-link"><span class="pg-text">Next</span> »</span></li>
                                     {% endif %}
                                 </ul>
                             </nav>
@@ -571,10 +571,10 @@
                                 <ul class="pagination mb-0">
                                     {% if old_doc_page_obj.has_previous %}
                                     <li class="page-item">
-                                        <a class="page-link" href="?old_doc_page={{ old_doc_page_obj.previous_page_number }}{% if appt_page_obj %}&appt_page={{ appt_page_obj.number }}{% endif %}">Previous</a>
+                                        <a class="page-link" href="?old_doc_page={{ old_doc_page_obj.previous_page_number }}{% if appt_page_obj %}&appt_page={{ appt_page_obj.number }}{% endif %}">« <span class="pg-text">Prev</span></a>
                                     </li>
                                     {% else %}
-                                    <li class="page-item disabled"><span class="page-link">Previous</span></li>
+                                    <li class="page-item disabled"><span class="page-link">« <span class="pg-text">Prev</span></span></li>
                                     {% endif %}
 
                                     {% for num in old_doc_page_obj.paginator.page_range %}
@@ -585,10 +585,10 @@
 
                                     {% if old_doc_page_obj.has_next %}
                                     <li class="page-item">
-                                        <a class="page-link" href="?old_doc_page={{ old_doc_page_obj.next_page_number }}{% if appt_page_obj %}&appt_page={{ appt_page_obj.number }}{% endif %}">Next</a>
+                                        <a class="page-link" href="?old_doc_page={{ old_doc_page_obj.next_page_number }}{% if appt_page_obj %}&appt_page={{ appt_page_obj.number }}{% endif %}"><span class="pg-text">Next</span> »</a>
                                     </li>
                                     {% else %}
-                                    <li class="page-item disabled"><span class="page-link">Next</span></li>
+                                    <li class="page-item disabled"><span class="page-link"><span class="pg-text">Next</span> »</span></li>
                                     {% endif %}
                                 </ul>
                             </nav>

@@ -9,7 +9,7 @@ from django.contrib.messages.storage.cookie import CookieStorage
 from django.db import IntegrityError
 from django.db.models.deletion import ProtectedError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from medicine.models import Medicine, MedicineType, MedicineVariant
+from medicine.models import Medicine, MedicineType, MedicineVariant, Purchase, Vendor
 from medicine.services.medicine_importer import (
     MissingRequiredHeaders,
     import_medicine_rows,
@@ -437,4 +437,56 @@ class MedicineImporterTests(TestCase):
                 [medicine.pk for medicine in stock_response.context['medicines'].object_list],
                 [expected.pk],
             )
+
+
+class PurchaseRowValidationTests(TestCase):
+    def setUp(self):
+        user = User.objects.create_user(username="purchase-validation", password="password123")
+        InnerMember.objects.create(user=user, role="doctor", is_owner=True)
+        self.client = Client()
+        self.client.login(username="purchase-validation", password="password123")
+        self.vendor = Vendor.objects.create(name="Validation Vendor")
+        medicine = Medicine.objects.create(name="Validation Medicine", short_name="VAL-MED")
+        self.variant = MedicineVariant.objects.create(
+            medicine=medicine,
+            power="1 pack",
+            cost_price=10,
+            selling_price=15,
+            unit_per_strip=10,
+        )
+        self.url = reverse("medicine:add_purchase")
+
+    def _post_rows(self, variant_ids, quantities):
+        row_count = len(variant_ids)
+        return self.client.post(self.url, {
+            "vendor": self.vendor.pk,
+            "variant_id[]": variant_ids,
+            "quantity_strips[]": quantities,
+            "unit_per_strip[]": ["1"] * row_count,
+            "strip_price[]": ["0"] * row_count,
+            "tax_percent[]": ["0"] * row_count,
+            "discount_amount[]": ["0"] * row_count,
+        })
+
+    def test_added_row_without_medicine_shows_validation_error(self):
+        response = self._post_rows([str(self.variant.pk), ""], ["1", ""])
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, self.url)
+        self.assertIn(
+            "Please select a medicine for every item.",
+            [str(message) for message in get_messages(response.wsgi_request)],
+        )
+        self.assertFalse(Purchase.objects.exists())
+
+    def test_added_row_without_quantity_shows_validation_error(self):
+        response = self._post_rows([str(self.variant.pk)], [""])
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, self.url)
+        self.assertIn(
+            "Enter at least 1 pack for every selected medicine.",
+            [str(message) for message in get_messages(response.wsgi_request)],
+        )
+        self.assertFalse(Purchase.objects.exists())
 

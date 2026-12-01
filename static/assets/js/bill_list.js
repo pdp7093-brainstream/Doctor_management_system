@@ -109,6 +109,11 @@ document.addEventListener('click', function (e) {
     const patientIdInput = document.getElementById('patient_id');
     const familyMemberIdInput = document.getElementById('family_member_id');
     const phoneInput = document.getElementById('patientPhone');
+    const emailInput = document.getElementById('patientEmail');
+
+    emailInput.addEventListener('focus', function () {
+        this.removeAttribute('readonly');
+    });
 
     let timer;
 

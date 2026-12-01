@@ -33,19 +33,19 @@
                             <div class="col-md-6">
                                 <label class="dc-label" for="vendor-phone">Phone Number</label>
                                 <input id="vendor-phone" type="text" name="phone" class="form-control patient-input"
-                                    placeholder="Enter phone number" value="{{ vendor.phone }}" maxlength="10">
+                                    placeholder="Enter phone number" value="{{ vendor.phone }}" maxlength="10" inputmode="tel" autocomplete="tel">
                                 <small class="dc-hint">10 digit phone number</small>
                             </div>
                             <div class="col-md-6">
                                 <label class="dc-label" for="vendor-email">Email Address</label>
-                                <input id="vendor-email" type="email" name="email" class="form-control patient-input"
+                                <input id="vendor-email" type="email" inputmode="email" name="email" class="form-control patient-input"
                                     placeholder="vendor@company.com" value="{{ vendor.email }}">
-                                <small class="dc-hint">For communication and invoices</small>
+                                <small class="dc-hint keep-mobile">For communication and invoices</small>
                             </div>
                             <div class="col-12">
                                 <label class="dc-label" for="vendor-address">Address</label>
                                 <textarea id="vendor-address" name="address" class="form-control patient-input patient-textarea"
-                                    rows="4" placeholder="Enter complete address (Street, City, State, Zip)">{{ vendor.address }}</textarea>
+                                    rows="3" placeholder="Street, City, State, PIN">{{ vendor.address }}</textarea>
                                 <small class="dc-hint">Complete address for delivery and official correspondence</small>
                             </div>
                         </div>

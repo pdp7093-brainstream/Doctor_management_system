@@ -13,6 +13,9 @@ from django.contrib.auth.decorators import login_required
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.db import IntegrityError
+from django.core.paginator import Paginator
+from django.db.models import Q, Sum
+from django.utils.dateparse import parse_date
 
 logger = logging.getLogger(__name__)
 
@@ -267,7 +270,39 @@ class ExpenseListView(LoginRequiredMixin,ExpenseAccessMixin,View):
         else:
             expenses = Expense.objects.select_related('category','created_by').filter(created_by=request.user, is_archived=False).order_by('-created_at')
 
-        context = {'expenses': expenses}
+        search = request.GET.get('search', '').strip()
+        status = request.GET.get('status', '').strip()
+        category = request.GET.get('category', '').strip()
+        from_value = request.GET.get('from', '').strip()
+        to_value = request.GET.get('to', '').strip()
+        if search:
+            expenses = expenses.filter(Q(title__icontains=search) | Q(category__name__icontains=search))
+        if status in {'approved', 'pending', 'rejected'}:
+            expenses = expenses.filter(status=status)
+        if category:
+            expenses = expenses.filter(category__name=category)
+        from_date = parse_date(from_value) if from_value else None
+        to_date = parse_date(to_value) if to_value else None
+        if from_date:
+            expenses = expenses.filter(expense_date__gte=from_date)
+        if to_date:
+            expenses = expenses.filter(expense_date__lte=to_date)
+
+        filtered_total = expenses.aggregate(total=Sum('amount'))['total'] or 0
+        page_obj = Paginator(expenses, 20).get_page(request.GET.get('page'))
+
+        context = {
+            'expenses': page_obj,
+            'page_obj': page_obj,
+            'expense_count': page_obj.paginator.count,
+            'filtered_total': filtered_total,
+            'categories': ExpenseCategory.objects.order_by('name'),
+            'search': search,
+            'selected_status': status,
+            'selected_category': category,
+            'from_date': from_value,
+            'to_date': to_value,
+        }
 
         return render(request,'expenses/expense_list.html',context)
 

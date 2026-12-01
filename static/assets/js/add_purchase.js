@@ -1,5 +1,6 @@
 const itemsContainer = document.getElementById('itemsContainer');
 const addItemBtn = document.getElementById('addItemBtn');
+const purchaseItemTemplate = document.getElementById('purchase-item-template');
 const medicineSearchUrl = "/medicine/search/";
 const autocompleteTimers = new WeakMap();
 
@@ -21,52 +22,24 @@ function attachRemoveListener(row) {
     }
 }
 
-// Existing rows
-itemsContainer.querySelectorAll('.purchase-item-row').forEach(attachRemoveListener);
-
-addItemBtn.addEventListener('click', function () {
-    const row = document.createElement('div');
-    row.className = 'purchase-item-row';
-    row.style.cssText = 'background:#f8fbff; border:1px solid #e2e8f0; border-radius:10px; padding:14px; margin-bottom:12px;';
-    row.innerHTML = `
-            <div class="row g-2 align-items-end">
-                <div class="col-12 col-md-5" style="position:relative;">
-                    <label class="patient-label" style="font-size:0.78rem;">Medicine</label>
-                    <input type="text" class="patient-input medicine-search"
-                        placeholder="Name, short name, or company..." autocomplete="off">
-                    <input type="hidden" name="variant_id[]" class="variant-id">
-                    <input type="hidden" name="strip_price[]" value="0">
-                    <input type="hidden" name="tax_percent[]" value="0">
-                    <input type="hidden" name="discount_amount[]" value="0">
-                    <div class="autocomplete-list"
-                        style="display:none; position:absolute; top:100%; left:0; right:0;
-                               background:white; border:1px solid #ddd; border-top:none;
-                               border-radius:0 0 8px 8px; max-height:280px; overflow-y:auto;
-                               z-index:1000; box-shadow:0 4px 8px rgba(0,0,0,0.12);">
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <label class="patient-label" style="font-size:0.78rem;">Qty Packs</label>
-                    <input type="number" name="quantity_strips[]"
-                        class="patient-input" placeholder="e.g. 10" min="1" required>
-                </div>
-                <div class="col-6 col-md-3">
-                    <label class="patient-label" style="font-size:0.78rem;">Units/Pack</label>
-                    <input type="number" name="unit_per_strip[]"
-                        class="patient-input" placeholder="Leave blank for bottle / jar" min="1">
-                </div>
-                <div class="col-12 col-md-1 mt-2 mt-md-0 pb-md-1 text-end">
-                    <button type="button" class="btn btn-sm btn-outline-danger remove-item-btn w-100"
-                        style="border-radius:8px;">
-                        <i class="bi bi-trash"></i>
-                    </button>
-                </div>
-            </div>`;
-
+function createPurchaseItemRow(isInitial = false) {
+    const row = purchaseItemTemplate.content.firstElementChild.cloneNode(true);
+    if (!isInitial) {
+        row.querySelector('.purchase-preselected-stock')?.remove();
+        row.querySelector('.medicine-search').value = '';
+        row.querySelector('.variant-id').value = '';
+        row.querySelector('[name="unit_per_strip[]"]').value = '';
+    }
     itemsContainer.appendChild(row);
     attachRemoveListener(row);
     updateRemoveBtns();
+}
+
+addItemBtn.addEventListener('click', function () {
+    createPurchaseItemRow();
 });
+
+createPurchaseItemRow(true);
 
 function hideAutocomplete(row) {
     const dropdown = row.querySelector('.autocomplete-list');
