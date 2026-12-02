@@ -172,7 +172,7 @@
                                     <div class="dc-name-line">
                                         <span class="dc-name">{{ p.name }}</span>
                                         {% if p.type == 'main' %}
-                                            <span class="login-badge-mobile d-md-none">
+                                            <span class="login-badge-mobile mobile-only">
                                                 {% if p.login_status == 'active' %}<span class="badge bg-success">Active</span>
                                                 {% elif p.login_status == 'invited' %}<span class="badge bg-warning text-dark" title="Invited {{ p.invite_sent_at|date:'d M Y' }}">Invited · {{ p.invite_sent_at|date:'d M Y' }}</span>
                                                 {% else %}<span class="badge bg-secondary">No login</span>{% endif %}
@@ -182,7 +182,7 @@
                                     <div class="dc-sub">
                                         {% if p.type == 'family' %}Family member{% else %}Patient{% endif %}
                                         {% if p.type == 'main' %}
-                                            <span class="login-badge-desktop d-none d-md-inline">
+                                            <span class="login-badge-desktop desktop-only">
                                                 {% if p.login_status == 'active' %}<span class="badge bg-success">Active</span>
                                                 {% elif p.login_status == 'invited' %}<span class="badge bg-warning text-dark" title="Invited {{ p.invite_sent_at|date:'d M Y' }}">Invited · {{ p.invite_sent_at|date:'d M Y' }}</span>
                                                 {% else %}<span class="badge bg-secondary">No login</span>{% endif %}

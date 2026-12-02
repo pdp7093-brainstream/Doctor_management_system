@@ -66,9 +66,9 @@
                     <tr class="vendor-row" data-vendor-name="{{ vendor.name|lower }}"
                         data-vendor-phone="{{ vendor.phone|default:''|lower }}"
                         data-vendor-email="{{ vendor.email|default:''|lower }}">
-                        <td class="col-num">{{ forloop.counter }}</td>
+                        <td class="col-num desktop-only">{{ forloop.counter }}</td>
 
-                        <td class="col-card-head" data-label="Vendor Name">
+                        <td class="col-card-head desktop-only" data-label="Vendor Name">
                             <div class="dc-person">
                                 <div class="dc-avatar">
                                     {{ vendor.name|first|upper }}
@@ -77,7 +77,7 @@
                             </div>
                         </td>
 
-                        <td data-label="Phone">
+                        <td class="desktop-only" data-label="Phone">
                             {% if vendor.phone %}
                             <a href="tel:{{ vendor.phone }}" class="vendor-contact dc-mono">
                                 <i class="bi bi-telephone me-1 dc-muted"></i>{{ vendor.phone }}
@@ -87,7 +87,7 @@
                             {% endif %}
                         </td>
 
-                        <td data-label="Email">
+                        <td class="desktop-only" data-label="Email">
                             {% if vendor.email %}
                             <a href="mailto:{{ vendor.email }}" class="vendor-contact">
                                 <i class="bi bi-envelope me-1 dc-muted"></i>{{ vendor.email }}
@@ -97,7 +97,7 @@
                             {% endif %}
                         </td>
 
-                        <td data-label="Purchases">
+                        <td class="desktop-only" data-label="Purchases">
                             {% if vendor.purchase_count %}
                             <span>{{ vendor.purchase_count }}</span><span class="dc-muted"> · last {{ vendor.last_purchase_date|date:"j M" }}</span>
                             {% else %}
@@ -105,7 +105,7 @@
                             {% endif %}
                         </td>
 
-                        <td class="dc-muted" data-label="Address">
+                        <td class="dc-muted desktop-only" data-label="Address">
                             {% if vendor.address %}
                             <div class="text-truncate" title="{{ vendor.address }}">
                                 <i class="bi bi-geo-alt me-1"></i>{{ vendor.address|truncatewords:6 }}
@@ -115,7 +115,7 @@
                             {% endif %}
                         </td>
 
-                        <td class="col-actions text-end" data-label="Actions">
+                        <td class="col-actions text-end desktop-only" data-label="Actions">
                             <div class="action-btns">
                                 <a href="{% url 'medicine:edit_vendor' vendor.id|hid %}" class="btn-act btn-act-edit" title="Edit" aria-label="Edit">
                                     <i class="bi bi-pencil"></i>
@@ -130,7 +130,7 @@
                                 </form>
                             </div>
                         </td>
-                        <td class="vendor-mobile-cell" colspan="7">
+                        <td class="vendor-mobile-cell mobile-only" colspan="7">
                             <div class="vendor-mobile-card">
                                 <div class="vendor-mobile-main">
                                     <div class="dc-avatar">{{ vendor.name|first|upper }}</div>

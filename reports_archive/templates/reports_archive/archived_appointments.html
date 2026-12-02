@@ -98,11 +98,11 @@
                         {% for appointment in appointments %}
                         <tr>
                             <td class="archive-primary-cell">
-                                <div class="archive-mobile-titleline">
+                                <div class="archive-mobile-titleline mobile-only">
                                     <span class="archive-mobile-title">{% if appointment.family_member %}{{ appointment.family_member.name }}{% else %}{{ appointment.patient.user.get_full_name|default:appointment.patient.user.username }}{% endif %}</span>
                                     {% if appointment.status == 'pending' %}<span class="dc-badge peach">Pending</span>{% elif appointment.status == 'confirmed' %}<span class="dc-badge green">Confirmed</span>{% elif appointment.status == 'cancelled' %}<span class="dc-badge red">Cancelled</span>{% elif appointment.status == 'completed' %}<span class="dc-badge green">Completed</span>{% endif %}
                                 </div>
-                                <div class="dc-person">
+                                <div class="dc-person desktop-only">
                                     <div class="dc-avatar">
                                         {% if appointment.family_member %}
                                         {{ appointment.family_member.name|slice:":1"|upper }}
@@ -125,9 +125,9 @@
                                     <span class="dc-badge grey mt-1">{{ appointment.family_member.relation }}</span>
                                 {% endif %}
                             </td>
-                            <td class="dc-mono archive-date-cell"><span class="archive-desktop-value">{{ appointment.appointment_date|date:"d M Y" }}</span><span class="archive-mobile-meta">{{ appointment.appointment_date|date:"d M Y" }} · {{ appointment.time_slot|time:"h:i A" }}</span></td>
-                            <td class="dc-mono archive-time-cell">{{ appointment.time_slot|time:"h:i A" }}</td>
-                            <td class="archive-status-cell">
+                            <td class="dc-mono archive-date-cell"><span class="archive-desktop-value desktop-only">{{ appointment.appointment_date|date:"d M Y" }}</span><span class="archive-mobile-meta mobile-only">{{ appointment.appointment_date|date:"d M Y" }} · {{ appointment.time_slot|time:"h:i A" }}</span></td>
+                            <td class="dc-mono archive-time-cell desktop-only">{{ appointment.time_slot|time:"h:i A" }}</td>
+                            <td class="archive-status-cell desktop-only">
                                 {% if appointment.status == 'pending' %}
                                     <span class="dc-badge peach">Pending</span>
                                 {% elif appointment.status == 'confirmed' %}

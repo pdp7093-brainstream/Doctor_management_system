@@ -23,7 +23,7 @@
                 {% csrf_token %}
                 <div class="dc-card-body">
                     <section class="dc-section">
-                        <h3 class="dc-section-title form-step"><span class="step-no">1</span> Medicine Details</h3>
+                        <h3 class="dc-section-title form-step"><span class="step-label">Step 1</span><span class="step-title">Medicine Details</span></h3>
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="dc-label" for="medicine-name">Medicine Name <span class="dc-muted">*</span></label>
@@ -87,7 +87,7 @@
                     <section class="dc-section">
                         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                             <div>
-                                <h3 class="dc-section-title form-step mb-1"><span class="step-no">2</span> Variants</h3>
+                                <h3 class="dc-section-title form-step mb-1"><span class="step-label">Step 2</span><span class="step-title">Variants</span></h3>
                                 <p class="dc-muted small mb-0">Pack size, pricing, stock, units and dates.</p>
                             </div>
                             <button type="button" id="addVariantBtn" class="btn-ghost">
@@ -97,7 +97,7 @@
 
                         <div id="variantsContainer">
                         {% for variant in medicine.variants.all %}
-                          <div class="variant-row vcard">
+                          <div class="variant-row vcard variant-card">
                             <input type="hidden" name="variant_id[]" value="{{ variant.pk }}">
                             <div class="vcard-head">
                               <span class="vcard-badge"><i class="bi bi-box-seam"></i> Variant <span class="variant-no">{{ forloop.counter }}</span></span>
@@ -108,28 +108,27 @@
 
                             <div class="vcard-group">
                               <div class="vcard-group-title">Pack &amp; Pricing</div>
-                              <div class="row g-3">
-                                <div class="col-12 col-lg-4">
+                              <div class="row g-3 v-grid v-grid-prices">
+                                <div class="v-field v-pack v-full col-12 col-lg-4">
                                   <label class="dc-label">Pack Size / Strength <span class="dc-muted">*</span></label>
-                                  <input type="text" name="power[]" class="form-control patient-input" value="{{ variant.power }}" placeholder="e.g., 100 gm, 450 ml, 60 tablets" required>
+                                  <input type="text" name="power[]" class="form-control patient-input" value="{{ variant.power }}" placeholder="e.g., 100 gm, 450 ml, 60 tablets" data-mobile-placeholder="100 gm / 60 tab" data-desktop-placeholder="e.g., 100 gm, 450 ml, 60 tablets" required>
                                 </div>
-                                <div class="col-6 col-lg-4">
+                                <div class="v-field v-cost col-6 col-lg-4">
                                   <label class="dc-label">Cost Price (₹) <span class="dc-muted">*</span></label>
                                   <input type="number" name="cost_price[]" class="form-control patient-input" value="{{ variant.cost_price }}" placeholder="0.00" min="0" step="0.01" required>
                                 </div>
-                                <div class="col-6 col-lg-4">
+                                <div class="v-field v-sell col-6 col-lg-4"><div class="v-sell-core">
                                   <label class="dc-label">Selling Price (₹) <span class="dc-muted">*</span></label>
                                   <input type="number" name="selling_price[]" class="form-control patient-input" value="{{ variant.selling_price }}" placeholder="0.00" min="0" step="0.01" required>
-                                  <div class="form-check mt-2"><label class="form-check-label small"><input class="form-check-input free-sample-checkbox" type="checkbox" name="free_sample[]" value="{{ forloop.counter0 }}"> Free / sample</label></div>
-                                  <div class="invalid-feedback price-validation-error"></div>
-                                </div>
+
+                                  <div class="invalid-feedback price-validation-error"></div></div><div class="form-check mt-2"><label class="form-check-label small"><input class="form-check-input free-sample-checkbox" type="checkbox" name="free_sample[]" value="{{ forloop.counter0 }}"> Free / sample</label></div></div>
                               </div>
                             </div>
 
                             <div class="vcard-group">
                               <div class="vcard-group-title">Stock</div>
-                              <div class="row g-3">
-                                <div class="col-6 col-lg-3">
+                              <div class="row g-3 v-grid v-grid-stock">
+                                <div class="v-field v-unit col-6 col-lg-3">
                                   <label class="dc-label">Unit</label>
                                   <select name="unit[]" class="form-select patient-input">
                                     {% for value, label in unit_choices %}
@@ -137,16 +136,16 @@
                                     {% endfor %}
                                   </select>
                                 </div>
-                                <div class="col-6 col-lg-3">
+                                <div class="v-field v-packs col-6 col-lg-3">
                                   <label class="dc-label">Total Packs</label>
-                                  <input type="number" name="total_strips[]" class="form-control patient-input strip-input" value="{{ variant.stock_breakdown.strips }}" placeholder="e.g., 20" min="0">
+                                  <input type="number" name="total_strips[]" class="form-control patient-input strip-input" value="{{ variant.stock_breakdown.strips }}" placeholder="e.g., 20" data-mobile-placeholder="Optional" data-desktop-placeholder="e.g., 20" min="0">
                                   <input type="hidden" name="stock[]" class="stock-hidden" value="{{ variant.stock }}">
                                 </div>
-                                <div class="col-6 col-lg-3">
+                                <div class="v-field v-per-pack col-6 col-lg-3">
                                   <label class="dc-label">Units per Pack</label>
-                                  <input type="number" name="unit_per_strip[]" class="form-control patient-input ups-input" value="{{ variant.unit_per_strip|default:'' }}" placeholder="Blank for bottle / jar" min="1">
+                                  <input type="number" name="unit_per_strip[]" class="form-control patient-input ups-input" value="{{ variant.unit_per_strip|default:'' }}" placeholder="Blank for bottle / jar" data-mobile-placeholder="Optional" data-desktop-placeholder="Blank for bottle / jar" min="1">
                                 </div>
-                                <div class="col-6 col-lg-3">
+                                <div class="v-field v-low-stock col-6 col-lg-3">
                                   <label class="dc-label">Low Stock Alert</label>
                                   <input type="number" name="low_stock_alert[]" class="form-control patient-input" value="{{ variant.low_stock_alert }}" min="0">
                                 </div>
@@ -155,16 +154,16 @@
 
                             <div class="vcard-group">
                               <div class="vcard-group-title">Dates</div>
-                              <div class="row g-3 align-items-end">
-                                <div class="col-6 col-lg-4">
+                              <div class="row g-3 align-items-end v-grid v-grid-dates">
+                                <div class="v-field v-mfg col-6 col-lg-4">
                                   <label class="dc-label">Mfg Date</label>
                                   <input type="date" name="mfg_date[]" class="form-control patient-input" value="{{ variant.mfg_date|date:'Y-m-d'|default:'' }}">
                                 </div>
-                                <div class="col-6 col-lg-4">
+                                <div class="v-field v-exp col-6 col-lg-4">
                                   <label class="dc-label">Exp Date</label>
                                   <input type="date" name="exp_date[]" class="form-control patient-input" value="{{ variant.exp_date|date:'Y-m-d'|default:'' }}">
                                 </div>
-                                <div class="col-12 col-lg-4">
+                                <div class="col-12 col-lg-4 v-field v-full v-total-preview">
                                   <div class="stock-preview" style="display:none;">
                                     <i class="bi bi-calculator"></i>
                                     <span>Stock: <strong class="preview-text">—</strong></span>
@@ -174,7 +173,7 @@
                             </div>
                           </div>
                         {% empty %}
-                          <div class="variant-row vcard">
+                          <div class="variant-row vcard variant-card">
                             <input type="hidden" name="variant_id[]" value="">
                             <div class="vcard-head">
                               <span class="vcard-badge"><i class="bi bi-box-seam"></i> Variant <span class="variant-no">1</span></span>
@@ -185,43 +184,42 @@
 
                             <div class="vcard-group">
                               <div class="vcard-group-title">Pack &amp; Pricing</div>
-                              <div class="row g-3">
-                                <div class="col-12 col-lg-4">
+                              <div class="row g-3 v-grid v-grid-prices">
+                                <div class="v-field v-pack v-full col-12 col-lg-4">
                                   <label class="dc-label">Pack Size / Strength <span class="dc-muted">*</span></label>
-                                  <input type="text" name="power[]" class="form-control patient-input" placeholder="e.g., 100 gm, 450 ml, 60 tablets" required>
+                                  <input type="text" name="power[]" class="form-control patient-input" placeholder="e.g., 100 gm, 450 ml, 60 tablets" data-mobile-placeholder="100 gm / 60 tab" data-desktop-placeholder="e.g., 100 gm, 450 ml, 60 tablets" required>
                                 </div>
-                                <div class="col-6 col-lg-4">
+                                <div class="v-field v-cost col-6 col-lg-4">
                                   <label class="dc-label">Cost Price (₹) <span class="dc-muted">*</span></label>
                                   <input type="number" name="cost_price[]" class="form-control patient-input" placeholder="0.00" min="0" step="0.01" required>
                                 </div>
-                                <div class="col-6 col-lg-4">
+                                <div class="v-field v-sell col-6 col-lg-4"><div class="v-sell-core">
                                   <label class="dc-label">Selling Price (₹) <span class="dc-muted">*</span></label>
                                   <input type="number" name="selling_price[]" class="form-control patient-input" placeholder="0.00" min="0" step="0.01" required>
-                                  <div class="form-check mt-2"><label class="form-check-label small"><input class="form-check-input free-sample-checkbox" type="checkbox" name="free_sample[]" value="0"> Free / sample</label></div>
-                                  <div class="invalid-feedback price-validation-error"></div>
-                                </div>
+
+                                  <div class="invalid-feedback price-validation-error"></div></div><div class="form-check mt-2"><label class="form-check-label small"><input class="form-check-input free-sample-checkbox" type="checkbox" name="free_sample[]" value="0"> Free / sample</label></div></div>
                               </div>
                             </div>
 
                             <div class="vcard-group">
                               <div class="vcard-group-title">Stock</div>
-                              <div class="row g-3">
-                                <div class="col-6 col-lg-3">
+                              <div class="row g-3 v-grid v-grid-stock">
+                                <div class="v-field v-unit col-6 col-lg-3">
                                   <label class="dc-label">Unit</label>
                                   <select name="unit[]" class="form-select patient-input">
                                     {% for value, label in unit_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
                                   </select>
                                 </div>
-                                <div class="col-6 col-lg-3">
+                                <div class="v-field v-packs col-6 col-lg-3">
                                   <label class="dc-label">Total Packs</label>
-                                  <input type="number" name="total_strips[]" class="form-control patient-input strip-input" placeholder="e.g., 20" min="0">
+                                  <input type="number" name="total_strips[]" class="form-control patient-input strip-input" placeholder="e.g., 20" data-mobile-placeholder="Optional" data-desktop-placeholder="e.g., 20" min="0">
                                   <input type="hidden" name="stock[]" class="stock-hidden" value="0">
                                 </div>
-                                <div class="col-6 col-lg-3">
+                                <div class="v-field v-per-pack col-6 col-lg-3">
                                   <label class="dc-label">Units per Pack</label>
-                                  <input type="number" name="unit_per_strip[]" class="form-control patient-input ups-input" placeholder="Blank for bottle / jar" min="1">
+                                  <input type="number" name="unit_per_strip[]" class="form-control patient-input ups-input" placeholder="Blank for bottle / jar" data-mobile-placeholder="Optional" data-desktop-placeholder="Blank for bottle / jar" min="1">
                                 </div>
-                                <div class="col-6 col-lg-3">
+                                <div class="v-field v-low-stock col-6 col-lg-3">
                                   <label class="dc-label">Low Stock Alert</label>
                                   <input type="number" name="low_stock_alert[]" class="form-control patient-input" value="10" min="0">
                                 </div>
@@ -230,16 +228,16 @@
 
                             <div class="vcard-group">
                               <div class="vcard-group-title">Dates</div>
-                              <div class="row g-3 align-items-end">
-                                <div class="col-6 col-lg-4">
+                              <div class="row g-3 align-items-end v-grid v-grid-dates">
+                                <div class="v-field v-mfg col-6 col-lg-4">
                                   <label class="dc-label">Mfg Date</label>
                                   <input type="date" name="mfg_date[]" class="form-control patient-input">
                                 </div>
-                                <div class="col-6 col-lg-4">
+                                <div class="v-field v-exp col-6 col-lg-4">
                                   <label class="dc-label">Exp Date</label>
                                   <input type="date" name="exp_date[]" class="form-control patient-input">
                                 </div>
-                                <div class="col-12 col-lg-4">
+                                <div class="col-12 col-lg-4 v-field v-full v-total-preview">
                                   <div class="stock-preview" style="display:none;">
                                     <i class="bi bi-calculator"></i>
                                     <span>Stock: <strong class="preview-text">—</strong></span>
@@ -252,7 +250,7 @@
                         </div>
 
                         <template id="variantTemplate">
-                          <div class="variant-row vcard">
+                          <div class="variant-row vcard variant-card">
                             <input type="hidden" name="variant_id[]" value="">
                             <div class="vcard-head">
                               <span class="vcard-badge"><i class="bi bi-box-seam"></i> Variant <span class="variant-no">1</span></span>
@@ -263,43 +261,42 @@
 
                             <div class="vcard-group">
                               <div class="vcard-group-title">Pack &amp; Pricing</div>
-                              <div class="row g-3">
-                                <div class="col-12 col-lg-4">
+                              <div class="row g-3 v-grid v-grid-prices">
+                                <div class="v-field v-pack v-full col-12 col-lg-4">
                                   <label class="dc-label">Pack Size / Strength <span class="dc-muted">*</span></label>
-                                  <input type="text" name="power[]" class="form-control patient-input" placeholder="e.g., 100 gm, 450 ml, 60 tablets" required>
+                                  <input type="text" name="power[]" class="form-control patient-input" placeholder="e.g., 100 gm, 450 ml, 60 tablets" data-mobile-placeholder="100 gm / 60 tab" data-desktop-placeholder="e.g., 100 gm, 450 ml, 60 tablets" required>
                                 </div>
-                                <div class="col-6 col-lg-4">
+                                <div class="v-field v-cost col-6 col-lg-4">
                                   <label class="dc-label">Cost Price (₹) <span class="dc-muted">*</span></label>
                                   <input type="number" name="cost_price[]" class="form-control patient-input" placeholder="0.00" min="0" step="0.01" required>
                                 </div>
-                                <div class="col-6 col-lg-4">
+                                <div class="v-field v-sell col-6 col-lg-4"><div class="v-sell-core">
                                   <label class="dc-label">Selling Price (₹) <span class="dc-muted">*</span></label>
                                   <input type="number" name="selling_price[]" class="form-control patient-input" placeholder="0.00" min="0" step="0.01" required>
-                                  <div class="form-check mt-2"><label class="form-check-label small"><input class="form-check-input free-sample-checkbox" type="checkbox" name="free_sample[]" value="0"> Free / sample</label></div>
-                                  <div class="invalid-feedback price-validation-error"></div>
-                                </div>
+
+                                  <div class="invalid-feedback price-validation-error"></div></div><div class="form-check mt-2"><label class="form-check-label small"><input class="form-check-input free-sample-checkbox" type="checkbox" name="free_sample[]" value="0"> Free / sample</label></div></div>
                               </div>
                             </div>
 
                             <div class="vcard-group">
                               <div class="vcard-group-title">Stock</div>
-                              <div class="row g-3">
-                                <div class="col-6 col-lg-3">
+                              <div class="row g-3 v-grid v-grid-stock">
+                                <div class="v-field v-unit col-6 col-lg-3">
                                   <label class="dc-label">Unit</label>
                                   <select name="unit[]" class="form-select patient-input">
                                     {% for value, label in unit_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
                                   </select>
                                 </div>
-                                <div class="col-6 col-lg-3">
+                                <div class="v-field v-packs col-6 col-lg-3">
                                   <label class="dc-label">Total Packs</label>
-                                  <input type="number" name="total_strips[]" class="form-control patient-input strip-input" placeholder="e.g., 20" min="0">
+                                  <input type="number" name="total_strips[]" class="form-control patient-input strip-input" placeholder="e.g., 20" data-mobile-placeholder="Optional" data-desktop-placeholder="e.g., 20" min="0">
                                   <input type="hidden" name="stock[]" class="stock-hidden" value="0">
                                 </div>
-                                <div class="col-6 col-lg-3">
+                                <div class="v-field v-per-pack col-6 col-lg-3">
                                   <label class="dc-label">Units per Pack</label>
-                                  <input type="number" name="unit_per_strip[]" class="form-control patient-input ups-input" placeholder="Blank for bottle / jar" min="1">
+                                  <input type="number" name="unit_per_strip[]" class="form-control patient-input ups-input" placeholder="Blank for bottle / jar" data-mobile-placeholder="Optional" data-desktop-placeholder="Blank for bottle / jar" min="1">
                                 </div>
-                                <div class="col-6 col-lg-3">
+                                <div class="v-field v-low-stock col-6 col-lg-3">
                                   <label class="dc-label">Low Stock Alert</label>
                                   <input type="number" name="low_stock_alert[]" class="form-control patient-input" value="10" min="0">
                                 </div>
@@ -308,16 +305,16 @@
 
                             <div class="vcard-group">
                               <div class="vcard-group-title">Dates</div>
-                              <div class="row g-3 align-items-end">
-                                <div class="col-6 col-lg-4">
+                              <div class="row g-3 align-items-end v-grid v-grid-dates">
+                                <div class="v-field v-mfg col-6 col-lg-4">
                                   <label class="dc-label">Mfg Date</label>
                                   <input type="date" name="mfg_date[]" class="form-control patient-input">
                                 </div>
-                                <div class="col-6 col-lg-4">
+                                <div class="v-field v-exp col-6 col-lg-4">
                                   <label class="dc-label">Exp Date</label>
                                   <input type="date" name="exp_date[]" class="form-control patient-input">
                                 </div>
-                                <div class="col-12 col-lg-4">
+                                <div class="col-12 col-lg-4 v-field v-full v-total-preview">
                                   <div class="stock-preview" style="display:none;">
                                     <i class="bi bi-calculator"></i>
                                     <span>Stock: <strong class="preview-text">—</strong></span>
@@ -346,7 +343,6 @@
                     <div class="booking-summary-divider"></div>
                     <div class="bs-row"><strong>Variants</strong></div>
                     <div id="medicineSummaryVariants"></div>
-                    <button type="submit" form="editMedicineForm" class="btn btn-primary medicine-summary-save">Save Changes</button>
                 </div>
             </aside>
         </div>
@@ -356,8 +352,7 @@
 <style>
 /* Professional Variant Cards Styling */
 .main-content:has(#variantsContainer) .dc-form-shell { width: 100%; max-width: none; }
-.form-step { display:flex; align-items:center; gap:10px; }
-.form-step .step-no { width:30px; height:30px; display:inline-flex; flex:0 0 30px; align-items:center; justify-content:center; border-radius:50%; background:#EAF5EC; color:#015315; font-size:.85rem; font-weight:700; }
+.form-step { display:flex; align-items:center; gap:8px; }
 #variantsContainer { display: flex; flex-direction: column; gap: 16px; }
 .vcard { background: #ffffff; border: 1px solid #DCEBDC; border-radius: 14px; padding: 20px 22px; box-shadow: 0 2px 10px rgba(1, 83, 21, 0.05); transition: border-color 0.2s ease, box-shadow 0.2s ease; position: relative; }
 .vcard:hover { border-color: #C2DFC2; box-shadow: 0 4px 14px rgba(1, 83, 21, 0.08); }
@@ -394,6 +389,25 @@
 .medicine-date-hint.soon { color:#C2560A; }
 @media (min-width: 992px) { .medicine-summary-card { position: sticky; top: 100px; } .medicine-bottom-actions button[type="submit"] { display:none; } }
 @media (max-width: 575px) { .vcard { padding: 14px 16px; } }
+@media (max-width: 767px) {
+  .main-content:has(#variantsContainer) > .dc-form-shell { padding-left:16px; padding-right:16px; }
+  .main-content:has(#variantsContainer) > .dc-form-shell > .row { display:grid; grid-template-columns:1fr; }
+  .main-content:has(#variantsContainer) > .dc-form-shell > .row > .col-lg-8 { display:contents; }
+  .main-content:has(#variantsContainer) > .dc-form-shell > .row > .col-lg-4 { grid-row:auto; }
+  .main-content:has(#variantsContainer) .col-lg-8 > .dc-card { border:none !important; box-shadow:none !important; padding:0 !important; background:transparent !important; }
+  .main-content:has(#variantsContainer) .col-lg-8 > .dc-card > form { display:contents; padding:0 !important; }
+  .medicine-form-body { order:1; padding:0 !important; }
+  .medicine-summary-card { order:2; padding:14px 16px; }
+  .medicine-summary-card > .dc-card-body { padding:0 !important; }
+  .medicine-summary-save { display:none !important; }
+  .medicine-bottom-actions { order:3; display:grid !important; grid-template-columns:1fr 1fr; gap:10px; margin:0; padding:0; }
+  .medicine-bottom-actions > a, .medicine-bottom-actions > button { width:100%; min-width:0; height:46px; display:flex; align-items:center; justify-content:center; font-size:.92rem; }
+  .medicine-bottom-actions > a { order:0; border:1px solid currentColor; background:transparent; }
+  .medicine-bottom-actions > button { order:1; }
+  .medicine-form-body > .dc-section:first-child { margin-top:0; margin-bottom:20px; }
+  .medicine-form-body > .dc-section:first-child .form-step { margin-top:0; }
+  .v-grid-dates input[type="date"] { width:100%; min-width:0; font-size:.85rem; }
+}
 </style>
 {% endblock %}
 
@@ -407,4 +421,18 @@
   ];
 </script>
 <script src="{% static 'assets/js/edit_medicine.js' %}?v={% now 'U' %}"></script>
+<script>
+  (function () {
+    const mobile = window.matchMedia('(max-width: 767px)');
+    const applyPlaceholders = root => {
+      root.querySelectorAll('[data-mobile-placeholder]').forEach(input => {
+        input.placeholder = mobile.matches ? input.dataset.mobilePlaceholder : input.dataset.desktopPlaceholder;
+      });
+    };
+    applyPlaceholders(document);
+    mobile.addEventListener('change', () => applyPlaceholders(document));
+    const variants = document.getElementById('variantsContainer');
+    if (variants) new MutationObserver(() => applyPlaceholders(variants)).observe(variants, { childList: true, subtree: true });
+  })();
+</script>
 {% endblock %}

@@ -2,7 +2,6 @@ document.addEventListener('DOMContentLoaded', function () {
   var mq = window.matchMedia('(max-width: 767.98px)');
   var activePanel = null;
   var backdrop = null;
-  var previousBodyOverflow = '';
   var closingPanels = new WeakSet();
 
   function getPanelTrigger(panel) {
@@ -18,15 +17,22 @@ document.addEventListener('DOMContentLoaded', function () {
     return !panel.classList.contains('d-none') && (!trigger || trigger.getAttribute('aria-expanded') !== 'false');
   }
 
-  function releaseSheet(panel) {
-    if (panel && activePanel && activePanel !== panel) return;
-    if (!activePanel && !backdrop) return;
-    if (activePanel && (!panel || activePanel === panel)) activePanel = null;
+  function restoreBodyScroll() {
+    ['overflow', 'overflow-x', 'overflow-y', 'position', 'top', 'touch-action'].forEach(function (property) {
+      document.body.style.removeProperty(property);
+    });
+    document.body.classList.remove('modal-open');
+  }
+
+  function releaseSheet(panel, forceRestore) {
+    if (panel && activePanel && activePanel !== panel && !forceRestore) return;
+    var wasLocked = Boolean(activePanel || backdrop);
+    if (activePanel && (!panel || activePanel === panel || forceRestore)) activePanel = null;
     if (backdrop) {
       backdrop.remove();
       backdrop = null;
     }
-    document.body.style.overflow = previousBodyOverflow;
+    if (wasLocked || forceRestore) restoreBodyScroll();
   }
 
   function withoutObserver(panel, fn) {
@@ -66,7 +72,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
       }
       panel.classList.remove('open', 'sheet-opening');
-      releaseSheet(panel);
+      releaseSheet(panel, true);
     });
   }
 
@@ -79,7 +85,7 @@ document.addEventListener('DOMContentLoaded', function () {
       closingPanels.add(panel);
       if (panel.hasAttribute('data-filter-collapse')) panel.classList.add('sheet-closing');
       panel.classList.remove('d-none', 'open');
-      releaseSheet(panel);
+      releaseSheet(panel, true);
       window.setTimeout(function () {
         withoutObserver(panel, function () {
           if (closingPanels.has(panel)) {
@@ -95,13 +101,17 @@ document.addEventListener('DOMContentLoaded', function () {
   function showSheet(panel) {
     if (!mq.matches || closingPanels.has(panel) || !panelIsOpen(panel)) return;
     withoutObserver(panel, function () {
+      if (activePanel && activePanel !== panel) closePanel(activePanel);
       if (panel.classList.contains('sheet-closing')) {
         panel.classList.remove('sheet-closing');
       }
       var shouldAnimate = !panel.classList.contains('open') && !panel.classList.contains('sheet-opening');
       if (shouldAnimate) panel.classList.add('sheet-opening');
-      if (activePanel && activePanel !== panel) closePanel(activePanel);
-      if (activePanel !== panel) previousBodyOverflow = document.body.style.overflow;
+      if (window.getComputedStyle(panel).position !== 'fixed') {
+        panel.classList.remove('open', 'sheet-opening', 'sheet-closing');
+        if (activePanel === panel || backdrop) releaseSheet(panel);
+        return;
+      }
       activePanel = panel;
       if (!backdrop) {
         backdrop = document.createElement('div');
@@ -135,7 +145,7 @@ document.addEventListener('DOMContentLoaded', function () {
           panel.classList.remove('open', 'sheet-opening', 'sheet-closing');
         }
         closingPanels.delete(panel);
-        releaseSheet(panel);
+        if (activePanel === panel || backdrop) releaseSheet(panel);
         return;
       }
       if (panelIsOpen(panel)) {
@@ -143,7 +153,7 @@ document.addEventListener('DOMContentLoaded', function () {
         showSheet(panel);
       } else if (panel.classList.contains('open')) {
         beginPanelClose(panel);
-      } else {
+      } else if (activePanel === panel || backdrop) {
         releaseSheet(panel);
       }
     });
@@ -239,21 +249,54 @@ document.addEventListener('DOMContentLoaded', function () {
     head.classList.add('filter-collapse-head');
     head.setAttribute('role', 'button');
     head.setAttribute('tabindex', '0');
+    var actions = document.createElement('span');
+    actions.className = 'filter-collapse-actions';
     var icon = document.createElement('i');
     icon.className = 'bi bi-chevron-down filter-collapse-icon';
-    head.appendChild(icon);
-    var hasValue = Array.prototype.some.call(body.querySelectorAll('input, select'), function (el) {
-      if (el.type === 'checkbox' || el.type === 'radio') return el.checked;
-      if (['hidden', 'button', 'submit', 'reset'].indexOf(el.type) !== -1) return false;
-      var v = (el.value || '').trim().toLowerCase();
-      return v !== '' && v !== 'all';
+    actions.appendChild(icon);
+    var clearIcon = document.createElement('button');
+    clearIcon.type = 'button';
+    clearIcon.className = 'filter-collapse-clear';
+    clearIcon.setAttribute('aria-label', 'Clear filters');
+    clearIcon.setAttribute('title', 'Clear filters');
+    clearIcon.textContent = '×';
+    actions.appendChild(clearIcon);
+    head.appendChild(actions);
+    function hasValue() {
+      return Array.prototype.some.call(body.querySelectorAll('input, select'), function (el) {
+        if (el.type === 'checkbox' || el.type === 'radio') return el.checked;
+        if (['hidden', 'button', 'submit', 'reset'].indexOf(el.type) !== -1) return false;
+        var v = (el.value || '').trim().toLowerCase();
+        return v !== '' && v !== 'all';
+      });
+    }
+    function syncClearIcon() {
+      clearIcon.hidden = !hasValue();
+    }
+    syncClearIcon();
+    body.addEventListener('input', syncClearIcon);
+    body.addEventListener('change', syncClearIcon);
+    clearIcon.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      var clearControl = card.querySelector('#clearBtn, .btn-clear-filter, [data-clear-filters], button[type="reset"]');
+      if (clearControl) {
+        clearControl.click();
+      } else {
+        body.querySelectorAll('input, select').forEach(function (el) {
+          if (el.type === 'checkbox' || el.type === 'radio') el.checked = false;
+          else if (['hidden', 'button', 'submit', 'reset'].indexOf(el.type) === -1) el.value = el.tagName === 'SELECT' ? 'all' : '';
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      }
+      syncClearIcon();
     });
     function setOpen(open) {
       card.classList.toggle('filter-open', open);
       if (mq.matches) card.classList.toggle('is-open', open);
       head.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
-    setOpen(hasValue && !mq.matches);
+    setOpen(hasValue() && !mq.matches);
     function toggle() {
       if (!mq.matches) return;
       if (card.classList.contains('filter-open')) closePanel(card);

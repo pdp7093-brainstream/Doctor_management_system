@@ -71,21 +71,21 @@
         <div class="col-lg-5">
             <div class="dc-card"><div class="dc-card-header"><h3 class="dc-card-title"><i class="bi bi-card-checklist"></i> Workbook columns</h3></div><div class="p-3 px-4"><p class="small text-muted" id="columnGuideNote">Headers are case-insensitive and can be in any order. Aliases are accepted.</p>
                 <div class="table-responsive"><table class="table table-sm align-middle mb-0 cols-table"><thead><tr><th>Header</th><th>Required</th><th>Accepted aliases / notes</th></tr></thead><tbody id="columnGuideRows">
-                    <tr data-required="true"><td><code>name</code></td><td>Yes</td><td>medicine, medicine name</td></tr>
-                    <tr data-required="true"><td><code>short_name</code></td><td>Yes</td><td>short, code</td></tr>
-                    <tr data-required="true"><td><code>pack_size</code></td><td>Yes</td><td>power, strength, pack size</td></tr>
-                    <tr data-required="true"><td><code>cost_price</code></td><td>Yes</td><td></td></tr>
-                    <tr data-required="true"><td><code>selling_price</code></td><td>Yes</td><td>Must be greater than 0</td></tr>
-                    <tr data-required="false" class="optional-column-row d-none"><td><code>type</code></td><td>No</td><td>medicine type</td></tr>
-                    <tr data-required="false" class="optional-column-row d-none"><td><code>company</code></td><td>No</td><td>manufacturer</td></tr>
-                    <tr data-required="false" class="optional-column-row d-none"><td><code>unit</code></td><td>No</td><td>piece, tablet, bottle, jar, box, packet, tube, sachet, ml, gm; defaults to piece</td></tr>
-                    <tr data-required="false" class="optional-column-row d-none"><td><code>units_per_pack</code></td><td>No</td><td>unit_per_strip</td></tr>
-                    <tr data-required="false" class="optional-column-row d-none"><td><code>packs</code></td><td>No</td><td>total packs, strips, stock_strips</td></tr>
-                    <tr data-required="false" class="optional-column-row d-none"><td><code>low_stock_alert</code></td><td>No</td><td>Defaults to 10</td></tr>
-                    <tr data-required="false" class="optional-column-row d-none"><td><code>mfg_date</code></td><td>No</td><td>Manufacturing date</td></tr>
-                    <tr data-required="false" class="optional-column-row d-none"><td><code>exp_date</code></td><td>No</td><td>Expiry date; dates: dd/mm/yyyy, dd-mm-yyyy, yyyy-mm-dd, or Excel date</td></tr>
+                    <tr data-required="true"><td><code>name</code></td><td>Yes</td><td class="import-col-note" data-aliases="true">medicine, medicine name</td></tr>
+                    <tr data-required="true"><td><code>short_name</code></td><td>Yes</td><td class="import-col-note" data-aliases="true">short, code</td></tr>
+                    <tr data-required="true"><td><code>pack_size</code></td><td>Yes</td><td class="import-col-note" data-aliases="true">power, strength, pack size</td></tr>
+                    <tr data-required="true"><td><code>cost_price</code></td><td>Yes</td><td class="import-col-note">Purchase price per pack</td></tr>
+                    <tr data-required="true"><td><code>selling_price</code></td><td>Yes</td><td class="import-col-note">Must be greater than 0</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>type</code></td><td>No</td><td class="import-col-note" data-aliases="true">medicine type</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>company</code></td><td>No</td><td class="import-col-note" data-aliases="true">manufacturer</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>unit</code></td><td>No</td><td class="import-col-note" data-aliases="true">piece, tablet, bottle, jar, box, packet, tube, sachet, ml, gm; defaults to piece</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>units_per_pack</code></td><td>No</td><td class="import-col-note" data-aliases="true">unit_per_strip</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>packs</code></td><td>No</td><td class="import-col-note" data-aliases="true">total packs, strips, stock_strips</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>low_stock_alert</code></td><td>No</td><td class="import-col-note">Defaults to 10</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>mfg_date</code></td><td>No</td><td class="import-col-note">Manufacturing date</td></tr>
+                    <tr data-required="false" class="optional-column-row d-none"><td><code>exp_date</code></td><td>No</td><td class="import-col-note">Expiry date; dates: dd/mm/yyyy, dd-mm-yyyy, yyyy-mm-dd, or Excel date</td></tr>
                 </tbody></table></div>
-                <button type="button" class="optional-columns-toggle" id="optionalColumnsToggle" aria-expanded="false">Show optional columns (8)</button>
+                <button type="button" class="cols-toggle" id="optionalColumnsToggle" aria-expanded="false">Show optional columns (8)</button>
             </div></div>
         </div>
     </div>
@@ -174,6 +174,8 @@
             const requiredCell = document.createElement('td');
             requiredCell.textContent = required ? 'Yes' : 'No';
             const aliasesCell = document.createElement('td');
+            aliasesCell.className = 'import-col-note';
+            aliasesCell.dataset.aliases = 'true';
             aliasesCell.textContent = aliases;
             row.append(nameCell, requiredCell, aliasesCell);
             return row;

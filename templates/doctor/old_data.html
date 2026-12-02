@@ -16,8 +16,8 @@
     <div class="row g-4">
         <div class="col-lg-7">
         <!-- Form Card -->
-        <div class="card border-0 shadow-sm">
-            <div class="card-header d-flex align-items-center gap-2" style="font-size:0.98rem; font-weight:700;">
+        <div class="card upload-document-card">
+            <div class="card-header">
                 <i class="bi bi-file-earmark-arrow-up-fill"></i> Upload Document
             </div>
             <div class="card-body">
@@ -102,15 +102,14 @@
         </div>
 
         <div class="col-lg-5">
-            <div class="card recent-uploads-card">
-                <div class="card-header d-flex align-items-center gap-2">
+            <div class="card recent-uploads">
+                <div class="card-header">
                     <i class="bi bi-clock-history"></i> Recent Uploads
                 </div>
-                <div class="card-body p-0">
-                    {% if recent_uploads %}
-                    <div class="recent-uploads-list">
+                {% if recent_uploads %}
+                    <ul class="ru-list">
                         {% for document in recent_uploads %}
-                        <div class="recent-upload-row">
+                        <li>
                             <span class="recent-upload-avatar">
                                 {% if document.family_member %}
                                     {{ document.family_member.name|slice:":1"|upper }}
@@ -139,16 +138,16 @@
                                 <div class="recent-upload-date">{{ document.uploaded_at|date:"d M Y" }}</div>
                             </div>
                             <a class="recent-upload-view" href="{{ document.file.url }}" target="_blank" rel="noopener noreferrer">View</a>
-                        </div>
+                        </li>
                         {% endfor %}
+                    </ul>
+                {% else %}
+                    <div class="ru-empty">
+                        <i class="bi bi-folder2-open" aria-hidden="true"></i>
+                        <p>No documents uploaded yet</p>
+                        <small>Uploaded files will appear here.</small>
                     </div>
-                    {% else %}
-                    <div class="recent-uploads-empty">
-                        <i class="bi bi-file-earmark-x" aria-hidden="true"></i>
-                        <span>No documents uploaded yet</span>
-                    </div>
-                    {% endif %}
-                </div>
+                {% endif %}
             </div>
         </div>
     </div>

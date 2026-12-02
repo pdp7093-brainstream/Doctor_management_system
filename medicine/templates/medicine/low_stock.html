@@ -8,10 +8,6 @@
 <style>
     .lowstock-mobile-cell { display:none; }
     @media (max-width: 767px) {
-        .lowstock-page .lowstock-stats .stat-card { flex-direction:column; align-items:flex-start; justify-content:flex-start; gap:6px; min-height:auto; }
-        .lowstock-page .lowstock-stats .stat-icon { display:none !important; }
-        .lowstock-page .lowstock-stats .stat-number { font-size:1.6rem !important; }
-        .lowstock-page .lowstock-stats .stat-label { font-size:.72rem; white-space:normal; line-height:1.2; }
         .lowstock-page > .dc-card { border:0 !important; box-shadow:none !important; padding:0 !important; background:transparent !important; }
         .lowstock-page > .dc-card > .dc-card-header { padding:12px 0 14px; }
         .lowstock-page .lowstock-row { display:block !important; width:100% !important; padding:0 !important; border:0 !important; background:transparent !important; }
@@ -34,7 +30,7 @@
         .lowstock-page .lowstock-mobile-status { grid-column:2; grid-row:1; white-space:nowrap; }
         .lowstock-page .lowstock-mobile-meta { display:contents; color:#8a968d; font-size:.82rem; }
         .lowstock-page .lowstock-mobile-meta-text { grid-column:1; grid-row:2; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-        .lowstock-page .lowstock-mobile-meta .stock-bar { grid-column:1; grid-row:3; width:100%; flex:none; height:5px; margin:0; }
+        .lowstock-page .lowstock-mobile-meta .stock-bar { grid-column:1 / -1; grid-row:3; width:100%; flex:none; height:5px; margin:0; }
         .lowstock-page .lowstock-mobile-action { grid-column:2; grid-row:2; }
         .lowstock-page .lowstock-mobile-action .btn-restock { white-space:nowrap; }
         .lowstock-page .lowstock-mobile-action .btn-view-mobile { display:inline-flex; align-items:center; padding:6px 14px; border:1px solid #DCEBDC; border-radius:50px; background:#fff; color:#015315; font-size:.82rem; font-weight:600; text-decoration:none; white-space:nowrap; }
@@ -82,19 +78,19 @@
                 <tbody>
                     {% for v in variants %}
                     <tr class="lowstock-row{% if v.stock == 0 %} is-out{% endif %}">
-                        <td class="col-index">{{ forloop.counter }}</td>
-                        <td data-label="Medicine"><span class="dc-name">{{ v.medicine.name }}</span></td>
-                        <td class="dc-muted" data-label="Pack Size">{{ v.power }}</td>
-                        <td class="text-end dc-mono" data-label="Current Stock">{{ v.stock }}<div class="stock-bar"><span style="width:{{ v.stock_bar_pct }}%"></span></div></td>
-                        <td class="text-end dc-mono" data-label="Low Alert At">{{ v.low_stock_alert }}</td>
-                        <td data-label="Status">
+                        <td class="col-index desktop-only">{{ forloop.counter }}</td>
+                        <td class="desktop-only" data-label="Medicine"><span class="dc-name">{{ v.medicine.name }}</span></td>
+                        <td class="dc-muted desktop-only" data-label="Pack Size">{{ v.power }}</td>
+                        <td class="text-end dc-mono desktop-only" data-label="Current Stock">{{ v.stock }}<div class="stock-bar"><span style="width:{{ v.stock_bar_pct }}%"></span></div></td>
+                        <td class="text-end dc-mono desktop-only" data-label="Low Alert At">{{ v.low_stock_alert }}</td>
+                        <td class="desktop-only" data-label="Status">
                             {% if v.stock == 0 %}
                             <span class="dc-badge red">Out of Stock</span>
                             {% else %}
                             <span class="dc-badge peach">Low Stock</span>
                             {% endif %}
                         </td>
-                        <td class="col-actions text-end" data-label="Action">
+                        <td class="col-actions text-end desktop-only" data-label="Action">
                             {% if v.is_ordered %}
                             <a href="{% url 'medicine:purchase_detail' v.pending_purchase_id|hid %}" class="btn-act btn-act-view" title="View" aria-label="View">
                                 <i class="bi bi-eye"></i>
@@ -105,7 +101,7 @@
                             </a>
                             {% endif %}
                         </td>
-                        <td class="lowstock-mobile-cell" colspan="7">
+                        <td class="lowstock-mobile-cell mobile-only" colspan="7">
                             <div class="lowstock-mobile-card">
                                 <span class="lowstock-mobile-name">{{ v.medicine.name }}</span>
                                 <span class="lowstock-mobile-status dc-badge {% if v.stock == 0 %}red{% else %}peach{% endif %}">{% if v.stock == 0 %}Out of Stock{% else %}Low Stock{% endif %}</span>

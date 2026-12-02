@@ -3,6 +3,7 @@
 {% load static %}
 {% block title %}Expense Categories{% endblock %}
 {% block page_title %}Expense Categories{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'assets/css/expense-categories.css' %}?v=1">{% endblock %}
 {% block content %}
 
 <main class="main-content expense-categories-page" id="mainContent">
@@ -65,9 +66,9 @@
                         <tbody>
                             {% for category in categories %}
                             <tr class="category-row">
-                                <td class="col-card-head category-name-cell" data-label="Category Name"><span class="dc-name category-desktop-name">{{category.name}}</span><div class="category-mobile-titleline"><span class="dc-name">{{category.name}}</span>{% if category.is_active %}<span class="dc-badge green">Active</span>{% else %}<span class="dc-badge grey">Inactive</span>{% endif %}</div></td>
-                                <td class="dc-mono category-date-cell" data-label="Date Created"><span class="category-mobile-date">Created {{category.created_at|date:"d M Y"}}</span>{{category.created_at|date:"d M Y"}}</td>
-                                <td class="category-status-cell" data-label="Status">
+                                <td class="col-card-head category-name-cell" data-label="Category Name"><span class="dc-name category-desktop-name desktop-only">{{category.name}}</span><div class="category-mobile-titleline mobile-only"><span class="dc-name">{{category.name}}</span>{% if category.is_active %}<span class="dc-badge green">Active</span>{% else %}<span class="dc-badge grey">Inactive</span>{% endif %}</div></td>
+                                <td class="dc-mono category-date-cell" data-label="Date Created"><span class="category-mobile-date mobile-only">Created {{category.created_at|date:"d M Y"}}</span><span class="category-desktop-date desktop-only">{{category.created_at|date:"d M Y"}}</span></td>
+                                <td class="category-status-cell desktop-only" data-label="Status">
                                     {% if category.is_active %}
                                     <span class="dc-badge green">Active</span>
                                     {% else %}

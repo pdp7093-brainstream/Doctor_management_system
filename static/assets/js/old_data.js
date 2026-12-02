@@ -3,6 +3,8 @@ function setupFormValidation() {
     const form = document.querySelector('form');
     if (form) {
         form.addEventListener('submit', function (e) {
+            const hasFile = Boolean(fileInput.files && fileInput.files.length);
+            fileValidationAttempted = !hasFile;
             if (!form.checkValidity() || !document.getElementById('patient_id').value) {
                 e.preventDefault();
                 e.stopPropagation();
@@ -10,6 +12,7 @@ function setupFormValidation() {
                     document.getElementById('patientSearch').classList.add('is-invalid');
                 }
             }
+            fileInput.classList.toggle('is-invalid', !hasFile);
             form.classList.add('was-validated');
         });
     }
@@ -35,11 +38,11 @@ const fileChipIcon = document.getElementById('fileChipIcon');
 const fileThumbnail = document.getElementById('fileThumbnail');
 const clearFileBtn = document.getElementById('clearFile');
 let filePreviewUrl = null;
+let fileValidationAttempted = false;
 
 function updateUploadButton() {
     const hasPatient = Boolean(patientId.value || patientSearch.getAttribute('data-rawid'));
-    const hasFile = Boolean(fileInput.files && fileInput.files.length);
-    submitBtn.disabled = !(hasPatient && hasFile);
+    submitBtn.disabled = !hasPatient;
 }
 
 function formatFileSize(size) {
@@ -56,6 +59,7 @@ function renderSelectedFile() {
 
     if (!file) {
         fileChip.hidden = true;
+        fileInput.classList.toggle('is-invalid', fileValidationAttempted);
         fileThumbnail.hidden = true;
         fileThumbnail.removeAttribute('src');
         fileChipIcon.hidden = false;
@@ -66,6 +70,9 @@ function renderSelectedFile() {
     fileChipName.textContent = file.name;
     fileChipSize.textContent = formatFileSize(file.size);
     fileChip.hidden = false;
+    fileValidationAttempted = false;
+    fileInput.classList.remove('is-invalid');
+    fileInput.setCustomValidity('');
 
     if (file.type.startsWith('image/')) {
         filePreviewUrl = URL.createObjectURL(file);

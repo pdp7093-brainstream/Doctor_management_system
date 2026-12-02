@@ -95,11 +95,11 @@
                     <tbody id="tableBody">
                         {% for expense in expenses %}
                         <tr>
-                            <td class="dc-name archive-primary-cell"><div class="archive-mobile-titleline"><span class="archive-mobile-title">{{ expense.title }}</span><span class="dc-badge grey">{{ expense.get_status_display }}</span></div><span class="archive-desktop-value">{{ expense.title }}</span></td>
+                            <td class="dc-name archive-primary-cell"><div class="archive-mobile-titleline mobile-only"><span class="archive-mobile-title">{{ expense.title }}</span><span class="dc-badge grey">{{ expense.get_status_display }}</span></div><span class="archive-desktop-value desktop-only">{{ expense.title }}</span></td>
                             <td class="archive-category-cell">{{ expense.category.name }}</td>
-                            <td class="dc-mono archive-date-cell"><span class="archive-desktop-value">{{ expense.expense_date|date:"d M Y" }}</span><span class="archive-mobile-meta">{{ expense.expense_date|date:"d M Y" }} · ₹{{ expense.amount }}</span></td>
-                            <td class="text-end dc-mono archive-total-cell">₹{{ expense.amount }}</td>
-                            <td class="archive-status-cell"><span class="dc-badge grey">{{ expense.get_status_display }}</span></td>
+                            <td class="dc-mono archive-date-cell"><span class="archive-desktop-value desktop-only">{{ expense.expense_date|date:"d M Y" }}</span><span class="archive-mobile-meta mobile-only">{{ expense.expense_date|date:"d M Y" }} · ₹{{ expense.amount }}</span></td>
+                            <td class="text-end dc-mono archive-total-cell desktop-only">₹{{ expense.amount }}</td>
+                            <td class="archive-status-cell desktop-only"><span class="dc-badge grey">{{ expense.get_status_display }}</span></td>
                             <td class="dc-mono archive-timestamp-cell">{{ expense.archived_at|date:"d M Y, h:i A"|default:"Not recorded" }}</td>
                             <td class="col-actions text-end archive-actions-cell">
                                 <div class="action-btns">

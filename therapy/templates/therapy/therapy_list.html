@@ -32,16 +32,16 @@
                     {% for therapy in therapies %}
                     <tr class="therapy-row" data-name="{{ therapy.name|lower }}">
                         <td class="col-num">{{ forloop.counter }}</td>
-                        <td class="therapy-name-cell th-name" data-label="Name"><span class="dc-name">{{ therapy.name }}</span>{% if not therapy.is_active %}<span class="therapy-mobile-inactive d-none">Inactive</span>{% endif %}</td>
-                        <td class="therapy-mobile-summary th-meta d-none">
+                        <td class="therapy-name-cell th-name" data-label="Name"><span class="dc-name">{{ therapy.name }}</span>{% if not therapy.is_active %}<span class="therapy-mobile-inactive mobile-only">Inactive</span>{% endif %}</td>
+                        <td class="therapy-mobile-summary th-meta mobile-only">
                             <span class="therapy-mobile-duration">{{ therapy.duration_minutes }} min</span>
                             <span class="therapy-mobile-price {% if therapy.session_price %}is-set{% else %}is-unset{% endif %}">{% if therapy.session_price %}{{ therapy.session_price|money }}/session{% else %}Price not set{% endif %}</span>
                             <span class="therapy-mobile-prescribed {% if therapy.prescribed_count %}has-prescriptions{% endif %}">{{ therapy.prescribed_count }} prescription{{ therapy.prescribed_count|pluralize }}</span>
                         </td>
-                        <td class="therapy-desktop-duration" data-label="Duration">{{ therapy.duration_minutes }} min</td>
-                        <td class="therapy-desktop-price" data-label="Session price" style="white-space:nowrap;">{% if therapy.session_price %}<strong>{{ therapy.session_price|money }}</strong> <span class="text-muted small">/ session</span>{% else %}<span class="dc-badge therapy-price-unset" style="background:#F1F3EF;color:#7A867D;white-space:nowrap;">Price not set</span>{% endif %}</td>
-                        <td class="therapy-desktop-prescribed" data-label="Prescribed"><span class="dc-badge grey">{{ therapy.prescribed_count }} prescription{{ therapy.prescribed_count|pluralize }}</span></td>
-                        <td class="therapy-desktop-status" data-label="Status">{% if therapy.is_active %}<span class="dc-badge green">Active</span>{% else %}<span class="dc-badge red">Inactive</span>{% endif %}</td>
+                        <td class="therapy-desktop-duration desktop-only" data-label="Duration">{{ therapy.duration_minutes }} min</td>
+                        <td class="therapy-desktop-price desktop-only" data-label="Session price" style="white-space:nowrap;">{% if therapy.session_price %}<strong>{{ therapy.session_price|money }}</strong> <span class="text-muted small">/ session</span>{% else %}<span class="dc-badge therapy-price-unset" style="background:#F1F3EF;color:#7A867D;white-space:nowrap;">Price not set</span>{% endif %}</td>
+                        <td class="therapy-desktop-prescribed desktop-only" data-label="Prescribed"><span class="dc-badge grey">{{ therapy.prescribed_count }} prescription{{ therapy.prescribed_count|pluralize }}</span></td>
+                        <td class="therapy-desktop-status desktop-only" data-label="Status">{% if therapy.is_active %}<span class="dc-badge green">Active</span>{% else %}<span class="dc-badge red">Inactive</span>{% endif %}</td>
                         <td class="col-actions text-end therapy-actions-cell th-actions" data-label="Actions">
                             <div class="action-btns">
                                 <a href="{% url 'doctor:therapy:therapy_edit' therapy.pk %}" class="btn-act btn-act-edit" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></a>

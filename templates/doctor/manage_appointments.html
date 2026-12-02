@@ -89,10 +89,10 @@
 
     <nav class="appt-tabs" aria-label="Filter appointments by status">
         <a class="appt-tab{% if status == 'all' %} active{% endif %}" href="{% querystring status='all' %}"{% if status == 'all' %} aria-current="page"{% endif %}>All <span>{{ appointment_status_counts.all|default:0 }}</span></a>
-        <a class="appt-tab{% if status == 'pending' %} active{% endif %}" href="{% querystring status='pending' %}"{% if status == 'pending' %} aria-current="page"{% endif %}>Pending <span>{{ appointment_status_counts.pending|default:0 }}</span></a>
-        <a class="appt-tab{% if status == 'completed' %} active{% endif %}" href="{% querystring status='completed' %}"{% if status == 'completed' %} aria-current="page"{% endif %}>Completed <span>{{ appointment_status_counts.completed|default:0 }}</span></a>
-        <a class="appt-tab{% if status == 'cancelled' %} active{% endif %}" href="{% querystring status='cancelled' %}"{% if status == 'cancelled' %} aria-current="page"{% endif %}>Cancelled <span>{{ appointment_status_counts.cancelled|default:0 }}</span></a>
-        <a class="appt-tab{% if status == 'confirmed' %} active{% endif %}" href="{% querystring status='confirmed' %}"{% if status == 'confirmed' %} aria-current="page"{% endif %}>Confirmed <span>{{ appointment_status_counts.confirmed|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'pending' %} active{% endif %}{% if not appointment_status_counts.pending and status != 'pending' %} appt-tab-empty{% endif %}" href="{% querystring status='pending' %}"{% if status == 'pending' %} aria-current="page"{% endif %}>Pending <span>{{ appointment_status_counts.pending|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'completed' %} active{% endif %}{% if not appointment_status_counts.completed and status != 'completed' %} appt-tab-empty{% endif %}" href="{% querystring status='completed' %}"{% if status == 'completed' %} aria-current="page"{% endif %}>Completed <span>{{ appointment_status_counts.completed|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'cancelled' %} active{% endif %}{% if not appointment_status_counts.cancelled and status != 'cancelled' %} appt-tab-empty{% endif %}" href="{% querystring status='cancelled' %}"{% if status == 'cancelled' %} aria-current="page"{% endif %}>Cancelled <span>{{ appointment_status_counts.cancelled|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'confirmed' %} active{% endif %}{% if not appointment_status_counts.confirmed and status != 'confirmed' %} appt-tab-empty{% endif %}" href="{% querystring status='confirmed' %}"{% if status == 'confirmed' %} aria-current="page"{% endif %}>Confirmed <span>{{ appointment_status_counts.confirmed|default:0 }}</span></a>
     </nav>
 
     <!-- Filters Card -->
@@ -225,12 +225,16 @@
                                 </span>
                                 {% endif %}
                                 {% with booked_by_user=appointment.booked_by|default:appointment.patient.user %}
-                                <span class="appt-mobile-booker"> · {% if appointment.family_member %}{% if booked_by_user.get_full_name == appointment.family_member.name %}Self{% else %}Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}{% endif %}{% elif booked_by_user.get_full_name == appointment.patient.user.get_full_name %}Self{% else %}Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}{% endif %}</span>
+                                {% if appointment.family_member %}
+                                    {% if booked_by_user.get_full_name != appointment.family_member.name %}<span class="appt-mobile-booker mobile-only"> · Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}</span>{% endif %}
+                                {% elif booked_by_user.get_full_name != appointment.patient.user.get_full_name %}
+                                    <span class="appt-mobile-booker mobile-only"> · Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}</span>
+                                {% endif %}
                                 {% endwith %}
                             </td>
 
                             <!-- Booked By -->
-                            <td data-label="Booked By" style="color:#6c757d; font-size:13px;">
+                            <td class="desktop-only" data-label="Booked By" style="color:#6c757d; font-size:13px;">
                                 {% with booked_by_user=appointment.booked_by|default:appointment.patient.user %}
                                     {% if appointment.family_member %}
                                         {% if booked_by_user.get_full_name == appointment.family_member.name %}<span class="appt-booked-self">Self</span>{% else %}{{ booked_by_user.get_full_name|default:booked_by_user.username }}{% endif %}
@@ -243,10 +247,10 @@
                             </td>
 
                             <td data-label="Date" style="font-size:0.9rem;">
-                                <span class="appt-desktop-date">{{ appointment.appointment_date }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span>
-                                <span class="appt-mobile-date"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ appointment.appointment_date|date:"M j, Y" }} · {{ appointment.time_slot|time:"h:i A" }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span>
+                                <span class="appt-desktop-date desktop-only">{{ appointment.appointment_date }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span>
+                                <span class="appt-mobile-date mobile-only"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ appointment.appointment_date|date:"M j, Y" }} · {{ appointment.time_slot|time:"h:i A" }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span>
                             </td>
-                            <td data-label="Time" style="font-size:0.9rem;">{{ appointment.time_slot|time:"h:i A" }}</td>
+                            <td class="desktop-only" data-label="Time" style="font-size:0.9rem;">{{ appointment.time_slot|time:"h:i A" }}</td>
 
                             <!-- Status Badge -->
                             <td data-label="Status">
@@ -335,6 +339,7 @@
 <script src="{% static 'assets/js/manage_appointment.js' %}?v={% now 'U' %}"></script>
 <script>
     (() => {
+        document.querySelector('.appt-tabs .appt-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         const card = document.querySelector('.appointment-filters-card');
         const toggle = card?.querySelector('.appointment-filters-toggle');
         const params = new URLSearchParams(window.location.search);

@@ -6,7 +6,7 @@
 {% block page_title %}Patient Details{% endblock %}
 {% block content %}
 
-<main class="main-content" id="mainContent">
+<main class="main-content patient-profile-page" id="mainContent">
 
     <!-- Page Header -->
     <div class="page-head mb-4">
@@ -14,149 +14,102 @@
             <h2 class="page-title">Patient Profile</h2>
             <p class="page-subtitle">Full details and family members of this patient.</p>
         </div>
-        <a href="{% url 'doctor:manage_patients' %}" class="btn-page btn-page-outline">
+        <a href="{% url 'doctor:manage_patients' %}" class="btn-page btn-page-outline patient-profile-back">
             <i class="bi bi-arrow-left me-1"></i> Back to Patients
         </a>
     </div>
 
-    <!-- Family member context banner -->
-    {% if is_family %}
-    <div class="alert alert-info d-flex align-items-center gap-2 mb-4 border-0 shadow-sm rounded-3">
-        <i class="bi bi-people-fill fs-5"></i>
-        <span>
-            <strong>{{ member.name }}</strong> is the
-            <strong>{{ member.relation }}</strong> of
-            <strong>{{ parent.user.first_name }}</strong>
-        </span>
-    </div>
-    {% endif %}
-
-    <div class="row g-4 mb-4">
-        <div class="{% if is_family %}col-12{% else %}col-lg-6{% endif %}">
-            <!-- Profile Card -->
-    <div class="card h-100 border-0 shadow-sm">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <div class="d-flex align-items-center gap-2" style="font-size:0.98rem; font-weight:700;">
-                <i class="bi bi-person-fill"></i>
-                {% if is_family %}Family Member Details{% else %}Patient Details{% endif %}
-            </div>
-            {% if is_family %}
-            <span class="badge bg-primary bg-opacity-10 text-primary" style="font-weight:600;">Family Member</span>
-            {% else %}
-            <span class="badge bg-success bg-opacity-10 text-success" style="font-weight:600;">Main Patient</span>
-            {% endif %}
-        </div>
-
-        <div class="card-body">
-            <div class="d-flex align-items-center gap-3 mb-4">
-                <div class="user-avatar" style="width:56px; height:56px; font-size:1.3rem; flex-shrink:0;">
+    <div class="row g-4 mb-4 patient-profile-top">
+        <div class="col-12">
+            <section class="card patient-profile-card">
+                <div class="patient-profile-heading">
+                    <div class="patient-profile-identity">
+                        <div class="user-avatar patient-profile-avatar">
+                            {% if is_family %}{{ member.name|slice:":1"|upper }}{% else %}{{ patient.user.first_name|slice:":1"|upper }}{% endif %}
+                        </div>
+                        <div class="patient-profile-name-wrap">
+                            <h2 class="patient-profile-name">{% if is_family %}{{ member.name }}{% else %}{{ patient.user.get_full_name|default:patient.user.username }}{% endif %}</h2>
+                            <div class="patient-profile-subline">
+                                <span class="patient-profile-context">{% if is_family %}Family member of {{ parent.user.get_full_name|default:parent.user.username }}{% else %}Main Patient{% endif %}</span>
+                                <span class="profile-login-separator" aria-hidden="true">·</span>
+                                {% if is_family or patient.login_status != 'active' and patient.login_status != 'invited' %}
+                                <span class="profile-login-badge profile-login-no-login">No login</span>
+                                {% elif patient.login_status == 'active' %}
+                                <span class="profile-login-badge profile-login-active">Active</span>
+                                {% else %}
+                                <span class="profile-login-badge profile-login-invited">Invited · {{ patient.invite_sent_at|date:'d M Y' }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="patient-profile-case-row">
+                    <div class="case-no-cell" id="profileCaseNoCell">
+                        <button type="button" class="case-no-edit profile-case-pill{% if is_family and not member.case_no or not is_family and not patient.case_no %} is-empty{% endif %}"
+                                data-url="{% if is_family %}{% url 'doctor:update_case_no' 'family' member.id|hid %}{% else %}{% url 'doctor:update_case_no' 'main' patient.id|hid %}{% endif %}"
+                                aria-label="{% if is_family and member.case_no or not is_family and patient.case_no %}Edit case number{% else %}Add case number{% endif %}">
+                            <span class="case-no-value" {% if is_family and not member.case_no or not is_family and not patient.case_no %}hidden{% endif %}>Case No. {% if is_family %}{{ member.case_no }}{% else %}{{ patient.case_no }}{% endif %}</span>
+                            {% if is_family and not member.case_no or not is_family and not patient.case_no %}<span class="case-no-add">+ Add Case No.</span>{% endif %}
+                            <i class="bi bi-pencil" aria-hidden="true" {% if is_family and not member.case_no or not is_family and not patient.case_no %}hidden{% endif %}></i>
+                        </button>
+                        <form class="profile-case-csrf" hidden>{% csrf_token %}</form>
+                    </div>
+                </div>
+                <div class="patient-profile-actions">
+                    <a class="btn-page btn-page-outline" href="{% if is_family %}{% url 'doctor:edit_family' member.id|hid %}{% else %}{% url 'doctor:edit_patient' patient.id|hid %}{% endif %}"><i class="bi bi-pencil-square"></i> <span>Edit</span></a>
+                    <a class="btn-page btn-page-primary" href="{% url 'appointment:add_appointment' %}"><i class="bi bi-calendar-plus"></i> <span class="action-label-desktop">New Appointment</span><span class="action-label-mobile">Book</span></a>
+                    <a class="btn-page btn-page-outline" href="{% url 'doctor:old_data_upload' %}"><i class="bi bi-upload"></i> <span class="action-label-desktop">Upload Document</span><span class="action-label-mobile">Upload</span></a>
+                </div>
+                <div class="patient-profile-details">
+                    <div class="profile-detail-grid">
+                        {% if is_family %}
+                            {% if member.phone %}<div class="profile-detail"><span>Phone</span><strong>{{ member.phone }}</strong></div>{% endif %}
+                            {% if member.gender %}<div class="profile-detail"><span>Gender</span><strong>{{ member.gender|capfirst }}</strong></div>{% endif %}
+                            {% if member.dob %}<div class="profile-detail"><span>Date of birth</span><strong>{{ member.dob|date:"d M Y" }}</strong></div>{% endif %}
+                            {% if member.bld_grop %}<div class="profile-detail"><span>Blood group</span><strong>{{ member.bld_grop }}</strong></div>{% endif %}
+                        {% else %}
+                            {% if patient.phone %}<div class="profile-detail"><span>Phone</span><strong>{{ patient.phone }}</strong></div>{% endif %}
+                            {% if patient.gender %}<div class="profile-detail"><span>Gender</span><strong>{{ patient.gender|capfirst }}</strong></div>{% endif %}
+                            {% if patient.dob %}<div class="profile-detail"><span>Date of birth</span><strong>{{ patient.dob|date:"d M Y" }}</strong></div>{% endif %}
+                            {% if patient.bld_grop %}<div class="profile-detail"><span>Blood group</span><strong>{{ patient.bld_grop }}</strong></div>{% endif %}
+                            {% if patient.user.email %}<div class="profile-detail"><span>Email</span><strong>{{ patient.user.email }}</strong></div>{% endif %}
+                            {% if patient.address %}<div class="profile-detail profile-detail-wide"><span>Address</span><strong>{{ patient.address }}</strong></div>{% endif %}
+                        {% endif %}
+                    </div>
                     {% if is_family %}
-                        {{ member.name|slice:":1"|upper }}
+                        {% if not member.phone or not member.gender or not member.dob or not member.bld_grop %}
+                        <div class="profile-missing-details">Not added:{% if not member.phone %} Phone{% endif %}{% if not member.gender %}{% if not member.phone %} ·{% endif %} Gender{% endif %}{% if not member.dob %}{% if not member.phone or not member.gender %} ·{% endif %} Date of birth{% endif %}{% if not member.bld_grop %}{% if not member.phone or not member.gender or not member.dob %} ·{% endif %} Blood group{% endif %}</div>
+                        {% endif %}
                     {% else %}
-                        {{ patient.user.first_name|slice:":1"|upper }}
+                        {% if not patient.phone or not patient.gender or not patient.dob or not patient.bld_grop or not patient.address %}
+                        <div class="profile-missing-details">Not added:{% if not patient.phone %} Phone{% endif %}{% if not patient.gender %}{% if not patient.phone %} ·{% endif %} Gender{% endif %}{% if not patient.dob %}{% if not patient.phone or not patient.gender %} ·{% endif %} Date of birth{% endif %}{% if not patient.bld_grop %}{% if not patient.phone or not patient.gender or not patient.dob %} ·{% endif %} Blood group{% endif %}{% if not patient.address %}{% if not patient.phone or not patient.gender or not patient.dob or not patient.bld_grop %} ·{% endif %} Address{% endif %}</div>
+                        {% endif %}
+                        {% if not patient.user.email %}<div class="profile-missing-details">No email added for patient login.</div>{% endif %}
+                    {% endif %}
+                    {% if is_family %}
+                        {% if not member.phone or not member.gender or not member.dob or not member.bld_grop %}<a class="profile-add-details" href="{% url 'doctor:edit_family' member.id|hid %}">+ Add details</a>{% endif %}
+                    {% else %}
+                        {% if not patient.phone or not patient.gender or not patient.dob or not patient.bld_grop or not patient.address %}<a class="profile-add-details" href="{% url 'doctor:edit_patient' patient.id|hid %}">+ Add details</a>{% endif %}
                     {% endif %}
                 </div>
-                <div>
-                    <div style="font-weight:700; font-size:1.1rem; color:var(--dark-text);">
-                        {% if is_family %}
-                            {{ member.name }}
-                        {% else %}
-                            {{ patient.user.first_name }} {{ patient.user.last_name }}
-                        {% endif %}
-                    </div>
-                    <div style="font-size:0.82rem; color:#888;">
-                        {% if is_family %}
-                            {{ member.relation }} &bull; Family Member
-                        {% else %}
-                            Main Patient
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-
-                        
-
-            <div class="row g-3">
-                <div class="col-md-4">
-                    <div style="font-size:0.75rem; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Phone</div>
-                    <div style="font-size:0.92rem; font-weight:600; color:var(--dark-text);">
-                        {% if is_family %}{{ member.phone|default:"—" }}{% else %}{{ patient.phone|default:"—" }}{% endif %}
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div style="font-size:0.75rem; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Gender</div>
-                    <div style="font-size:0.92rem; font-weight:600; color:var(--dark-text);">
-                        {% if is_family %}{{ member.gender|default:"—"|capfirst }}{% else %}{{ patient.gender|default:"—"|capfirst }}{% endif %}
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div style="font-size:0.75rem; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Date of Birth</div>
-                    <div style="font-size:0.92rem; font-weight:600; color:var(--dark-text);">
-                        {% if is_family %}{{ member.dob|date:"d M Y"|default:"—" }}{% else %}{{ patient.dob|date:"d M Y"|default:"—" }}{% endif %}
-                    </div>
-                </div>
-                {% if is_family %}
-                <div class="col-md-4">
-                    <div style="font-size:0.75rem; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Blood Group</div>
-                    <div style="font-size:0.92rem; font-weight:600; color:var(--dark-text);">
-                        {{ member.bld_grop|default:"—" }}
-                    </div>
-                </div>
-                {% if member.case_no %}
-                <div class="col-md-4">
-                    <div style="font-size:0.75rem; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Case No.</div>
-                    <div style="font-size:0.92rem; font-weight:600; color:var(--dark-text);">{{ member.case_no }}</div>
-                </div>
+                {% if not is_family and patient.user.email and patient.login_status != 'active' %}
+                <form method="post" action="{% url 'doctor:send_patient_invite' patient.id|hid %}" class="patient-profile-invite">
+                    {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit" class="btn-page btn-page-outline"><i class="bi bi-envelope-arrow-up"></i> {% if patient.login_status == 'invited' %}Resend invite{% else %}Send login invite{% endif %}</button>
+                </form>
                 {% endif %}
-                {% else %}
-                <div class="col-md-4">
-                    <div style="font-size:0.75rem; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Blood Group</div>
-                    <div style="font-size:0.92rem; font-weight:600; color:var(--dark-text);">
-                        {{ patient.bld_grop|default:"—" }}
-                    </div>
-                </div>
-                <div class="col-md-4">
-                    <div style="font-size:0.75rem; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Email</div>
-                    <div style="font-size:0.92rem; font-weight:600; color:var(--dark-text);">
-                        {{ patient.user.email|default:"—" }}
-                    </div>
-                    <div class="mt-2">
-                        {% if patient.login_status == 'active' %}<span class="badge bg-success">Active</span>
-                        {% elif patient.login_status == 'invited' %}<span class="badge bg-warning text-dark">Invited · {{ patient.invite_sent_at|date:'d M Y' }}</span>
-                        {% else %}<span class="badge bg-secondary">No login</span>{% endif %}
-                        {% if patient.user.email and patient.login_status != 'active' %}
-                        <form method="post" action="{% url 'doctor:send_patient_invite' patient.id|hid %}" class="mt-2">
-                            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-                            <button type="submit" class="btn-page btn-page-primary"><i class="bi bi-envelope-arrow-up"></i> {% if patient.login_status == 'invited' %}Resend invite{% else %}Send login invite{% endif %}</button>
-                        </form>
-                        {% elif not patient.user.email %}<div class="small text-muted mt-2">Add an email to invite this patient</div>{% endif %}
-                    </div>
-                </div>
-                <div class="col-12">
-                    <div style="font-size:0.75rem; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Address</div>
-                    <div style="font-size:0.92rem; font-weight:600; color:var(--dark-text);">
-                        {{ patient.address|default:"—" }}
-                    </div>
-                </div>
-                {% if patient.case_no %}
-                <div class="col-md-4">
-                    <div style="font-size:0.75rem; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:4px;">Case No.</div>
-                    <div style="font-size:0.92rem; font-weight:600; color:var(--dark-text);">{{ patient.case_no }}</div>
-                </div>
-                {% endif %}
-                {% endif %}
-            </div>
+            </section>
         </div>
     </div>
-        </div>
 
     <!-- Family Members Card (only for main patients) -->
+    <div class="row g-4 mb-4">
     {% if not is_family %}
-        <div class="col-lg-6">
+        <div class="col-12">
     <div class="card h-100 border-0 shadow-sm">
         <div class="card-header d-flex justify-content-between align-items-center">
-            <div class="d-flex align-items-center gap-2" style="font-size:0.98rem; font-weight:700;">
-                <i class="bi bi-people-fill"></i> Family Members
+                            <div class="d-flex align-items-center gap-2 profile-section-title">
+                                <i class="bi bi-people-fill"></i> <span>Family Members</span>
             </div>
             <span class="badge bg-light text-primary">{{ family_members|length }} member{{ family_members|length|pluralize }}</span>
         </div>
@@ -194,15 +147,14 @@
                     </tbody>
                 </table>
                 {% else %}
-                <div class="text-center py-5 text-muted">
-                    <i class="bi bi-people" style="font-size:2rem; color:#cbd5e1; display:block; margin-bottom:8px;"></i>
-                    No family members added yet.
+                <div class="text-center py-5 text-muted profile-empty-state">
+                    <i class="bi bi-people" aria-hidden="true"></i>
+                    <span>No family members added yet.</span>
                 </div>
                 {% endif %}
             </div>
         </div>
     </div>
-        </div>
     {% endif %}
     </div>
 
@@ -210,8 +162,8 @@
         <div class="col-lg-6">
     <div class="card h-100 border-0 shadow-sm">
         <div class="card-header d-flex justify-content-between align-items-center">
-            <div class="d-flex align-items-center gap-2" style="font-size:0.98rem; font-weight:700;">
-                <i class="bi bi-file-medical-fill"></i> Doctor Uploaded Documents
+            <div class="d-flex align-items-center gap-2 profile-section-title">
+                <i class="bi bi-file-medical-fill"></i> <span class="profile-section-desktop">Doctor Uploaded Documents</span><span class="profile-section-mobile">Doctor Docs</span>
             </div>
             <span class="badge bg-light text-primary">{% if lab_page_obj %}{{ lab_page_obj.paginator.count }} file{{ lab_page_obj.paginator.count|pluralize }}{% else %}0 file{% endif %}</span>
         </div>
@@ -297,9 +249,10 @@
                 </div>
                 {% endif %}
                 {% else %}
-                <div class="text-center py-5 text-muted">
-                    <i class="bi bi-file-earmark-medical" style="font-size:2rem; color:#cbd5e1; display:block; margin-bottom:8px;"></i>
-                    No doctor uploaded documents yet.
+                <div class="text-center py-5 text-muted profile-empty-state">
+                    <i class="bi bi-file-earmark-medical" aria-hidden="true"></i>
+                    <span>No doctor uploaded documents yet.</span>
+                    <a href="{% url 'doctor:old_data_upload' %}">Upload document</a>
                 </div>
                 {% endif %}
             </div>
@@ -310,8 +263,8 @@
         <div class="col-lg-6">
     <div class="card h-100 border-0 shadow-sm">
         <div class="card-header d-flex justify-content-between align-items-center">
-            <div class="d-flex align-items-center gap-2" style="font-size:0.98rem; font-weight:700;">
-                <i class="bi bi-upload"></i> Patient Added Documents
+            <div class="d-flex align-items-center gap-2 profile-section-title">
+                <i class="bi bi-upload"></i> <span class="profile-section-desktop">Patient Added Documents</span><span class="profile-section-mobile">Patient Docs</span>
             </div>
             <span class="badge bg-light text-primary">{% if uploaded_page_obj %}{{ uploaded_page_obj.paginator.count }} file{{ uploaded_page_obj.paginator.count|pluralize }}{% else %}0 file{% endif %}</span>
         </div>
@@ -395,9 +348,9 @@
                 </div>
                 {% endif %}
                 {% else %}
-                <div class="text-center py-5 text-muted">
-                    <i class="bi bi-upload" style="font-size:2rem; color:#cbd5e1; display:block; margin-bottom:8px;"></i>
-                    No patient uploaded documents yet.
+                <div class="text-center py-5 text-muted profile-empty-state">
+                    <i class="bi bi-upload" aria-hidden="true"></i>
+                    <span>No patient uploaded documents yet.</span>
                 </div>
                 {% endif %}
             </div>
@@ -412,7 +365,7 @@
         <div class="col-12">
             <div class="card border-0 shadow-sm">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <div class="d-flex align-items-center gap-2" style="font-size:0.98rem; font-weight:700;">
+                    <div class="d-flex align-items-center gap-2 profile-section-title">
                         <i class="bi bi-calendar-check-fill"></i> Appointments
                     </div>
                     <span class="badge bg-light text-primary">{% if appt_page_obj %}{{ appt_page_obj.paginator.count }} appointment{{ appt_page_obj.paginator.count|pluralize }}{% else %}0 appointments{% endif %}</span>
@@ -509,9 +462,10 @@
                         {% endif %}
 
                         {% else %}
-                        <div class="text-center py-5 text-muted">
-                            <i class="bi bi-calendar-x" style="font-size:2rem; color:#cbd5e1; display:block; margin-bottom:8px;"></i>
-                            No appointments found for this patient.
+                        <div class="text-center py-5 text-muted profile-empty-state">
+                            <i class="bi bi-calendar-x" aria-hidden="true"></i>
+                            <span>No appointments found for this patient.</span>
+                            <a href="{% url 'appointment:add_appointment' %}">New appointment</a>
                         </div>
                         {% endif %}
                     </div>
@@ -525,13 +479,13 @@
         <div class="col-12">
             <div class="card border-0 shadow-sm">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    <div class="d-flex align-items-center gap-2" style="font-size:0.98rem; font-weight:700;">
+                    <div class="d-flex align-items-center gap-2 profile-section-title">
                         <i class="bi bi-file-earmark-medical-fill"></i> Old Details
                     </div>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
-                        {% if old_doc_page_obj %}
+                        {% if old_doc_page_obj and old_doc_page_obj.object_list %}
                         <table class="table table-hover align-middle mb-0" style="font-size:0.9rem;">
                             <thead class="table-light">
                                 <tr>
@@ -596,9 +550,10 @@
                         {% endif %}
 
                         {% else %}
-                        <div class="text-center py-5 text-muted">
-                            <i class="bi bi-folder-x" style="font-size:2rem; color:#cbd5e1; display:block; margin-bottom:8px;"></i>
-                            No old data found for this patient.
+                        <div class="text-center py-5 text-muted profile-empty-state">
+                            <i class="bi bi-folder-x" aria-hidden="true"></i>
+                            <span>No old data found for this patient.</span>
+                            <a href="{% url 'doctor:old_data_upload' %}">Upload document</a>
                         </div>
                         {% endif %}
                     </div>
@@ -610,6 +565,95 @@
 </main>
 
 <script src="{% static 'assets/js/view_patient.js' %}"></script>
+<script>
+    (function () {
+        const cell = document.getElementById('profileCaseNoCell');
+        if (!cell) return;
+        function openEditor(button) {
+            if (cell.querySelector('.profile-case-editor')) return;
+            const displayValue = button.querySelector('.case-no-value');
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.maxLength = 50;
+            input.setAttribute('aria-label', 'Case No.');
+            input.value = displayValue && !displayValue.hidden ? displayValue.textContent.replace(/^Case No\.\s*/, '').trim() : '';
+            const editor = document.createElement('div');
+            editor.className = 'profile-case-editor';
+            editor.dataset.url = button.dataset.url;
+            editor.appendChild(input);
+            const controls = document.createElement('div');
+            controls.className = 'case-no-editor-controls';
+            const save = document.createElement('button');
+            save.type = 'button'; save.className = 'case-no-save'; save.textContent = 'Save';
+            const cancel = document.createElement('button');
+            cancel.type = 'button'; cancel.className = 'case-no-cancel'; cancel.textContent = 'Cancel';
+            controls.append(save, cancel);
+            editor.appendChild(controls);
+            const error = document.createElement('div');
+            error.className = 'profile-case-error'; error.setAttribute('role', 'alert');
+            editor.appendChild(error);
+            button.hidden = true;
+            cell.appendChild(editor);
+            input.focus();
+            input.select();
+        }
+        async function saveEditor(editor) {
+            const input = editor.querySelector('input');
+            const error = editor.querySelector('.profile-case-error');
+            const value = input.value.trim();
+            if (!value) { error.textContent = 'Case No. is required.'; input.focus(); return; }
+            const buttons = editor.querySelectorAll('button');
+            buttons.forEach(button => { button.disabled = true; });
+            try {
+                const response = await fetch(editor.dataset.url, {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                        'X-CSRFToken': cell.querySelector('[name="csrfmiddlewaretoken"]')?.value || '',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: new URLSearchParams({ case_no: value })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.ok) throw new Error(result.error || 'Could not save Case No.');
+                const display = cell.querySelector('.case-no-edit');
+                display.querySelector('.case-no-value').textContent = `Case No. ${result.case_no}`;
+                display.querySelector('.case-no-value').hidden = false;
+                display.querySelector('.case-no-add')?.remove();
+                const pencil = display.querySelector('.bi-pencil');
+                if (pencil) pencil.hidden = false;
+                display.classList.remove('is-empty');
+                editor.remove();
+                display.hidden = false;
+            } catch (saveError) {
+                error.textContent = saveError.message;
+                buttons.forEach(button => { button.disabled = false; });
+                input.focus();
+            }
+        }
+        cell.addEventListener('click', event => {
+            const display = event.target.closest('.case-no-edit');
+            if (display) { openEditor(display); return; }
+            const save = event.target.closest('.case-no-save');
+            if (save) { saveEditor(save.closest('.profile-case-editor')); return; }
+            const cancel = event.target.closest('.case-no-cancel');
+            if (cancel) {
+                cancel.closest('.profile-case-editor').remove();
+                const displayButton = cell.querySelector('.case-no-edit');
+                if (displayButton) displayButton.hidden = false;
+            }
+        });
+        cell.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && event.target.matches('.profile-case-editor input')) {
+                event.preventDefault(); saveEditor(event.target.closest('.profile-case-editor'));
+            } else if (event.key === 'Escape' && event.target.matches('.profile-case-editor input')) {
+                event.target.closest('.profile-case-editor').remove();
+                const displayButton = cell.querySelector('.case-no-edit');
+                if (displayButton) displayButton.hidden = false;
+            }
+        });
+    })();
+</script>
 
 
 {% endblock %}

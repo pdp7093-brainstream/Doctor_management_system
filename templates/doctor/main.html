@@ -19,7 +19,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Cormorant+Garamond:wght@600;700&family=Tiro+Devanagari+Sanskrit&display=swap" rel="stylesheet">
-    <link href="{% static 'assets/css/doctor.css' %}?v=45" rel="stylesheet">
+    <link href="{% static 'assets/css/doctor.css' %}?v=63" rel="stylesheet">
     <link href="{% static 'assets/css/sweetalert.css' %}" rel="stylesheet">
     {% block extra_css %}{% endblock %}
 
@@ -106,7 +106,8 @@
             }
         }
     </style>
-    <link href="{% static 'assets/css/dashboard-mobile.css' %}?v=46" rel="stylesheet">
+    <link href="{% static 'assets/css/dashboard-mobile.css' %}?v=48" rel="stylesheet">
+    <link href="{% static 'assets/css/components.css' %}?v=2" rel="stylesheet">
 </head>
 
 <body data-user-initials="{{ request.user.get_full_name|default:request.user.username|slice:':1'|upper }}">
@@ -518,7 +519,7 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="{% static 'assets/js/sweetalert-config.js' %}"></script>
-    <script src="{% static 'assets/js/filter-collapse.js' %}"></script>
+    <script src="{% static 'assets/js/filter-collapse.js' %}?v=3"></script>
     <script src="{% static 'assets/js/email-check.js' %}"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {
