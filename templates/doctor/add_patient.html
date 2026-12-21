@@ -27,9 +27,8 @@
                         <div class="form-step"><span class="step-label">Step 1</span><span class="step-title">Case No.</span></div>
                         <div class="row g-3">
                             <div class="col-md-6">
-                                <label class="dc-label" for="caseNoInput">Case No. <span class="text-danger">*</span></label>
-                                <input type="text" id="caseNoInput" name="case_no" class="form-control" value="{{ form_data.case_no|default_if_none:'' }}" placeholder="e.g. 1194 or 430 / 1271" maxlength="50" required>
-                                {% if case_no_error %}<div class="text-danger small mt-1">{{ case_no_error }}</div>{% endif %}
+                                <label class="dc-label" for="caseNoInput">Case No.</label>
+                                <input type="text" id="caseNoInput" class="form-control" value="" placeholder="Generated automatically when saved" readonly>
                             </div>
                             <div class="col-md-6" id="phoneField">
                                 <label class="dc-label" id="phoneLabel">Phone <small id="phoneHint">(optional)</small></label>
@@ -197,13 +196,12 @@
         byId('previewName').classList.toggle('is-empty', !name);
         byId('previewAvatar').textContent = name ? name.charAt(0).toUpperCase() : '?';
 
-        const caseNo = caseInput.value.trim();
         const casePill = byId('previewCaseNo');
         const caseRow = byId('previewCaseRow');
-        casePill.textContent = caseNo || '—';
-        casePill.classList.toggle('is-empty', !caseNo);
-        casePill.style.display = caseNo ? 'inline-flex' : 'none';
-        caseRow.style.display = caseNo ? 'none' : 'flex';
+        casePill.textContent = 'Assigned automatically';
+        casePill.classList.remove('is-empty');
+        casePill.style.display = 'inline-flex';
+        caseRow.style.display = 'none';
 
         const phone = phoneInput.value.trim();
         if (phone) { byId('previewPhone').textContent = phone; byId('previewPhone').classList.remove('is-empty'); }

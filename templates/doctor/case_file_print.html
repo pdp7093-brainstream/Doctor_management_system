@@ -1,0 +1,34 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>CaseFile_{{ patient.case_no }}_{{ patient_name }}</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Cormorant+Garamond:wght@600;700&amp;display=swap">
+    <link rel="stylesheet" href="{% static 'assets/css/case_files.css' %}?v=5">
+    <link rel="stylesheet" href="{% static 'assets/css/case_file_print.css' %}?v=2">
+    <script defer src="{% static 'assets/js/case_file_print.js' %}?v=2"></script>
+</head>
+<body>
+    <form class="cf-print-tools" method="post" data-patient="{{ patient_hid }}"{% if whole_file %} data-auto-print{% endif %}>
+        {% csrf_token %}
+        <a href="{% url 'case_files:builder' patient_hid %}">Back to Case File</a>
+        <label><input type="checkbox" id="cfPaper"> Print on pre-printed letterhead paper</label>
+        <button type="submit" disabled>Print</button>
+        <output role="status"></output>
+    </form>
+    <main>
+        {% for number, boxes in sheets %}
+        <section class="cf-a4-sheet">
+            {% include "doctor/partials/case_file_header.html" %}
+            <div class="cf-a4-body">
+                {% for box in boxes %}
+                {% include "doctor/partials/case_file_box.html" with box=box %}
+                {% endfor %}
+            </div>
+            <div class="cf-page-label">Case File {{ patient.case_no|default:"—" }} · Page {{ number }} of {{ total_pages }}</div>
+        </section>
+        {% endfor %}
+    </main>
+</body>
+</html>

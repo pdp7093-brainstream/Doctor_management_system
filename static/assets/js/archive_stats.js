@@ -4,7 +4,7 @@ document.querySelectorAll('.archive-stats .stat-number[data-count]').forEach(num
 
     const decimals = Number.parseInt(number.dataset.decimals || '0', 10);
     const prefix = number.dataset.prefix || '';
-    const formatter = new Intl.NumberFormat('en-US', {
+    const formatter = new Intl.NumberFormat('en-IN', {
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
     });

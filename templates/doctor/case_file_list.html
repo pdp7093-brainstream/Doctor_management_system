@@ -1,0 +1,99 @@
+{% extends "doctor/main.html" %}
+{% load static %}
+{% load hashid_tags %}
+{% block title %}Case Files{% endblock %}
+{% block page_title %}Case Files{% endblock %}
+{% block extra_css %}
+<link href="{% static 'assets/css/case_files.css' %}?v=5" rel="stylesheet">
+{% endblock %}
+{% block content %}
+<main class="main-content case-files-list-page" id="mainContent">
+    <div class="page-head mb-4">
+        <div>
+            <h2 class="page-title">Case Files</h2>
+            <p class="page-subtitle">Organize completed prescriptions into printable A4 case file pages.</p>
+        </div>
+    </div>
+
+    <div class="dc-card mb-4">
+        <div class="dc-card-header justify-content-between">
+            <h3 class="dc-card-title">
+                <i class="bi bi-folder2-open"></i> Patient Case Files
+                <span class="dc-count">{{ page_obj.paginator.count }} total</span>
+            </h3>
+            <form method="get" class="d-flex align-items-center gap-2 flex-grow-1 flex-md-grow-0">
+                <div class="dc-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="text" name="search" class="form-control" placeholder="Search case no, name, or phone..." value="{{ search }}">
+                </div>
+                {% if search %}
+                <a href="{% url 'case_files:list' %}" class="btn btn-clear">Clear</a>
+                {% endif %}
+            </form>
+        </div>
+
+        <div class="dc-table-wrap">
+            <table class="table dc-table table-cards align-middle">
+                <thead>
+                    <tr>
+                        <th>Case No</th>
+                        <th>Patient</th>
+                        <th>Completed visits</th>
+                        <th>Pages</th>
+                        <th>Not yet on a page</th>
+                        <th>Last updated</th>
+                        <th class="col-actions">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for patient in patients %}
+                    <tr>
+                        <td data-label="Case No" class="dc-mono fw-semibold">
+                            {{ patient.case_no|default:"—" }}
+                        </td>
+                        <td data-label="Patient" class="col-patient-name">
+                            <a href="{% url 'case_files:builder' patient.id|hid %}" class="text-decoration-none text-dark fw-semibold">
+                                {{ patient.user.get_full_name|default:patient.user.username }}
+                            </a>
+                            {% if patient.phone %}
+                            <div class="dc-sub">{{ patient.phone }}</div>
+                            {% endif %}
+                        </td>
+                        <td data-label="Completed visits" class="dc-mono">
+                            {{ patient.completed_visits_count }}
+                        </td>
+                        <td data-label="Pages" class="dc-mono">
+                            {{ patient.pages_count }}
+                        </td>
+                        <td data-label="Not yet on a page">
+                            {% if patient.unplaced_count > 0 %}
+                            <span class="dc-badge peach">{{ patient.unplaced_count }}</span>
+                            {% else %}
+                            <span class="dc-badge grey">0</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Last updated" class="dc-muted">
+                            {% if patient.last_updated %}{{ patient.last_updated|date:"d M Y" }}{% else %}—{% endif %}
+                        </td>
+                        <td data-label="Action" class="col-actions">
+                            <a href="{% url 'case_files:builder' patient.id|hid %}" class="btn-act btn-act-view" title="Open Case File" aria-label="Open Case File">
+                                <i class="bi bi-folder2-open"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="dc-empty">
+                            <i class="bi bi-folder2-open"></i>
+                            <p class="mb-0">No patients found.</p>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% include "partials/pagination.html" with page_obj=page_obj label="patients" %}
+    </div>
+</main>
+{% endblock %}

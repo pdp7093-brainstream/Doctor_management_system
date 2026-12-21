@@ -4,11 +4,13 @@ import re
 from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
+from django import forms
 from django.shortcuts import render, redirect, get_object_or_404
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.template.loader import render_to_string
 from django.views import View
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 from django.contrib.auth.decorators import login_required
 from django.utils.decorators import method_decorator
 from django.utils import timezone
@@ -221,7 +223,7 @@ def resolve_hid(hid):
 
 
 
-@role_required('doctor')
+@role_required(('doctor', 'biller'))
 def search_patients(request):
     """Search for patients (main user or family member)."""
     query = request.GET.get('q', '').strip()
@@ -406,8 +408,11 @@ def get_slots(request):
     return JsonResponse({'slots': filtered_slots})
 
 # Cancel Appointment (User Side)
+@role_required(('doctor', 'biller'))
 @login_required
 def cancel_appointment(request, hid):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'POST required.'}, status=405)
     reason = ""
     if request.method == 'POST':
         try:
@@ -431,12 +436,13 @@ def cancel_appointment(request, hid):
         is_archived=False
     )
 
-    # Check 24-hour cancellation deadline
+    # Patient self-service cancellation retains the 24-hour deadline.
     appointment_datetime = datetime.combine(appointment.appointment_date, appointment.time_slot)
     if timezone.is_naive(appointment_datetime):
         appointment_datetime = timezone.make_aware(appointment_datetime)
     
-    if (appointment_datetime - timezone.now()) < timedelta(hours=24):
+    is_staff = InnerMember.objects.filter(user=request.user, role__in=('doctor', 'biller')).exists()
+    if not is_staff and (appointment_datetime - timezone.now()) < timedelta(hours=24):
         if request.method == 'POST':
             return JsonResponse({
                 'success': False,
@@ -445,8 +451,7 @@ def cancel_appointment(request, hid):
         messages.error(request, 'Cancellations are only allowed up to 24 hours before the appointment time.')
         return redirect('dashboard')
 
-    # Only pending appointment can be cancelled
-    if appointment.status == 'pending':
+    if appointment.status in ('pending', 'confirmed'):
         appointment.status = 'cancelled'
         appointment.cancellation_reason = reason
         appointment.save(update_fields=['status', 'cancellation_reason'])
@@ -475,6 +480,8 @@ def cancel_appointment(request, hid):
 @login_required
 @role_required('doctor')
 def delete_appointment(request, hid):
+    if InnerMember.objects.filter(user=request.user, role='biller').exists():
+        return HttpResponseForbidden()
     if request.method == 'POST':
         appointment_id_val = resolve_hid(hid)
         appointment = get_object_or_404(Appointment, id=appointment_id_val, is_archived=False)
@@ -483,10 +490,18 @@ def delete_appointment(request, hid):
     return redirect('appointment:manage_appointments')
 
 
-@method_decorator([never_cache, role_required("doctor")], name="dispatch")
+def _doctor_only_forbidden(request):
+    if not request.user.is_authenticated:
+        return None
+    if InnerMember.objects.filter(user=request.user, role='biller').exists():
+        return HttpResponseForbidden()
+    return None
+
+
+@method_decorator([never_cache, role_required(("doctor", "biller"))], name="dispatch")
 class Manage_appointments(View):
     def get(self, request):
-        doctor = get_default_doctor()
+        is_biller = request.user.innermember.role == 'biller'
 
         search           = request.GET.get('search', '')
         appointment_date = request.GET.get('appointment_date', '')
@@ -496,10 +511,11 @@ class Manage_appointments(View):
         filter_patient = None
         filter_family_member = None
 
-        appointments = Appointment.objects.filter(
-            is_archived=False,
-            doctor=doctor,
-        ) if doctor else Appointment.objects.none()
+        appointments = Appointment.objects.filter(is_archived=False)
+        if not is_biller:
+            appointments = appointments.filter(
+                Q(doctor=request.user.innermember) | Q(doctor__isnull=True)
+            )
 
         if patient_hid:
             from doctor import hashid as _hashid
@@ -538,8 +554,15 @@ class Manage_appointments(View):
             for row in appointments.values('status').annotate(total=Count('pk'))
         }
         appointment_status_counts['all'] = sum(appointment_status_counts.values())
+        to_see_filter = Q(status='confirmed') & (Q(visit__isnull=True) | ~Q(visit__visted_status='completed'))
+        to_see_appointments = appointments.filter(
+            appointment_date__gte=timezone.localdate(),
+        ).filter(to_see_filter).distinct()
+        to_see_count = to_see_appointments.count()
 
-        if status and status != 'all':
+        if status == 'to_see':
+            appointments = to_see_appointments
+        elif status and status != 'all':
             appointments = appointments.filter(status=status)
 
         appointments = appointments.order_by('-appointment_date', '-time_slot')
@@ -554,6 +577,7 @@ class Manage_appointments(View):
             'appointment_date': appointment_date,
             'status'          : status,
             'appointment_status_counts': appointment_status_counts,
+            'to_see_count': to_see_count,
             'today': timezone.localdate(),
             'filter_patient'  : filter_family_member or filter_patient,
             'filter_patient_name': (
@@ -563,12 +587,13 @@ class Manage_appointments(View):
             ),
             'patient_hid'     : patient_hid,
             'family_member_hid': family_member_hid,
+            'is_biller': is_biller,
         }
 
         return render(request, 'doctor/manage_appointments.html', context)
 
 
-@role_required('doctor')
+@role_required(('doctor', 'biller'))
 def appointment_detail_modal(request, hid):
     appointment_id = resolve_hid(hid)
 
@@ -594,7 +619,59 @@ def appointment_detail_modal(request, hid):
     })
 
 
-@method_decorator([never_cache, role_required("doctor")], name="dispatch")
+@login_required
+@role_required(('doctor', 'biller'))
+@require_POST
+def confirm_appointment(request, hid):
+    appointment = get_object_or_404(Appointment, id=resolve_hid(hid), is_archived=False)
+    if appointment.status != 'pending':
+        if request.headers.get('x-requested-with') != 'XMLHttpRequest':
+            messages.error(request, 'Only pending appointments can be confirmed.')
+            return redirect('appointment:manage_appointments')
+        return JsonResponse({'success': False, 'error': 'Only pending appointments can be confirmed.'}, status=400)
+    appointment.status = 'confirmed'
+    appointment.save(update_fields=['status'])
+    if request.headers.get('x-requested-with') != 'XMLHttpRequest':
+        messages.success(request, 'Appointment confirmed.')
+        return redirect('appointment:manage_appointments')
+    return JsonResponse({'success': True, 'status': appointment.status})
+
+
+@login_required
+@role_required(('doctor', 'biller'))
+@require_POST
+def reject_appointment(request, hid):
+    appointment = get_object_or_404(Appointment, id=resolve_hid(hid), is_archived=False)
+    try:
+        payload = json.loads(request.body or '{}')
+    except json.JSONDecodeError:
+        payload = {}
+    reason = (payload.get('cancellation_reason') or request.POST.get('cancellation_reason') or '').strip()
+    if not reason:
+        if request.headers.get('x-requested-with') != 'XMLHttpRequest':
+            messages.error(request, 'Cancellation reason is required (at least 5 characters).')
+            return redirect('appointment:manage_appointments')
+        return JsonResponse({'success': False, 'error': 'Cancellation reason is required.'}, status=400)
+    if len(reason) < 5:
+        if request.headers.get('x-requested-with') != 'XMLHttpRequest':
+            messages.error(request, 'Cancellation reason must be at least 5 characters.')
+            return redirect('appointment:manage_appointments')
+        return JsonResponse({'success': False, 'error': 'Cancellation reason must be at least 5 characters.'}, status=400)
+    if appointment.status != 'pending':
+        if request.headers.get('x-requested-with') != 'XMLHttpRequest':
+            messages.error(request, 'Only pending appointments can be rejected.')
+            return redirect('appointment:manage_appointments')
+        return JsonResponse({'success': False, 'error': 'Only pending appointments can be rejected.'}, status=400)
+    appointment.status = 'cancelled'
+    appointment.cancellation_reason = reason
+    appointment.save(update_fields=['status', 'cancellation_reason'])
+    if request.headers.get('x-requested-with') != 'XMLHttpRequest':
+        messages.success(request, 'Appointment rejected.')
+        return redirect('appointment:manage_appointments')
+    return JsonResponse({'success': True, 'status': appointment.status})
+
+
+@method_decorator([never_cache, role_required(("doctor", "biller"))], name="dispatch")
 class Add_appointment(View):
     def get(self, request):
         return render(request, "doctor/add_appointment.html")
@@ -610,7 +687,6 @@ class Add_appointment(View):
         if not patient_selection or '_' not in patient_selection:
             messages.error(request, "Please select a valid patient")
             return redirect('appointment:add_appointment')
-
         selection_type, selection_id = patient_selection.split('_', 1)
 
         patient = None
@@ -823,6 +899,8 @@ class Book_appointment(View):
 @method_decorator([never_cache, role_required("doctor")], name="dispatch")
 class StartVisitView(View):
     def get(self, request, hid):
+        if InnerMember.objects.filter(user=request.user, role='biller').exists():
+            return HttpResponseForbidden()
         # Resolve incoming identifier which may be a numeric PK or a hashid.
         appointment_id = resolve_hid(hid)
 
@@ -1231,27 +1309,59 @@ def appointment_detail(request, hid):
 # Print Prescription View
 # ─────────────────────────────────────────
 
+class VisitPrintForm(forms.Form):
+    weight_kg = forms.DecimalField(required=False, min_value=Decimal('0.01'), max_digits=6, decimal_places=2)
+    next_visit_date = forms.DateField(required=False, input_formats=['%Y-%m-%d'])
+
+
 @login_required(login_url='login')
 def print_prescription(request, hid):
+    if InnerMember.objects.filter(user=request.user, role='biller').exists():
+        return HttpResponseForbidden()
     visit_id = resolve_hid(hid)
-    # Both patient and doctor can print the prescription.
-    # Prioritize staff/doctor check first. If they are staff/doctor, they can print any visit.
-    if request.user.is_staff or request.user.is_superuser or hasattr(request.user, 'innermember'):
-        visit = get_object_or_404(Visit, id=visit_id)
+    # Only an InnerMember with role == 'doctor', or the patient who owns the visit, may view this prescription.
+    member = InnerMember.objects.filter(user=request.user).first()
+    if member is not None:
+        if member.role == 'doctor':
+            visit = get_object_or_404(Visit, id=visit_id)
+        else:
+            return HttpResponseForbidden("You do not have permission to view this prescription.")
     elif hasattr(request.user, 'patient'):
         visit = get_object_or_404(Visit, id=visit_id, appointment__patient=request.user.patient)
     else:
-        raise Http404("You do not have permission to view this prescription.")
+        return HttpResponseForbidden("You do not have permission to view this prescription.")
         
     prescription = get_object_or_404(Prescription, visit=visit)
+    if request.method == 'POST':
+        if member is None:
+            return HttpResponseForbidden()
+        form = VisitPrintForm(request.POST)
+        if not form.is_valid():
+            return JsonResponse({'errors': form.errors}, status=400)
+        changed = [name for name in form.fields if name in request.POST]
+        for name in changed:
+            setattr(visit, name, form.cleaned_data[name])
+        if changed:
+            visit.save(update_fields=[*changed, 'updated_at'])
+        return JsonResponse({'saved': True})
+
     prescription_items = prescription.items.select_related(
-        'medicine_variant', 'medicine_variant__medicine'
+        'medicine_variant__medicine__medicine_type'
     ).all()
+    for item in prescription_items:
+        doses = item.dose_parts
+        item.print_qty = sum(doses) * item.days
+        item.print_times = ', '.join(
+            label for label, count in zip(('Morning', 'Afternoon', 'Evening', 'Night'), doses)
+            if count
+        )
+        item.print_doses = ' / '.join(str(count) for count in doses if count)
+        item.print_meal = item.get_sevan_kaal_display()
+        if not item.print_meal and ' (' in item.dosage:
+            item.print_meal = dict(PrescriptionItem.SEVAN_KAAL_CHOICES).get(parse_dosage(item.dosage)[4])
+
     prescription_therapies = prescription.therapies.select_related('therapy').prefetch_related('session_records').all()
     
-    settings = ClinicSettings.get()
-    default_doctor = get_default_doctor()
-
     def display_value(value):
         if value is None:
             return ''
@@ -1264,32 +1374,32 @@ def print_prescription(request, hid):
     patient_name = display_value(
         family_member.name if family_member else visit.patient.user.get_full_name()
     )
-    patient_gender = display_value(family_member.gender if family_member else visit.patient.gender)
     patient_contact = display_value(visit.patient.phone)
     patient_record = family_member or visit.patient
-    doctor = visit.doctor or (visit.appointment.doctor if visit.appointment else None) or default_doctor
-    doctor_name = display_value((doctor.user.get_full_name() or doctor.user.username) if doctor else '')
-    
+    rx_date = visit.appointment.appointment_date if visit.appointment else timezone.localtime(visit.created_at).date()
+    dob = patient_record.dob
+    age = None
+    if dob and dob <= rx_date:
+        age = rx_date.year - dob.year - ((rx_date.month, rx_date.day) < (dob.month, dob.day))
+
     return render(request, 'appointment/prescription_print.html', {
+        'rx_date': rx_date,
+        'can_fill_print_fields': member is not None,
+        'age': age,
         'visit': visit,
         'prescription': prescription,
         'prescription_items': prescription_items,
         'prescription_therapies': prescription_therapies,
-        'prescription_therapies': prescription_therapies,
-        'clinic': settings,
-        'default_doctor': default_doctor,
         'patient_record': patient_record,
         'patient_name': patient_name,
-        'patient_gender': patient_gender,
         'patient_contact': patient_contact,
-        'doctor_name': doctor_name,
-        'doctor_specialization': display_value(settings.specialization),
-        'doctor_registration_no': display_value(settings.registration_no),
     })
 
 @login_required
 @role_required('doctor')
 def bulk_delete_appointments(request):
+    if InnerMember.objects.filter(user=request.user, role='biller').exists():
+        return HttpResponseForbidden()
     if request.method == 'POST':
         try:
             data = json.loads(request.body)

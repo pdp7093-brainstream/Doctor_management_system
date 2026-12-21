@@ -31,7 +31,7 @@
         </div>
         <div class="stat-card success">
             <div class="stat-content">
-                <div class="stat-number dc-mono" data-count="{{ total_revenue|default:0 }}" data-prefix="₹" data-decimals="2">₹{{ total_revenue|floatformat:2|intcomma }}</div>
+                <div class="stat-number dc-mono" data-count="{{ total_revenue|default:0 }}" data-prefix="₹">₹{{ total_revenue|floatformat:0|intcomma }}</div>
                 <div class="stat-label text-nowrap">Revenue</div>
                 <small class="dc-sub">All billed</small>
             </div>
@@ -39,7 +39,7 @@
         </div>
         <div class="stat-card success">
             <div class="stat-content">
-                <div class="stat-number dc-mono" data-count="{{ total_collected|default:0 }}" data-prefix="₹" data-decimals="2">₹{{ total_collected|floatformat:2|intcomma }}</div>
+                <div class="stat-number dc-mono" data-count="{{ total_collected|default:0 }}" data-prefix="₹">₹{{ total_collected|floatformat:0|intcomma }}</div>
                 <div class="stat-label text-nowrap">Collected</div>
                 <small class="dc-sub">Paid only</small>
             </div>

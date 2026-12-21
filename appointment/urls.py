@@ -12,6 +12,8 @@ urlpatterns = [
     path('manage_appointments/', Manage_appointments.as_view(), name='manage_appointments'),
     path('add-appointment/', Add_appointment.as_view(), name='add_appointment'),   
     path('cancel-appointment/<str:hid>/',views.cancel_appointment,name='cancel_appointment'),
+    path('confirm-appointment/<str:hid>/', views.confirm_appointment, name='confirm_appointment'),
+    path('reject-appointment/<str:hid>/', views.reject_appointment, name='reject_appointment'),
     path('delete-appointment/<str:hid>/',views.delete_appointment,name='delete_appointment'),
     path('bulk-delete-appointments/', views.bulk_delete_appointments, name='bulk_delete_appointments'),
     

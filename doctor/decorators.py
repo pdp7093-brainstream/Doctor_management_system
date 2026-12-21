@@ -31,7 +31,8 @@ def role_required(required_role):
             except InnerMember.DoesNotExist:
                 return _redirect_without_member(request)
 
-            if member.role != required_role:
+            allowed_roles = required_role if isinstance(required_role, (tuple, list, set)) else (required_role,)
+            if member.role not in allowed_roles:
 
                 if member.role == 'biller':
                     return redirect('billing:bill_list')

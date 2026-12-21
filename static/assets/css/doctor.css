@@ -2300,6 +2300,43 @@ body .btn-clear::before,body .btn-clear::after{display:none !important;content:n
     .doctor-header .hdr-right { display: flex !important; visibility: visible !important; }
     .doctor-header #toggleSidebar { display: none; }
 }
+
+/* Prescription state pills on appointment lists */
+.status-badge.rx-pending {
+    background-color: #FFE0C4;
+    color: #A94600;
+}
+
+.status-badge.rx-progress {
+    background-color: rgba(13, 110, 253, 0.12);
+    color: #0d6efd;
+}
+
+.status-badge.rx-done {
+    background-color: rgba(17, 122, 21, 0.12);
+    color: var(--primary-color);
+}
+
+.status-badge.rx-pending i,
+.status-badge.rx-progress i,
+.status-badge.rx-done i {
+    margin-right: 3px;
+}
+
+.badge.status-in-visit {
+    background-color: #EEE5FA;
+    color: #6841A5;
+}
+
+.case-no-cell .case-no-plain {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font-weight: 700;
+    box-shadow: none;
+    cursor: default;
+}
 .doctor-header + .main-content,
 .doctor-header ~ .main-content,
 .doctor-header ~ .staff-card { margin-top: 0 !important; }
@@ -3031,4 +3068,12 @@ body .btn-clear::before,body .btn-clear::after{display:none !important;content:n
     .variant-card .v-per-pack .medicine-live-total,
     .variant-card .v-exp .medicine-date-hint { margin-left: calc(-100% - 12px); }
     .variant-card .v-total-preview .stock-preview { width: 100%; }
+}
+
+/* Keep sticky top bar clear of fixed sidebar on desktop */
+@media (min-width: 992px) {
+    body:not(.sidebar-collapsed) .doctor-header {
+        margin-left: var(--sidebar-width);
+        width: calc(100% - var(--sidebar-width));
+    }
 }

@@ -1,0 +1,342 @@
+/* Case Files — list and A4 builder styles */
+
+.case-files-list-page .cf-row-link {
+    cursor: pointer;
+}
+
+.case-files-builder-page .cf-visit-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 760px;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.cf-visit-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--border-light, #DCEBDC);
+    border-radius: 12px;
+    background: #fff;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cf-visit-card.is-selected {
+    border-color: #015315;
+    background: #F4FAF4;
+}
+
+.cf-visit-card.is-other-page {
+    background: #F8FAF8;
+    opacity: 0.85;
+}
+
+.cf-visit-check-wrap {
+    flex: 0 0 auto;
+    padding-top: 2px;
+}
+
+.cf-visit-body {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.cf-visit-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.cf-visit-title {
+    font-weight: 700;
+    font-size: 0.92rem;
+    color: #14281A;
+}
+
+.cf-visit-meta {
+    margin-top: 3px;
+    font-size: 0.8rem;
+    color: #5f6f63;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.cf-wont-fit-hint {
+    color: #C2560A;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.cf-visit-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.cf-page-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.cf-page-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border: 1px solid #DCEBDC;
+    border-radius: 50px;
+    background: #fff;
+    color: #344638;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.cf-page-tab:hover {
+    border-color: #015315;
+    color: #015315;
+}
+
+.cf-page-tab.active {
+    background: #015315;
+    border-color: #015315;
+    color: #fff;
+}
+
+.cf-page-tab-new {
+    border-style: dashed;
+    color: #015315;
+}
+
+.cf-meter-wrap {
+    margin-top: 12px;
+}
+
+.cf-meter-label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #344638;
+    margin-bottom: 5px;
+}
+
+.cf-meter-progress {
+    height: 8px;
+    border-radius: 999px;
+    background: #E9EFE8;
+}
+
+.cf-meter-progress .progress-bar {
+    background: #117A15;
+    transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.cf-meter-progress .progress-bar.is-high {
+    background: #FD6801;
+}
+
+.cf-a4-viewport {
+    width: 100%;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+    padding: 12px;
+    background: #EDF2EC;
+    border-radius: 12px;
+    border: 1px solid #DCEBDC;
+}
+
+.cf-a4-scale-box {
+    position: relative;
+    overflow: hidden;
+}
+
+.cf-a4-sheet {
+    position: relative;
+    width: 210mm;
+    height: 297mm;
+    background-color: #fff;
+    background-image: url('../img/letterhead_a4.jpg');
+    background-size: 210mm 297mm;
+    background-repeat: no-repeat;
+    background-position: top left;
+    transform-origin: top left;
+    box-shadow: 0 10px 30px rgba(20, 40, 26, 0.14);
+    overflow: hidden;
+}
+
+.cf-a4-body {
+    position: absolute;
+    top: 106mm;
+    bottom: 27mm;
+    left: 11mm;
+    right: 11mm;
+    overflow: hidden;
+    font-family: 'Roboto', sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.28;
+    color: #14281A;
+}
+
+.cf-a4-empty {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #7A867D;
+    font-size: 10pt;
+    text-align: center;
+    border: 1px dashed #CFE0CF;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.72);
+}
+
+.cf-box {
+    border: 1px solid #C8DBC8;
+    border-radius: 4px;
+    margin-bottom: 3mm;
+    background: rgba(255, 255, 255, 0.94);
+    overflow: hidden;
+    break-inside: avoid;
+}
+
+.cf-box:last-child {
+    margin-bottom: 0;
+}
+
+.cf-box-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.5mm 2.5mm;
+    background: #EEF6EE;
+    border-bottom: 1px solid #D8E9D8;
+    font-size: 9.5pt;
+    font-weight: 700;
+    color: #014a13;
+}
+
+.cf-box-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+    line-height: 1.25;
+}
+
+.cf-box-table th,
+.cf-box-table td {
+    padding: 1mm 2mm;
+    border-bottom: 1px solid #EDF3ED;
+    text-align: left;
+    vertical-align: top;
+}
+
+.cf-box-table thead th {
+    background: #F8FBF7;
+    color: #4A5A4E;
+    font-size: 8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.cf-box-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.cf-box-med-type {
+    color: #5B6B5E;
+    font-size: 8.5pt;
+}
+
+.cf-box-therapy {
+    padding: 1.2mm 2.5mm;
+    border-top: 1px dashed #D8E9D8;
+    background: #FAFCFA;
+    font-size: 9pt;
+    color: #263B2C;
+}
+
+/* Shared by the scaled builder preview and full-size printed sheets. */
+.cf-a4-sheet { background-image: url('../img/letterhead_a4.jpg?v=2'); }
+.cf-a4-sheet, .cf-a4-sheet * { box-sizing: border-box; }
+.cf-a4-sheet .cf-box-table { margin: 0; font-family: inherit; color: inherit; }
+.cf-box-table td, .cf-box-therapy { overflow-wrap: anywhere; }
+.cf-fields > span {
+    position: absolute;
+    bottom: calc(297mm - var(--line));
+    transform: translateY(.309em);
+    font: 600 11pt/1.4 Inter, Roboto, sans-serif;
+    font-size-adjust: .62;
+    color: #192b1d;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cf-case { left: 161mm; --line: 51mm; width: 41mm; }
+.cf-day { left: 151mm; --line: 60.3mm; }
+.cf-month { left: 164.5mm; --line: 60.3mm; }
+.cf-year { left: 185mm; --line: 60.3mm; }
+.cf-name { left: 41mm; --line: 71mm; max-width: 95mm; }
+.cf-contact { left: 36.5mm; --line: 79.3mm; }
+.cf-age { left: 162mm; --line: 71.5mm; }
+.cf-weight { left: 162mm; --line: 79.1mm; }
+.cf-page-label {
+    position: absolute;
+    top: 270mm;
+    right: 11mm;
+    font: 500 8pt/1 Roboto, sans-serif;
+    color: #40594a;
+}
+.cf-print-badge {
+    display: block;
+    font-size: 11px;
+    background: #eef6ee;
+    color: #014a13;
+    border-radius: 4px;
+    padding: 2px 5px;
+}
+.cf-print-badge.changed { background: #fff3dc; color: #864c00; }
+
+/* Keep panel table heading rules from changing the A4 preview. */
+.cf-a4-sheet .cf-a4-body .cf-box-table thead th {
+    font-size: 8pt;
+    letter-spacing: .03em;
+    color: #4a5a4e;
+}
+
+/* Keep all visit boxes below the divider, leaving 143 mm for visits. */
+.cf-a4-sheet .cf-a4-body { top: 127mm; }
+.cf-page-tab .cf-overflow-badge {
+    background: #fff0e5;
+    color: #912d0b;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+.cf-meter-wrap .cf-overflow-text { color: #912d0b; font-weight: 600; }
+.case-files-builder-page .cf-a4-body.is-overflowing {
+    overflow-y: auto;
+    scrollbar-width: none;
+    outline: 1px dashed #b23a10;
+}
+
+/* Match the full-height letterhead with the lotus divider. */
+.cf-a4-sheet { background-image: url('../img/letterhead_a4.jpg?v=3'); }
+.cf-fields .cf-name { --line: 77.3mm; }
+.cf-fields .cf-contact { --line: 85.6mm; }
+.cf-fields .cf-age { --line: 77.8mm; }
+.cf-fields .cf-weight { --line: 85.4mm; }

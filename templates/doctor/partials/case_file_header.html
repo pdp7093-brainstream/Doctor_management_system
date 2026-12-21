@@ -1,0 +1,10 @@
+<header class="cf-fields">
+    <span class="cf-case">{{ patient.case_no|default:"—" }}</span>
+    <span class="cf-day">{{ print_date|date:"d" }}</span>
+    <span class="cf-month">{{ print_date|date:"m" }}</span>
+    <span class="cf-year">{{ print_date|date:"y" }}</span>
+    <span class="cf-name">{{ patient_name }}</span>
+    <span class="cf-contact">{{ patient.phone|default:"" }}</span>
+    <span class="cf-age">{{ age|default_if_none:"" }}</span>
+    <span class="cf-weight">{% if weight %}{{ weight|floatformat:"-2" }} kg{% endif %}</span>
+</header>

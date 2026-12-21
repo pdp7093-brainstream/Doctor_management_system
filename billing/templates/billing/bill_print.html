@@ -5,13 +5,14 @@
 <head>
     <meta charset="UTF-8">
     <title>Bill #{{ bill.bill_number|default_if_none:"—"|default:"—" }}</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{% static 'assets/css/bill_print.css' %}?v=3">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,700&amp;family=Roboto:wght@400;600;700&amp;family=Tiro+Devanagari+Sanskrit&amp;display=swap">
+    <link rel="stylesheet" href="{% static 'assets/css/bill_print.css' %}?v=4">
+    <script defer src="{% static 'assets/js/bill_print.js' %}?v=1"></script>
 </head>
 <body>
 
     <div class="print-btn-container no-print">
-        <button class="print-btn" onclick="window.print()">
+        <button class="print-btn" disabled onclick="window.print()">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 6 2 18 2 18 9"></polyline>
                 <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
@@ -21,201 +22,71 @@
         </button>
     </div>
 
-    <!-- Header -->
-    <div class="invoice-header">
-        <div class="clinic-brand">
-            <div class="clinic-logo-name">
-                {% if clinic.clinic_logo %}
-                <img src="{{clinic.clinic_logo.url}}" alt="Clinic Logo" style="width:45px;height:45px;border-radius:50%;object-fit:cover;">
-                {% elif clinic.logo %}
-                <img src="{{clinic.logo.url}}" alt="Clinic Logo" style="width:45px;height:45px;border-radius:50%;object-fit:cover;">
-                {% else %}
-                <span style="display:flex;align-items:center;justify-content:center;width:45px;height:45px;border-radius:50%;background:var(--primary-light);color:var(--primary-color);font-size:11px;font-weight:700;border:1.5px solid var(--primary-color);">CLINIC</span>
-                {% endif %}
-                {{clinic.clinic_name|default_if_none:"—"|default:"—"}}
+    <main>
+        <section class="page">
+            <img class="hdr" src="{% static 'assets/img/letterhead_header.png' %}" alt="">
+            <img class="wm" src="{% static 'assets/img/letterhead_logo.png' %}" alt="">
+            <div class="body">
+                <div class="top">
+                    <div class="meta">
+                        Bill No. <b>{{ bill.bill_number }}</b><br>
+                        Date <b>{{ bill.bill_date|date:"d M Y" }}</b><br>
+                        {{ bill.created_at|date:"l, h:i A" }}
+                    </div>
+                    <div class="r">
+                        <h1 class="title">Invoice</h1>
+                        <span class="badge {{ bill.payment_status }}">● {% if bill.payment_status == 'partial' %}Partially paid{% else %}{{ bill.get_payment_status_display }}{% endif %}</span>
+                    </div>
+                </div>
+                <div class="parties">
+                    <div>
+                        <div class="lbl">Billed to</div>
+                        <div class="pname">{{ patient_name|default:"—" }}</div>
+                        {{ phone|default:"—" }}<br>Case No. <b>{{ case_no|default:"—" }}</b>
+                    </div>
+                    <div class="r">
+                        <div class="lbl">Consultant</div>
+                        <b>{{ consultant }}</b><br>B.A.M.S · Nadi Vaidya<br>
+                        Reg No: {{ registration|default:"GB-I-17840" }}
+                    </div>
+                </div>
+                <table>
+                    <thead>
+                        <tr><th>#</th><th>Description</th><th class="r">Rate</th><th class="c">Qty</th><th class="r">Amount</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for name, detail, rate, qty, amount in rows %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td>{{ name }}{% if detail %} <span class="kind">· {{ detail }}</span>{% endif %}</td>
+                            <td class="r">{{ rate|invoice_money }}</td>
+                            <td class="c">{{ qty }}</td>
+                            <td class="r">{{ amount|invoice_money }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <div class="summary">
+                    <div class="line"></div>
+                    <div class="foot">
+                        <div class="ty">Thank You!<small>Wishing you good health — <span lang="sa">आरोग्यं परमं भाग्यम्</span></small></div>
+                        <div class="tot">
+                            <div><span class="k">Subtotal</span><span>{{ subtotal|invoice_money }}</span></div>
+                            {% if bill.discount > 0 %}<div><span class="k">Discount</span><span>− {{ bill.discount|invoice_money }}</span></div>{% endif %}
+                            {% if bill.gst_amount > 0 %}<div><span class="k">GST</span><span>{{ bill.gst_amount|invoice_money }}</span></div>{% endif %}
+                            <div class="big"><span class="k">Total</span><span>{{ bill.total|invoice_money }}</span></div>
+                            <div><span class="k">Paid</span><span>{{ paid|invoice_money }}</span></div>
+                            {% if balance > 0 %}<div class="due"><span class="k">Balance due</span><span>{{ balance|invoice_money }}</span></div>{% endif %}
+                        </div>
+                    </div>
+                    {% if bill.payment_status != 'unpaid' and bill.payment_method %}
+                    <div class="pay">Payments: {{ bill.get_payment_method_display }}{% if paid != None %} · {{ paid|invoice_money }}{% endif %}</div>
+                    {% endif %}
+                </div>
             </div>
-            <div class="clinic-address">
-                {% if clinic.address %}
-                <div class="clinic-addr-line">{{ clinic.address|clean_address }}</div>
-                {% endif %}
-                {% if clinic.phone %}
-                <div class="clinic-meta-line">Phone: {{ clinic.phone }}</div>
-                {% endif %}
-                {% if clinic.email %}
-                <div class="clinic-meta-line">Email: {{ clinic.email }}</div>
-                {% endif %}
-            </div>
-        </div>
-        <div class="invoice-title-box">
-            <div class="invoice-title">INVOICE</div>
-            <div class="bill-number"># {{ bill.bill_number|default_if_none:"—"|default:"—" }}</div>
-        </div>
-    </div>
-
-    <!-- Details Grid -->
-    <div class="info-grid">
-        <!-- Patient -->
-        <div class="info-card" style="border-color: #015315;">
-            <h6>Patient Information</h6>
-            <div class="info-row">
-                <span class="info-label">Name</span>
-                <span class="info-value">
-                    {% with display_name=visit.appointment.family_member.name|default:visit.patient.user.get_full_name|default:visit.patient.user.username %}
-                        {{ display_name|default_if_none:"—"|default:"—" }}
-                    {% endwith %}
-                </span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Contact</span>
-                <span class="info-value">{{ visit.patient.phone|default_if_none:"—"|default:"—" }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Visit Date</span>
-                <span class="info-value">{% if visit.appointment.appointment_date %}{{ visit.appointment.appointment_date|date:"d M, Y" }}{% else %}—{% endif %}</span>
-            </div>
-        </div>
-
-        <!-- Doctor -->
-        <div class="info-card" style="border-color: #FD6801;">
-            <h6>Doctor Information</h6>
-            <div class="info-row">
-                <span class="info-label">Consulting Doctor</span>
-                <span class="info-value">{{ visit|doctor_display_name:request.user }}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Diagnosis</span>
-                <span class="info-value">{% if visit.diagnosis and visit.diagnosis|lower != "none" %}{{ visit.diagnosis }}{% else %}—{% endif %}</span>
-            </div>
-        </div>
-
-        <!-- Bill -->
-        <div class="info-card" style="border-color: #A94600;">
-            <h6>Billing Details</h6>
-            <div class="info-row">
-                <span class="info-label">Invoice Date</span>
-                <span class="info-value">{% if bill.bill_date %}{{ bill.bill_date|date:"d M, Y" }}{% else %}—{% endif %}</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Payment Method</span>
-                <span class="info-value" style="text-transform: capitalize;">{{ bill.get_payment_method_display|default_if_none:"—"|default:"—" }}</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Items Table -->
-    <div class="table-container">
-        <table>
-            <thead>
-                <tr>
-                    <th width="5%">#</th>
-                    <th width="40%">Description</th>
-                    <th width="15%">Pack Size</th>
-                    <th width="10%" class="text-right">Qty</th>
-                    <th width="15%" class="text-right">Rate (₹)</th>
-                    <th width="15%" class="text-right">Amount (₹)</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for item in bill.items.all %}
-                <tr>
-                    <td>{{ forloop.counter }}</td>
-                    <td class="item-name">
-                        {{ item.medicine_name|default_if_none:"—"|default:"—" }}
-                        {% if item.medicine_variant and item.medicine_variant.medicine.medicine_type %}
-                            <span class="item-type">({{ item.medicine_variant.medicine.medicine_type.name }})</span>
-                        {% endif %}
-                    </td>
-                    <td>{{ item.power|default_if_none:"—"|default:"—" }}</td>
-                    <td class="text-right dc-num">{{ item.quantity }}</td>
-                    <td class="text-right dc-num">₹{{ item.unit_price|floatformat:2 }}</td>
-                    <td class="text-right dc-num"><strong>₹{{ item.total_price|floatformat:2 }}</strong></td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="6" class="text-center" style="color: var(--text-muted); padding: 30px;">
-                        No medicines prescribed in this bill.
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-
-    {% if therapy_bill_items %}
-    <div class="table-container">
-        <h6>Therapy</h6>
-        <table>
-            <thead><tr><th width="5%">#</th><th>Therapy</th><th>Billing</th><th class="text-right">Sessions</th><th class="text-right">Amount (₹)</th></tr></thead>
-            <tbody>{% for item in therapy_bill_items %}<tr><td>{{ forloop.counter }}</td><td class="item-name">{{ item.therapy_name }}</td><td>{{ item.get_billing_type_display }}</td><td class="text-right dc-num">{{ item.sessions }}</td><td class="text-right dc-num"><strong>₹{{ item.amount|floatformat:2 }}</strong></td></tr>{% endfor %}</tbody>
-            <tfoot><tr><td colspan="4" class="text-right">Therapy total</td><td class="text-right dc-num">₹{{ therapy_subtotal|floatformat:2 }}</td></tr></tfoot>
-        </table>
-    </div>
-    {% endif %}
-
-    <!-- Totals Area -->
-    <div class="summary-wrapper">
-        <div class="totals-box">
-            <div class="total-row">
-                <span>Medicines</span>
-                <span class="dc-num">₹{{ medicine_subtotal|floatformat:2 }}</span>
-            </div>
-            {% if therapy_bill_items %}<div class="total-row"><span>Therapy</span><span class="dc-num">₹{{ therapy_subtotal|floatformat:2 }}</span></div>{% endif %}
-            <div class="total-row"><span>Subtotal</span><span class="dc-num">₹{{ bill.subtotal|floatformat:2 }}</span></div>
-            <div class="total-row">
-                <span>GST ({{ bill.gst_percent }}%)</span>
-                <span class="dc-num">₹{{ bill.gst_amount|floatformat:2 }}</span>
-            </div>
-            <div class="total-row">
-                <span>Consultation Fee</span>
-                <span class="dc-num">₹{{ bill.consultation_fee|floatformat:2 }}</span>
-            </div>
-            {% if bill.discount and bill.discount > 0 %}
-            <div class="total-row" style="color: #015315;">
-                <span>Discount</span>
-                <span class="dc-num">- ₹{{ bill.discount|floatformat:2 }}</span>
-            </div>
-            {% endif %}
-            <div class="total-row grand-total">
-                <span>Total Amount</span>
-                <span class="dc-num">₹{{ bill.total|floatformat:2 }}</span>
-            </div>
-            <div class="amount-words-box">
-                <span class="words-label">Amount in words:</span>
-                <span class="words-val">{{ bill.total|num_to_words }}</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Bottom Section -->
-    {% if bill.notes and bill.notes|lower != "none" %}
-    <div class="bottom-section">
-        <div class="notes-box">
-            <strong>Remarks / Notes:</strong><br>
-            {{ bill.notes }}
-        </div>
-    </div>
-    {% endif %}
-
-    <!-- Footer -->
-    <div class="invoice-footer">
-        <div class="footer-left">
-            <div class="status-wrap">
-                <span class="status-label">Payment status:</span>
-                <span class="status-badge 
-                    {% if bill.payment_status == 'paid' %}badge-paid
-                    {% elif bill.payment_status == 'partial' %}badge-partial
-                    {% else %}badge-unpaid{% endif %}">
-                    {{ bill.get_payment_status_display|default_if_none:"Unpaid"|default:"Unpaid" }}
-                </span>
-            </div>
-            <div class="footer-thankyou">Thank you for choosing {{ clinic.clinic_name|default_if_none:"our clinic"|default:"our clinic" }}.</div>
-            <div class="footer-note">This is a computer-generated invoice.</div>
-        </div>
-        <div class="footer-right">
-            <div class="signature-space"></div>
-            <div class="signatory-line">Authorised Signatory</div>
-        </div>
-    </div>
-
+            <div class="sign"><div></div>Authorised signature</div>
+            <img class="ftr" src="{% static 'assets/img/letterhead_footer.png' %}" alt="">
+        </section>
+    </main>
 </body>
 </html>

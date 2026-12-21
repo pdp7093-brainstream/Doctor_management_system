@@ -93,6 +93,7 @@
         <a class="appt-tab{% if status == 'completed' %} active{% endif %}{% if not appointment_status_counts.completed and status != 'completed' %} appt-tab-empty{% endif %}" href="{% querystring status='completed' %}"{% if status == 'completed' %} aria-current="page"{% endif %}>Completed <span>{{ appointment_status_counts.completed|default:0 }}</span></a>
         <a class="appt-tab{% if status == 'cancelled' %} active{% endif %}{% if not appointment_status_counts.cancelled and status != 'cancelled' %} appt-tab-empty{% endif %}" href="{% querystring status='cancelled' %}"{% if status == 'cancelled' %} aria-current="page"{% endif %}>Cancelled <span>{{ appointment_status_counts.cancelled|default:0 }}</span></a>
         <a class="appt-tab{% if status == 'confirmed' %} active{% endif %}{% if not appointment_status_counts.confirmed and status != 'confirmed' %} appt-tab-empty{% endif %}" href="{% querystring status='confirmed' %}"{% if status == 'confirmed' %} aria-current="page"{% endif %}>Confirmed <span>{{ appointment_status_counts.confirmed|default:0 }}</span></a>
+        {% if not is_biller %}<a class="appt-tab{% if status == 'to_see' %} active{% endif %}{% if not to_see_count and status != 'to_see' %} appt-tab-empty{% endif %}" href="{% querystring status='to_see' %}"{% if status == 'to_see' %} aria-current="page"{% endif %}>To See <span>{{ to_see_count }}</span></a>{% endif %}
     </nav>
 
     <!-- Filters Card -->
@@ -127,6 +128,7 @@
                             <option value="cancelled" {% if status == 'cancelled' %}selected{% endif %}>Cancelled</option>
                             <option value="confirmed" {% if status == 'confirmed' %}selected{% endif %}>Confirmed</option>
                             <option value="completed" {% if status == 'completed' %}selected{% endif %}>Completed</option>
+                            {% if not is_biller %}<option value="to_see" {% if status == 'to_see' %}selected{% endif %}>To See</option>{% endif %}
                         </select>
                     </div>
                 </div>
@@ -156,9 +158,9 @@
                 {% if page_obj %}<span class="appt-mobile-total">{{ page_obj.paginator.count }} total</span>{% endif %}
             </div>
             <div class="d-flex align-items-center gap-3">
-                <button id="bulkDeleteBtn" class="btn btn-sm btn-danger d-none" onclick="bulkDeleteAppointments()">
+                {% if not is_biller %}<button id="bulkDeleteBtn" class="btn btn-sm btn-danger d-none" onclick="bulkDeleteAppointments()">
                     <i class="bi bi-trash"></i> Delete Selected (<span id="selectedCount">0</span>)
-                </button>
+                </button>{% endif %}
                 {% if page_obj %}
                 <span class="badge bg-light text-primary">{{ page_obj.paginator.count }} total</span>
                 {% endif %}
@@ -170,9 +172,9 @@
                 <table class="table table-hover mb-0 table-cards" style="min-width:820px; width:100%;">
                     <thead>
                         <tr>
-                            <th style="width: 40px; text-align: center;">
+                            {% if not is_biller %}<th style="width: 40px; text-align: center;">
                                 <input type="checkbox" class="form-check-input" id="selectAllAppointments" aria-label="Select">
-                            </th>
+                            </th>{% endif %}
                             <th>Patient</th>
                             <th>Relation</th>
                             <th>Booked By</th>
@@ -185,9 +187,9 @@
                     <tbody id="tableBody">
                         {% for appointment in appointments %}
                         <tr{% if appointment.appointment_date < today %} class="is-past"{% endif %}>
-                            <td class="text-center" data-label="Select">
+                            {% if not is_biller %}<td class="text-center" data-label="Select">
                                 <input type="checkbox" class="form-check-input appointment-checkbox" value="{{ appointment.id|hid }}">
-                            </td>
+                            </td>{% endif %}
                             <!-- Patient Name -->
                             <td data-label="Patient">
                                 <div class="appt-person">
@@ -225,11 +227,7 @@
                                 </span>
                                 {% endif %}
                                 {% with booked_by_user=appointment.booked_by|default:appointment.patient.user %}
-                                {% if appointment.family_member %}
-                                    {% if booked_by_user.get_full_name != appointment.family_member.name %}<span class="appt-mobile-booker mobile-only"> · Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}</span>{% endif %}
-                                {% elif booked_by_user.get_full_name != appointment.patient.user.get_full_name %}
-                                    <span class="appt-mobile-booker mobile-only"> · Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}</span>
-                                {% endif %}
+                                <span class="appt-mobile-booker mobile-only"> · Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}</span>
                                 {% endwith %}
                             </td>
 
@@ -248,7 +246,7 @@
 
                             <td data-label="Date" style="font-size:0.9rem;">
                                 <span class="appt-desktop-date desktop-only">{{ appointment.appointment_date }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span>
-                                <span class="appt-mobile-date mobile-only"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ appointment.appointment_date|date:"M j, Y" }} · {{ appointment.time_slot|time:"h:i A" }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span>
+                                <span class="appt-mobile-meta mobile-only"><span class="appt-meta-date"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ appointment.appointment_date|date:"d M Y" }} · {{ appointment.time_slot|time:"h:i A" }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span><span class="appt-meta-relation">{% if appointment.family_member %}<span class="badge bg-primary bg-opacity-10 text-primary" style="font-weight:600; font-size:0.78rem;">{{ appointment.family_member.relation }}</span>{% else %}<span class="badge bg-success bg-opacity-10 text-success" style="font-weight:600; font-size:0.78rem;">Self</span>{% endif %}</span>{% with booked_by_user=appointment.booked_by|default:appointment.patient.user %}<span class="appt-meta-booker">Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}</span>{% endwith %}</span>
                             </td>
                             <td class="desktop-only" data-label="Time" style="font-size:0.9rem;">{{ appointment.time_slot|time:"h:i A" }}</td>
 
@@ -258,32 +256,48 @@
                                 <span class="badge badge-pending bg-warning bg-opacity-25 text-warning"
                                     style="font-weight:600;">Pending</span>
                                 {% elif appointment.status == 'confirmed' %}
-                                <span class="badge status-confirmed bg-info bg-opacity-25 text-info"
-                                    style="font-weight:600;">Confirmed</span>
+                                    {% if appointment.rx_state == 'in_progress' %}<span class="badge status-in-visit"><i class="bi bi-pencil" aria-hidden="true"></i> In Visit</span>
+                                    {% else %}<span class="badge status-confirmed bg-info bg-opacity-25 text-info" style="font-weight:600;">Confirmed</span>{% endif %}
                                 {% elif appointment.status == 'cancelled' %}
                                 <span class="badge status-cancelled bg-danger bg-opacity-25 text-danger"
                                     style="font-weight:600;">Cancelled</span>
                                 {% elif appointment.status == 'completed' %}
                                 <span class="badge status-completed bg-success bg-opacity-25 text-success"
                                     style="font-weight:600;">Completed</span>
+                                {% elif appointment.status == 'missed' %}
+                                <span class="badge status-cancelled bg-danger bg-opacity-25 text-danger" style="font-weight:600;">Missed</span>
                                 {% endif %}
                             </td>
 
                             <!-- Action -->
                             <td class="text-end" data-label="Action">
                                 <div class="action-btns">
+                                    {% if appointment.status == 'pending' %}
+                                    <button type="button" class="btn-act btn-act-view appointment-confirm-btn" data-confirm-appointment data-url="{% url 'appointment:confirm_appointment' appointment.id|hid %}" title="Confirm" aria-label="Confirm"><i class="bi bi-check-lg"></i><span class="mobile-action-label" style="display:none;">Confirm</span></button>
+                                    <button type="button" class="btn-act btn-act-delete appointment-reject-btn" data-reject-appointment data-url="{% url 'appointment:reject_appointment' appointment.id|hid %}" title="Reject" aria-label="Reject"><i class="bi bi-x-lg"></i><span class="mobile-action-label" style="display:none;">Reject</span></button>
+                                    {% endif %}
+                                    <a href="{% url 'appointment:appointment_detail' appointment.id|hid %}" class="btn-act btn-act-view" title="View appointment" aria-label="View appointment"><i class="bi bi-eye"></i><span class="mobile-action-label" style="display:none;">View</span></a>
+                                    {% if not is_biller %}
+                                    {% if appointment.status == 'confirmed' and appointment.rx_state == 'pending' %}
                                     <a href="{% url 'appointment:start_visit' appointment.id|hid %}"
-                                        class="btn-act btn-act-view" title="View" aria-label="View">
-                                        <i class="bi bi-eye"></i>
+                                        class="btn-act btn-act-view" title="Start Visit" aria-label="Start Visit">
+                                        <i class="bi bi-play-fill"></i><span class="mobile-action-label" style="display:none;">Start Visit</span>
                                     </a>
+                                    {% elif appointment.rx_state == 'in_progress' %}
+                                    <a href="{% url 'appointment:prescription' appointment.rx_visit.id|hid %}" class="btn-act btn-act-view" title="Continue" aria-label="Continue"><i class="bi bi-pencil-square"></i><span class="mobile-action-label" style="display:none;">Continue</span></a>
+                                    {% elif appointment.status == 'completed' %}
+                                    <a href="{% url 'appointment:print_prescription' appointment.rx_visit.id|hid %}" class="btn-act btn-act-view" title="View Rx" aria-label="View Rx" target="_blank" rel="noopener"><i class="bi bi-file-earmark-medical"></i><span class="mobile-action-label" style="display:none;">View Rx</span></a>
+                                    <a href="{% url 'appointment:prescription' appointment.rx_visit.id|hid %}" class="btn-act btn-act-view" title="Edit Rx" aria-label="Edit Rx"><i class="bi bi-pencil-square"></i><span class="mobile-action-label" style="display:none;">Edit Rx</span></a>
+                                    {% endif %}
                                     <form action="{% url 'appointment:delete_appointment' appointment.id|hid %}"
                                         method="POST" class="m-0">
                                         {% csrf_token %}
                                         <button type="button" class="btn-act btn-act-delete delete-btn"
                                             title="Delete" aria-label="Delete">
-                                            <i class="bi bi-trash"></i>
+                                            <i class="bi bi-trash"></i><span class="mobile-action-label" style="display:none;">Delete</span>
                                         </button>
                                     </form>
+                                    {% endif %}
                                 </div>
                             </td>
 
@@ -336,6 +350,20 @@
     </div>
 
 </main>
+<div class="modal fade" id="confirmAppointmentModal" tabindex="-1" aria-labelledby="confirmAppointmentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="confirmAppointmentModalLabel">Confirm appointment</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">Confirm this appointment?</div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" id="confirmAppointmentSubmit">Confirm</button></div>
+    </div></div>
+</div>
+<div class="modal fade" id="rejectAppointmentModal" tabindex="-1" aria-labelledby="rejectAppointmentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="rejectAppointmentModalLabel">Reject appointment</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body"><label for="appointmentRejectReason" class="form-label">Reason (at least 5 characters)</label><textarea id="appointmentRejectReason" class="form-control" minlength="5" required rows="3"></textarea><div class="invalid-feedback">Enter a reason with at least 5 characters.</div></div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-danger" id="rejectAppointmentSubmit">Reject</button></div>
+    </div></div>
+</div>
 <script src="{% static 'assets/js/manage_appointment.js' %}?v={% now 'U' %}"></script>
 <script>
     (() => {

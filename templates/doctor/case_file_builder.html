@@ -1,0 +1,172 @@
+{% extends "doctor/main.html" %}
+{% load static %}
+{% load hashid_tags %}
+{% block title %}Case File — {{ patient.user.get_full_name|default:patient.user.username }}{% endblock %}
+{% block page_title %}Case File Builder{% endblock %}
+{% block extra_css %}
+<link href="{% static 'assets/css/case_files.css' %}?v=5" rel="stylesheet">
+{% endblock %}
+{% block content %}
+<main class="main-content case-files-builder-page" id="mainContent">
+    <div class="page-head mb-4">
+        <div>
+            <h2 class="page-title">{{ patient.user.get_full_name|default:patient.user.username }}</h2>
+            <p class="page-subtitle">
+                Case No: <strong class="dc-mono">{{ patient.case_no|default:"—" }}</strong>
+                {% if patient.phone %} &middot; {{ patient.phone }}{% endif %}
+            </p>
+        </div>
+        <div class="page-btn-group">
+            <button type="button" class="btn-page btn-page-outline" id="cfPrintPage" disabled>Print page</button>
+            <button type="button" class="btn-page btn-page-primary" id="cfPrintAll"
+                    data-url="{% url 'case_files:print_all' patient_hid %}" disabled>Download Case File</button>
+            <a href="{% url 'doctor:view_patient' 'main' patient_hid %}" class="btn-page btn-page-outline">
+                <i class="bi bi-person"></i> Patient Profile
+            </a>
+            <a href="{% url 'case_files:list' %}" class="btn-page btn-page-outline">
+                <i class="bi bi-arrow-left"></i> All Case Files
+            </a>
+        </div>
+    </div>
+
+    <div id="caseFileBuilderApp"
+         data-patient="{{ patient_hid }}"
+         data-save-url="{{ save_url }}"
+         data-active-page="{{ active_page_number }}">
+        <form id="caseFileCsrfForm" hidden>{% csrf_token %}</form>
+
+        <div class="row g-4 align-items-start">
+            <!-- Left column: Completed visits (newest first) -->
+            <div class="col-lg-5">
+                <div class="dc-card">
+                    <div class="dc-card-header justify-content-between">
+                        <h3 class="dc-card-title">
+                            <i class="bi bi-journal-medical"></i> Completed Visits
+                            <span class="dc-count">{{ visits_newest_first|length }}</span>
+                        </h3>
+                    </div>
+                    <div class="dc-card-body">
+                        {% if visits_newest_first %}
+                        <div class="cf-visit-list" id="cfVisitList">
+                            {% for visit in visits_newest_first %}
+                            <div class="cf-visit-card{% if visit.page_number == active_page_number %} is-selected{% elif visit.page_number %} is-other-page{% endif %}"
+                                 data-visit-id="{{ visit.id }}"
+                                 data-visit-no="{{ visit.visit_no }}"
+                                 data-page-number="{{ visit.page_number|default:'' }}">
+                                <div class="cf-visit-check-wrap">
+                                    <input type="checkbox"
+                                           class="form-check-input cf-visit-checkbox"
+                                           id="cfVisitCheck{{ visit.id }}"
+                                           value="{{ visit.id }}"
+                                           {% if visit.page_number == active_page_number %}checked{% endif %}
+                                           {% if visit.page_number and visit.page_number != active_page_number %}disabled{% endif %}
+                                           aria-label="Include Visit {{ visit.visit_no }}">
+                                </div>
+                                <div class="cf-visit-body">
+                                    <div class="cf-visit-title-row">
+                                        <label for="cfVisitCheck{{ visit.id }}" class="cf-visit-title mb-0">
+                                            {{ visit.date_display }} &middot; Visit {{ visit.visit_no }}
+                                        </label>
+                                        <span class="dc-badge green cf-visit-page-badge"{% if not visit.page_number or visit.page_number == active_page_number %} hidden{% endif %}>
+                                            {% if visit.page_number %}On Page {{ visit.page_number }}{% endif %}
+                                        </span>
+                                    </div>
+                                    <div class="cf-visit-meta">
+                                        <span>{{ visit.medicine_count }} medicine{{ visit.medicine_count|pluralize }}</span>
+                                        {% if visit.therapy_line %}
+                                        <span>&middot; Therapy</span>
+                                        {% endif %}
+                                        <span class="cf-wont-fit-hint" hidden>won't fit</span>
+                                    </div>
+                                    <div class="cf-visit-actions">
+                                        <a href="{{ visit.view_url }}" target="_blank" class="btn btn-sm btn-outline-secondary">
+                                            <i class="bi bi-eye"></i> View
+                                        </a>
+                                        <a href="{{ visit.print_url }}" target="_blank" class="btn btn-sm btn-outline-success">
+                                            <i class="bi bi-printer"></i> Print
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        {% else %}
+                        <div class="dc-empty">
+                            <i class="bi bi-journal-x"></i>
+                            <p class="mb-0">No completed visits with a prescription yet.</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right column: Page tabs, meter, Save & live A4 preview -->
+            <div class="col-lg-7">
+                <div class="dc-card">
+                    <div class="dc-card-header justify-content-between">
+                        <div class="cf-page-tabs" id="cfPageTabs" role="tablist" aria-label="Case file pages">
+                            {% for p in pages_data %}
+                            <button type="button"
+                                    class="cf-page-tab{% if p.page_number == active_page_number %} active{% endif %}"
+                                    data-page-number="{{ p.page_number }}">
+                                Page {{ p.page_number }}
+                                {% if p.badge %}<span class="cf-print-badge{% if p.changed %} changed{% endif %}">{{ p.badge }}</span>{% endif %}
+                            </button>
+                            {% empty %}
+                            <button type="button" class="cf-page-tab active" data-page-number="1">
+                                Page 1
+                            </button>
+                            {% endfor %}
+                            <button type="button" class="cf-page-tab cf-page-tab-new" id="cfNewPageBtn">
+                                + New page
+                            </button>
+                        </div>
+                        <button type="button" class="btn-page btn-page-primary" id="cfSavePageBtn">
+                            <i class="bi bi-check2-circle"></i> Save Page
+                        </button>
+                    </div>
+
+                    <div class="dc-card-body">
+                        <div class="cf-meter-wrap mb-3">
+                            <div class="cf-meter-label-row">
+                                <span id="cfMeterLabel">Page 0% used</span>
+                                <span class="dc-muted small" id="cfActivePageInfo">Page {{ active_page_number }}</span>
+                            </div>
+                            <div class="progress cf-meter-progress" role="progressbar" aria-label="Page space used" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                                <div class="progress-bar" id="cfMeterBar"></div>
+                            </div>
+                        </div>
+
+                        <div class="cf-a4-viewport" id="cfA4Viewport">
+                            <div class="cf-a4-scale-box" id="cfA4ScaleBox">
+                                <div class="cf-a4-sheet" id="cfA4Sheet">
+                                    {% include "doctor/partials/case_file_header.html" %}
+                                    <div class="cf-page-label" data-case="{{ patient.case_no|default:'—' }}"></div>
+                                    <div class="cf-a4-body" id="cfA4Body">
+                                        {% for box in initial_boxes %}
+                                            {% include "doctor/partials/case_file_box.html" with box=box %}
+                                        {% empty %}
+                                        <div class="cf-a4-empty">
+                                            <span>Select completed visits on the left to preview them on this A4 page.</span>
+                                        </div>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% for box in visits_newest_first %}
+    <template id="cfBox{{ box.id }}">{% include "doctor/partials/case_file_box.html" with box=box %}</template>
+    {% endfor %}
+    {{ visits_json|json_script:"caseFileVisitsData" }}
+    {{ pages_json|json_script:"caseFilePagesData" }}
+</main>
+{% endblock %}
+{% block page_scripts %}
+<script src="{% static 'assets/js/case_files_builder.js' %}?v=3"></script>
+{% endblock %}

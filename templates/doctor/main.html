@@ -19,7 +19,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Cormorant+Garamond:wght@600;700&family=Tiro+Devanagari+Sanskrit&display=swap" rel="stylesheet">
-    <link href="{% static 'assets/css/doctor.css' %}?v=63" rel="stylesheet">
+    <link href="{% static 'assets/css/doctor.css' %}?v=66" rel="stylesheet">
     <link href="{% static 'assets/css/sweetalert.css' %}" rel="stylesheet">
     {% block extra_css %}{% endblock %}
 
@@ -107,7 +107,7 @@
         }
     </style>
     <link href="{% static 'assets/css/dashboard-mobile.css' %}?v=48" rel="stylesheet">
-    <link href="{% static 'assets/css/components.css' %}?v=2" rel="stylesheet">
+    <link href="{% static 'assets/css/components.css' %}?v=8" rel="stylesheet">
 </head>
 
 <body data-user-initials="{{ request.user.get_full_name|default:request.user.username|slice:':1'|upper }}">
@@ -128,264 +128,109 @@
             </div>
         </div>
         <ul class="sidebar-menu">
-            <!-- Doctor only -->
             {% if request.user.innermember.role == 'doctor' %}
-            <!-- Dashboard (for both roles) -->
+            <li class="nav-section">Daily Work</li>
             <li>
                 <a href="{% url 'doctor:dashboard' %}" class="{% if '/dashboard' in request.path %}active{% endif %}">
-                    <i class="bi bi-house-fill"></i>
-                    <span>Dashboard</span>
+                    <i class="bi bi-house-fill"></i><span>Dashboard</span>
                 </a>
             </li>
-
             <li>
-                <a href="{% url 'appointment:manage_appointments' %}"
-                    class="{% if '/manage_appointments' in request.path %}active{% endif %}">
-                    <i class="bi bi-calendar-check-fill"></i>
-                    <span>Appointments</span>
+                <a href="{% url 'appointment:manage_appointments' %}" class="{% if '/manage_appointments' in request.path %}active{% endif %}">
+                    <i class="bi bi-calendar-check-fill"></i><span>Appointments</span>
                 </a>
             </li>
-
             <li>
-                <a href="{% url 'doctor:manage_leaves' %}"
-                    class="{% if '/leaves' in request.path %}active{% endif %}">
-                    <i class="bi bi-calendar-x"></i>
-                    <span>Leaves</span>
-                </a>
-            </li>
-
-            <li>
-                <a href="{% url 'doctor:old_data_upload' %}"
-                    class="{% if '/old-data' in request.path %}active{% endif %}">
-                    <i class="bi bi-file-earmark-arrow-up"></i>
-                    <span>Old Data</span>
-                </a>
-            </li>
-
-            <li>
-                <a href="#"
-                    class="menu-toggle {% if 'patient' in request.path %}expanded{% endif %}">
-                    <div class="menu-toggle-label">
-                        <i class="bi bi-people-fill"></i>
-                        <span>Patients</span>
-                    </div>
+                <a href="#" class="menu-toggle {% if 'patient' in request.path %}expanded{% endif %}">
+                    <div class="menu-toggle-label"><i class="bi bi-people-fill"></i><span>Patients</span></div>
                     <i class="arrow-icon"></i>
                 </a>
                 <ul class="submenu {% if 'patient' in request.path %}active{% endif %}">
-                    <li>
-                        <a href="{% url 'doctor:add_patient' %}"
-                            class="{% if request.resolver_match.url_name == 'add_patient' %}active{% endif %}">
-                            <i class="bi bi-plus-circle"></i>
-                            <span>Add Patient</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{% url 'doctor:manage_patients' %}"
-                            class="{% if request.resolver_match.url_name == 'manage_patients' %}active{% endif %}">
-                            <i class="bi bi-pencil-square"></i>
-                            <span>Manage Patients</span>
-                        </a>
-                    </li>
-                </ul>
-            </li>
-
-            <li>
-                <a href="#"
-                    class="menu-toggle {% if '/medicine' in request.path %}expanded{% endif %}">
-                    <div class="menu-toggle-label">
-                        <i class="bi bi-capsule"></i>
-                        <span>Medicine Store</span>
-                        <span class="sidebar-low-stock-badge" id="sidebarLowStockBadge">0</span>
-                    </div>
-                    <i class="arrow-icon"></i>
-                </a>
-                <ul class="submenu {% if '/medicine' in request.path %}active{% endif %}">
-                    <li>
-                        <a href="{% url 'medicine:manage_medicine' %}"
-                            class="{% if request.resolver_match.url_name == 'manage_medicine' %}active{% endif %}">
-                            <i class="bi bi-list-ul"></i>
-                            <span>Manage Medicine</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{% url 'medicine:medicine_types' %}"
-                            class="{% if request.resolver_match.url_name == 'medicine_types' %}active{% endif %}">
-                            <i class="bi bi-tags"></i>
-                            <span>Medicine Types</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{% url 'medicine:low_stock' %}"
-                            class="{% if request.resolver_match.url_name == 'low_stock' %}active{% endif %}" style="color:#FFB27A;">
-                            <i class="bi bi-exclamation-triangle"></i>
-                            <span>Low Stock Alert</span>
-                            <span id="sidebarLowStockCount" class="sidebar-low-stock-count">0</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{% url 'medicine:vendor_list' %}"
-                            class="{% if request.resolver_match.url_name == 'vendor_list' %}active{% endif %}">
-                            <i class="bi bi-truck"></i>
-                            <span>Vendors</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{% url 'medicine:purchase_list' %}"
-                            class="{% if request.resolver_match.url_name == 'purchase_list' %}active{% endif %}">
-                            <i class="bi bi-cart-plus"></i>
-                            <span>Purchases</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="{% url 'medicine:import_medicine' %}"
-                            class="{% if request.resolver_match.url_name == 'import_medicine' %}active{% endif %}">
-                            <i class="bi bi-file-earmark-excel"></i>
-                            <span>Import Medicine</span>
-                        </a>
-                    </li>
+                    <li><a href="{% url 'doctor:add_patient' %}" class="{% if request.resolver_match.url_name == 'add_patient' %}active{% endif %}"><i class="bi bi-plus-circle"></i><span>Add Patient</span></a></li>
+                    <li><a href="{% url 'doctor:manage_patients' %}" class="{% if request.resolver_match.url_name == 'manage_patients' %}active{% endif %}"><i class="bi bi-pencil-square"></i><span>Manage Patients</span></a></li>
                 </ul>
             </li>
             <li>
-                <a href="{% url 'doctor:staff' %}" class="{% if '/staff' in request.path %}active{% endif %}">
-                    <i class="bi bi-person-lines-fill"></i>
-                    <span>Staff</span>
+                <a href="{% url 'case_files:list' %}" class="{% if '/case-files' in request.path %}active{% endif %}">
+                    <i class="bi bi-folder2-open"></i><span>Case Files</span>
                 </a>
             </li>
-             <!-- Export $ Archieve  -->
             <li>
-                <a href="#" class="menu-toggle {% if '/reports' in request.path %}expanded{% endif %}">
-                    <div class="menu-toggle-label">
-                        <i class="bi bi-archive-fill"></i>
-                        <span>Reports & Archive</span>
-                    </div>
-                    <i class="arrow-icon"></i>
-                </a>
-
-                <ul class="submenu {% if '/reports' in request.path %}active{% endif %}">
-
-                    <li>
-                        <a href="{% url 'reports_archive:export_data' %}" class="{% if request.resolver_match.url_name == 'export_data' %}active{% endif %}">
-                            <i class="bi bi-bar-chart-fill"></i>
-                            <span>Export Data</span>
-                        </a>
-                    </li>
-
-                    <li>
-                        <a href="{% url 'reports_archive:archive_records' %}" class="{% if request.resolver_match.url_name == 'archive_records' %}active{% endif %}">
-                            <i class="bi bi-file-earmark-zip"></i>
-                            <span>Archive Records</span>
-                        </a>
-                    </li>
-
-                    <li>
-                        <a href="{% url 'reports_archive:archived_appointments' %}" class="{% if request.resolver_match.url_name == 'archived_appointments' %}active{% endif %}">
-                            <i class="bi bi-calendar-x"></i>
-                            <span>Archived Appointments</span>
-                        </a>
-                    </li>
-
-                    <li>
-                        <a href="{% url 'reports_archive:archived_bills' %}" class="{% if request.resolver_match.url_name == 'archived_bills' %}active{% endif %}">
-                            <i class="bi bi-receipt-cutoff"></i>
-                            <span>Archived Bills</span>
-                        </a>
-                    </li>
-
-                    <li>
-                        <a href="{% url 'reports_archive:archived_expenses' %}" class="{% if request.resolver_match.url_name == 'archived_expenses' %}active{% endif %}">
-                            <i class="bi bi-wallet2"></i>
-                            <span>Archived Expenses</span>
-                        </a>
-                    </li>
-                   
-
-                </ul>
-            </li>
-            {% endif %}
-
-            <li>
-                <a href="#" class="menu-toggle {% if '/doctor/therapies' in request.path %}expanded{% endif %}">
-                    <div class="menu-toggle-label"><i class="bi bi-droplet-half"></i><span>Therapy</span></div>
-                    <i class="arrow-icon"></i>
-                </a>
+                <a href="#" class="menu-toggle {% if '/doctor/therapies' in request.path %}expanded{% endif %}"><div class="menu-toggle-label"><i class="bi bi-droplet-half"></i><span>Therapy</span></div><i class="arrow-icon"></i></a>
                 <ul class="submenu {% if '/doctor/therapies' in request.path %}active{% endif %}">
-                    {% if request.user.innermember.role == 'doctor' %}
-                    <li><a href="{% url 'doctor:therapy:therapy_list' %}" class="{% if request.resolver_match.url_name == 'therapy_list' %}active{% endif %}"><i class="bi bi-list-ul"></i><span>Manage Therapies</span></a></li>
-                    {% endif %}
                     <li><a href="{% url 'doctor:therapy:therapy_sessions' %}" class="{% if request.resolver_match.url_name == 'therapy_sessions' %}active{% endif %}"><i class="bi bi-calendar2-check"></i><span>Therapy Sessions</span></a></li>
                 </ul>
             </li>
 
-            <!-- Expenses  -->
+            <li class="nav-section">Money</li>
             <li>
-                <a href="#"
-                    class="menu-toggle {% if '/expenses' in request.path %}expanded{% endif %}">
-                    <div class="menu-toggle-label">
-                        <i class="bi bi-cash-stack"></i>
-                        <span>Expenses</span>
-                    </div>
-                    <i class="arrow-icon"></i>
+                <a href="{% url 'billing:bill_list' %}" class="{% if 'billing' in request.path %}active{% endif %}"><i class="bi bi-receipt"></i><span>Billing</span></a>
+            </li>
+            <li>
+                <a href="#" class="menu-toggle {% if '/expenses' in request.path %}expanded{% endif %}">
+                    <div class="menu-toggle-label"><i class="bi bi-cash-stack"></i><span>Expenses</span></div><i class="arrow-icon"></i>
                 </a>
-
                 <ul class="submenu {% if '/expenses' in request.path %}active{% endif %}">
-
-                    <li>
-                        <a href="{% url 'expenses:expense_list' %}" class="{% if request.resolver_match.url_name == 'expense_list' %}active{% endif %}">
-                            <i class="bi bi-list-ul"></i>
-                            <span>All Expenses</span>
-                        </a>
-                    </li>
-
-                    <li>
-                        <a href="{% url 'expenses:add_expense' %}" class="{% if request.resolver_match.url_name == 'add_expense' %}active{% endif %}">
-                            <i class="bi bi-plus-circle"></i>
-                            <span>Add Expense</span>
-                        </a>
-                    </li>
-                    {% if request.user.innermember.role == 'doctor' %}
-                    <li>
-                        <a href="{% url 'expenses:category_list' %}" class="{% if request.resolver_match.url_name == 'category_list' %}active{% endif %}">
-                            <i class="bi bi-tags"></i>
-                            <span>Expense Categories</span>
-                        </a>
-                    </li>
-
-                    <li>
-                        <a href="{% url 'expenses:pending_expenses' %}" class="{% if request.resolver_match.url_name == 'pending_expenses' %}active{% endif %}">
-                            <i class="bi bi-clock-history"></i>
-                            <span>Pending Approval</span>
-                        </a>
-                    </li>
-                    {% endif %}
-
+                    <li><a href="{% url 'expenses:expense_list' %}" class="{% if request.resolver_match.url_name == 'expense_list' %}active{% endif %}"><i class="bi bi-list-ul"></i><span>All Expenses</span></a></li>
+                    <li><a href="{% url 'expenses:add_expense' %}" class="{% if request.resolver_match.url_name == 'add_expense' %}active{% endif %}"><i class="bi bi-plus-circle"></i><span>Add Expense</span></a></li>
+                    <li><a href="{% url 'expenses:category_list' %}" class="{% if request.resolver_match.url_name == 'category_list' %}active{% endif %}"><i class="bi bi-tags"></i><span>Expense Categories</span></a></li>
+                    <li><a href="{% url 'expenses:pending_expenses' %}" class="{% if request.resolver_match.url_name == 'pending_expenses' %}active{% endif %}"><i class="bi bi-clock-history"></i><span>Pending Approval</span></a></li>
                 </ul>
             </li>
-            <!-- Billing (for both roles) -->
+
+            <li class="nav-section">Pharmacy</li>
             <li>
-                <a href="{% url 'billing:bill_list' %}" class="{% if 'billing' in request.path %}active{% endif %}">
-                    <i class="bi bi-receipt"></i>
-                    <span>Billing</span>
+                <a href="#" class="menu-toggle {% if '/medicine' in request.path %}expanded{% endif %}">
+                    <div class="menu-toggle-label"><i class="bi bi-capsule"></i><span>Medicine Store</span><span class="sidebar-low-stock-badge" id="sidebarLowStockBadge">0</span></div><i class="arrow-icon"></i>
                 </a>
+                <ul class="submenu {% if '/medicine' in request.path %}active{% endif %}">
+                    <li><a href="{% url 'medicine:manage_medicine' %}" class="{% if request.resolver_match.url_name == 'manage_medicine' %}active{% endif %}"><i class="bi bi-list-ul"></i><span>Manage Medicine</span></a></li>
+                    <li><a href="{% url 'medicine:medicine_types' %}" class="{% if request.resolver_match.url_name == 'medicine_types' %}active{% endif %}"><i class="bi bi-tags"></i><span>Medicine Types</span></a></li>
+                    <li><a href="{% url 'medicine:low_stock' %}" class="{% if request.resolver_match.url_name == 'low_stock' %}active{% endif %}" style="color:#FFB27A;"><i class="bi bi-exclamation-triangle"></i><span>Low Stock Alert</span><span id="sidebarLowStockCount" class="sidebar-low-stock-count">0</span></a></li>
+                    <li><a href="{% url 'medicine:vendor_list' %}" class="{% if request.resolver_match.url_name == 'vendor_list' %}active{% endif %}"><i class="bi bi-truck"></i><span>Vendors</span></a></li>
+                    <li><a href="{% url 'medicine:purchase_list' %}" class="{% if request.resolver_match.url_name == 'purchase_list' %}active{% endif %}"><i class="bi bi-cart-plus"></i><span>Purchases</span></a></li>
+                    <li><a href="{% url 'medicine:import_medicine' %}" class="{% if request.resolver_match.url_name == 'import_medicine' %}active{% endif %}"><i class="bi bi-file-earmark-excel"></i><span>Import Medicine</span></a></li>
+                </ul>
             </li>
 
-            {% if request.user.innermember.role == 'doctor' %}
+            <li class="nav-section">Clinic</li>
+            <li><a href="{% url 'doctor:manage_leaves' %}" class="{% if '/leaves' in request.path %}active{% endif %}"><i class="bi bi-calendar-x"></i><span>Leaves</span></a></li>
+            <li><a href="{% url 'doctor:old_data_upload' %}" class="{% if '/old-data' in request.path %}active{% endif %}"><i class="bi bi-file-earmark-arrow-up"></i><span>Old Data</span></a></li>
             <li>
-                <a href="{% url 'doctor:feedback_list' %}" class="{% if '/feedback' in request.path %}active{% endif %}">
-                    <i class="bi bi-chat-heart"></i>
-                    <span>Patient Feedback</span>
-                </a>
+                <a href="#" class="menu-toggle {% if '/reports' in request.path %}expanded{% endif %}"><div class="menu-toggle-label"><i class="bi bi-archive-fill"></i><span>Reports &amp; Archive</span></div><i class="arrow-icon"></i></a>
+                <ul class="submenu {% if '/reports' in request.path %}active{% endif %}">
+                    <li><a href="{% url 'reports_archive:export_data' %}" class="{% if request.resolver_match.url_name == 'export_data' %}active{% endif %}"><i class="bi bi-bar-chart-fill"></i><span>Export Data</span></a></li>
+                    <li><a href="{% url 'reports_archive:archive_records' %}" class="{% if request.resolver_match.url_name == 'archive_records' %}active{% endif %}"><i class="bi bi-file-earmark-zip"></i><span>Archive Records</span></a></li>
+                    <li><a href="{% url 'reports_archive:archived_appointments' %}" class="{% if request.resolver_match.url_name == 'archived_appointments' %}active{% endif %}"><i class="bi bi-calendar-x"></i><span>Archived Appointments</span></a></li>
+                    <li><a href="{% url 'reports_archive:archived_bills' %}" class="{% if request.resolver_match.url_name == 'archived_bills' %}active{% endif %}"><i class="bi bi-receipt-cutoff"></i><span>Archived Bills</span></a></li>
+                    <li><a href="{% url 'reports_archive:archived_expenses' %}" class="{% if request.resolver_match.url_name == 'archived_expenses' %}active{% endif %}"><i class="bi bi-wallet2"></i><span>Archived Expenses</span></a></li>
+                </ul>
             </li>
-            {% endif %}
-
+            <li><a href="{% url 'doctor:feedback_list' %}" class="{% if '/feedback' in request.path %}active{% endif %}"><i class="bi bi-chat-heart"></i><span>Patient Feedback</span></a></li>
+            <li><a href="{% url 'doctor:staff' %}" class="{% if '/staff' in request.path %}active{% endif %}"><i class="bi bi-person-lines-fill"></i><span>Staff</span></a></li>
             {% if request.user.innermember.is_owner %}
-            <li class="mt-auto">
-                <a href="{% url 'clinic:settings' %}" class="{% if 'settings' in request.path %}active{% endif %}">
-                    <i class="bi bi-gear-fill"></i>
-                    <span>Settings</span>
-                </a>
-            </li>
+            <li><a href="{% url 'clinic:settings' %}" class="{% if 'settings' in request.path %}active{% endif %}"><i class="bi bi-gear-fill"></i><span>Settings</span></a></li>
             {% endif %}
 
+            {% elif request.user.innermember.role == 'biller' %}
+            <li class="nav-section">Daily Work</li>
+            <li><a href="{% url 'appointment:manage_appointments' %}" class="{% if '/manage_appointments' in request.path %}active{% endif %}"><i class="bi bi-calendar-check-fill"></i><span>Appointments</span></a></li>
+            <li>
+                <a href="#" class="menu-toggle {% if '/doctor/therapies' in request.path %}expanded{% endif %}"><div class="menu-toggle-label"><i class="bi bi-droplet-half"></i><span>Therapy</span></div><i class="arrow-icon"></i></a>
+                <ul class="submenu {% if '/doctor/therapies' in request.path %}active{% endif %}">
+                    <li><a href="{% url 'doctor:therapy:therapy_sessions' %}" class="{% if request.resolver_match.url_name == 'therapy_sessions' %}active{% endif %}"><i class="bi bi-calendar2-check"></i><span>Therapy Sessions</span></a></li>
+                </ul>
+            </li>
+            <li class="nav-section">Money</li>
+            <li><a href="{% url 'billing:bill_list' %}" class="{% if 'billing' in request.path %}active{% endif %}"><i class="bi bi-receipt"></i><span>Billing</span></a></li>
+            <li>
+                <a href="#" class="menu-toggle {% if '/expenses' in request.path %}expanded{% endif %}"><div class="menu-toggle-label"><i class="bi bi-cash-stack"></i><span>Expenses</span></div><i class="arrow-icon"></i></a>
+                <ul class="submenu {% if '/expenses' in request.path %}active{% endif %}">
+                    <li><a href="{% url 'expenses:expense_list' %}" class="{% if request.resolver_match.url_name == 'expense_list' %}active{% endif %}"><i class="bi bi-list-ul"></i><span>All Expenses</span></a></li>
+                    <li><a href="{% url 'expenses:add_expense' %}" class="{% if request.resolver_match.url_name == 'add_expense' %}active{% endif %}"><i class="bi bi-plus-circle"></i><span>Add Expense</span></a></li>
+                </ul>
+            </li>
+            {% endif %}
         </ul>
     </aside>
 
@@ -412,18 +257,17 @@
                 <div class="user-info dropdown-toggle" id="profileDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false" style="cursor: pointer; display: flex; align-items: center; gap: 10px;">
                     <div class="user-avatar hdr-avatar overflow-hidden rounded-circle d-flex align-items-center justify-content-center" id="headerProfileAvatar"
                     style="width: 40px; height: 40px; background: linear-gradient(135deg, #117A15, #015315); border: 2px solid #FD6801; color: white; font-weight: bold;">
-                        {% if request.user.innermember.profile_picture %}
-                            <img src="{{ request.user.innermember.profile_picture.url }}" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
+                        {% if staff_profile_picture %}
+                            <img src="{{ staff_profile_picture.url }}" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
                         {% else %}
-                            {{ request.user.get_full_name|default:request.user.username|slice:":1"|upper }}
+                            {{ staff_display_name|slice:":1"|upper }}
                         {% endif %}
                     </div>
                     <span class="hdr-user-copy">
                         <span class="hdr-user-name">
-                            {% firstof clinic.doctor_name request.user.username as hdr_user_name %}
-                            {% if request.user.innermember.role == 'doctor' and hdr_user_name|slice:":2"|lower != 'dr' %}Dr {% endif %}{{ hdr_user_name }}
+                            {% if request.user.innermember.role == 'doctor' and staff_display_name|slice:":2"|lower != 'dr' %}Dr {% endif %}{{ staff_display_name }}
                         </span>
-                        <span class="hdr-user-role">{% if request.user.innermember.role == 'doctor' %}Doctor{% else %}Staff{% endif %}</span>
+                        <span class="hdr-user-role">{{ staff_role_label }}</span>
                     </span>
                 </div>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 mt-2" aria-labelledby="profileDropdown">

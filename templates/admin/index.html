@@ -1,0 +1,64 @@
+{% extends "admin/base.html" %}
+{% load i18n unfold %}
+
+{% block title %}
+    {% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}
+{% endblock %}
+
+{% block branding %}
+    {% include "unfold/helpers/site_branding.html" %}
+{% endblock %}
+
+{% block content %}
+    <div class="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        {% for card in kpi_cards %}
+            {% component "unfold/components/card.html" with href=card.link class="h-full min-w-0" %}
+                <div class="flex items-start justify-between gap-2">
+                    <span class="truncate whitespace-nowrap text-sm font-medium text-font-default-light dark:text-font-default-dark">{{ card.title }}</span>
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-default bg-primary-50 text-primary-700 dark:bg-primary-400/10 dark:text-primary-300">
+                        <span class="material-symbols-outlined md-24" aria-hidden="true">{{ card.icon }}</span>
+                    </span>
+                </div>
+                <div class="mt-4 text-2xl font-semibold tracking-tight text-font-important-light dark:text-font-important-dark">{{ card.value }}</div>
+                {% if card.detail %}<div class="mt-1 text-sm text-font-subtle-light dark:text-font-subtle-dark">{{ card.detail }}</div>{% endif %}
+            {% endcomponent %}
+        {% endfor %}
+    </div>
+
+    <div class="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">
+        {% component "unfold/components/card.html" with title="Today's appointments" class="min-w-0" %}
+            <div class="mb-4 flex justify-end">
+                {% component "unfold/components/button.html" with href=today_appointments_link %}View all{% endcomponent %}
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead><tr class="border-b border-base-200 text-left text-font-subtle-light dark:border-base-800 dark:text-font-subtle-dark">
+                        <th class="px-3 py-2">Time</th><th class="px-3 py-2">Patient</th><th class="px-3 py-2">Case No.</th><th class="px-3 py-2">Status</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for row in today_appointment_rows %}
+                            <tr class="border-b border-base-100 last:border-0 dark:border-base-800">
+                                <td class="whitespace-nowrap px-3 py-3">{{ row.time }}</td>
+                                <td class="px-3 py-3">{{ row.patient }}</td>
+                                <td class="whitespace-nowrap px-3 py-3 font-semibold">{{ row.case_no }}</td>
+                                <td class="px-3 py-3"><span class="inline-flex rounded-default px-2 py-1 text-xs font-medium {{ row.status_class }}">{{ row.status }}</span></td>
+                            </tr>
+                        {% empty %}
+                            <tr><td class="px-3 py-6 text-center text-font-subtle-light dark:text-font-subtle-dark" colspan="4">No appointments today.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endcomponent %}
+
+        {% component "unfold/components/card.html" with title="Quick actions" class="min-w-0" %}
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {% for action in quick_actions %}
+                    {% component "unfold/components/button.html" with href=action.link class="w-full justify-start" %}
+                        <span class="material-symbols-outlined md-18 me-2 align-middle" aria-hidden="true">{{ action.icon }}</span>{{ action.title }}
+                    {% endcomponent %}
+                {% endfor %}
+            </div>
+        {% endcomponent %}
+    </div>
+{% endblock %}

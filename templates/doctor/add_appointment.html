@@ -97,9 +97,9 @@
                         </label>
                         <input type="date" class="form-control" id="id_appointment_date"
                                name="appointment_date" required>
-                        <div class="date-chips" aria-label="Quick appointment dates">
-                            <button type="button" class="date-chip" data-day-offset="0">Today</button>
-                            <button type="button" class="date-chip" data-day-offset="1">Tomorrow</button>
+                        <div class="date-chips d-flex flex-wrap gap-2 mt-2" aria-label="Quick appointment dates">
+                            <button type="button" class="date-chip btn btn-sm btn-outline-success rounded-pill px-3" data-day-offset="0">Today</button>
+                            <button type="button" class="date-chip btn btn-sm btn-outline-success rounded-pill px-3" data-day-offset="1">Tomorrow</button>
                         </div>
                         <div class="invalid-feedback">Please select a date.</div>
                     </div>
@@ -169,7 +169,7 @@
                 <button type="submit" form="appointmentForm" class="btn-page btn-page-primary summary-submit-btn" id="summarySubmitBtn" disabled>
                     <i class="bi bi-check2-circle"></i> Schedule Appointment
                 </button>
-                <div class="summary-submit-hint" id="summarySubmitHint">Select patient, date and time to continue</div>
+                <div class="summary-submit-hint small text-muted text-center mt-2 mb-0" id="summarySubmitHint">Select patient, date and time to continue</div>
             </aside>
         </div>
     </div>

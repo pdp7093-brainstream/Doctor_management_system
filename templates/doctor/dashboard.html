@@ -60,7 +60,7 @@
     <!-- Today's Appointments Table -->
     <div class="table-section">
         <h3 class="table-title">
-            <i class="bi bi-calendar-event"></i> Today's Appointments
+            <i class="bi bi-calendar-event"></i> Today's Appointments — {{ rx_done_today }} of {{ total }} done
         </h3>
         <div class="table-cards-wrap" style="overflow-x:auto; width:100%; display:block;">
             <table class="table table-custom table-cards" style="min-width:750px; width:100%;">
@@ -139,38 +139,41 @@
 
                         <!-- Status -->
                         <td data-label="Status">
-                            <span class="status-badge appointment-status status-{{ appointment.status|lower }}">
-                                {{ appointment.status|capfirst }}
-                            </span>
+                            {% if appointment.status == 'pending' %}<span class="badge badge-pending bg-warning bg-opacity-25 text-warning">Pending</span>
+                            {% elif appointment.status == 'confirmed' %}{% if appointment.rx_state == 'in_progress' %}<span class="badge status-in-visit"><i class="bi bi-pencil" aria-hidden="true"></i> In Visit</span>{% else %}<span class="badge status-confirmed bg-info bg-opacity-25 text-info">Confirmed</span>{% endif %}
+                            {% elif appointment.status == 'completed' %}<span class="badge status-completed bg-success bg-opacity-25 text-success">Completed</span>
+                            {% elif appointment.status == 'cancelled' %}<span class="badge status-cancelled bg-danger bg-opacity-25 text-danger">Cancelled</span>
+                            {% elif appointment.status == 'missed' %}<span class="badge status-cancelled bg-danger bg-opacity-25 text-danger">Missed</span>{% endif %}
                         </td>
+
 
                         <!-- Action -->
                         <td class="text-end" data-label="Action">
                             <div class="action-btns">
-                                {% if appointment.status == 'pending' %}
+                                {% if appointment.status == 'confirmed' and appointment.rx_state == 'pending' %}
                                 <a href="{% url 'appointment:start_visit' appointment.id|hid %}" class="btn-act btn-act-view btn-start-visit" title="Start Visit" aria-label="Start Visit">
                                     <i class="bi bi-play-fill"></i>
                                 </a>
-                                <button type="button" class="btn-act btn-act-delete btn-cancel-appointment" title="Cancel" aria-label="Cancel"
-                                    data-url="{% url 'doctor:cancel_appointment' appointment.id|hid %}">
-                                    <i class="bi bi-x-lg"></i>
-                                </button>
-                                {% elif appointment.status == 'completed' %}
-                                <a href="{% url 'appointment:start_visit' appointment.id|hid %}" class="btn-act btn-act-view" title="View" aria-label="View">
-                                    <i class="bi bi-eye"></i>
+                                {% elif appointment.rx_state == 'in_progress' %}
+                                <a href="{% url 'appointment:prescription' appointment.rx_visit.id|hid %}" class="btn-act btn-act-view" title="Continue" aria-label="Continue">
+                                    <i class="bi bi-pencil-square"></i>
                                 </a>
-                                {% else %}
-                                <button type="button" class="btn-act btn-act-delete" title="Cancelled" aria-label="Cancelled" disabled>
-                                    <i class="bi bi-x-lg"></i>
-                                </button>
+                                {% elif appointment.status == 'completed' %}
+                                <a href="{% url 'appointment:print_prescription' appointment.rx_visit.id|hid %}" class="btn-act btn-act-view" title="View Rx" aria-label="View Rx" target="_blank" rel="noopener">
+                                    <i class="bi bi-file-earmark-medical"></i>
+                                </a>
+                                <a href="{% url 'appointment:prescription' appointment.rx_visit.id|hid %}" class="btn-act btn-act-view" title="Edit Rx" aria-label="Edit Rx">
+                                    <i class="bi bi-pencil-square"></i>
+                                </a>
                                 {% endif %}
+                                <a href="{% url 'appointment:appointment_detail' appointment.id|hid %}" class="btn-act btn-act-view" title="View appointment" aria-label="View appointment"><i class="bi bi-eye"></i></a>
                             </div>
                         </td>
 
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="6">
+                        <td colspan="5">
                             <div class="dash-empty">
                                 <i class="bi bi-calendar2-heart"></i>
                                 <p>No appointments today</p>
@@ -185,5 +188,5 @@
     </div>
 
 </main>
-<script src="{% static 'assets/js/doctor_dashboard.js' %}"></script>
+<script src="{% static 'assets/js/doctor_dashboard.js' %}?v=2"></script>
 {% endblock %}

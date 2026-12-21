@@ -1,0 +1,38 @@
+<article class="cf-box" data-visit-id="{{ box.id }}">
+    <header class="cf-box-head">
+        <span>{{ box.date_display }} &middot; Visit {{ box.visit_no }}</span>
+        <span>{{ box.medicine_count }} med{{ box.medicine_count|pluralize }}</span>
+    </header>
+    {% if box.medicines %}
+    <table class="cf-box-table">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>Medicine</th>
+                <th>Dose M-A-E-N</th>
+                <th>Timing / Anupan</th>
+                <th>Duration</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for med in box.medicines %}
+            <tr>
+                <td>{{ med.num }}</td>
+                <td>
+                    <strong>{{ med.name }}</strong>
+                    {% if med.type_strength %}
+                    <span class="cf-box-med-type">({{ med.type_strength }})</span>
+                    {% endif %}
+                </td>
+                <td>{{ med.dose }}</td>
+                <td>{{ med.timing_anupan }}</td>
+                <td>{{ med.duration }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+    {% if box.therapy_line %}
+    <div class="cf-box-therapy"><strong>Therapy:</strong> {{ box.therapy_line }}</div>
+    {% endif %}
+</article>

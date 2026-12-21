@@ -1,3 +1,1 @@
-from django.contrib import admin
-
-# Register your models here.
+"""This app contains no models to register in Django admin."""

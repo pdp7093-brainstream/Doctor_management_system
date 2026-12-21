@@ -1042,3 +1042,21 @@ class ImportCaseNumbersTests(TestCase):
         send_invite.assert_not_called()
 
 
+class AutomaticPatientCaseNumberTests(TestCase):
+    def test_patient_save_generates_unique_case_numbers_and_preserves_existing_value(self):
+        first_user = User.objects.create_user(username='case-auto-one')
+        first_patient = first_user.patient
+        second_user = User.objects.create_user(username='case-auto-two')
+        second_patient = second_user.patient
+
+        self.assertTrue(first_patient.case_no)
+        self.assertTrue(second_patient.case_no)
+        self.assertNotEqual(first_patient.case_no, second_patient.case_no)
+
+        original_case_no = first_patient.case_no
+        first_patient.phone = '9876543210'
+        first_patient.save()
+        first_patient.refresh_from_db()
+        self.assertEqual(first_patient.case_no, original_case_no)
+
+

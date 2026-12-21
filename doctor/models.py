@@ -111,3 +111,54 @@ def _delete_user_with_inner_member(sender, instance, **kwargs):
         pass
 
 
+class CaseFilePage(models.Model):
+    patient = models.ForeignKey(
+        'accounts.Patient',
+        on_delete=models.CASCADE,
+        related_name='case_file_pages',
+    )
+    page_number = models.PositiveIntegerField()
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_case_file_pages',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    last_printed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ('patient', 'page_number')
+        ordering = ['page_number']
+
+    def __str__(self):
+        return f"Case File {self.patient_id} - Page {self.page_number}"
+
+
+class CaseFileEntry(models.Model):
+    page = models.ForeignKey(
+        CaseFilePage,
+        on_delete=models.CASCADE,
+        related_name='entries',
+    )
+    visit = models.OneToOneField(
+        'appointment.Visit',
+        on_delete=models.CASCADE,
+        related_name='case_file_entry',
+    )
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = [
+            'visit__appointment__appointment_date',
+            'visit__appointment__time_slot',
+            'visit__id',
+        ]
+
+    def __str__(self):
+        return f"Page {self.page.page_number} - Visit {self.visit_id}"
+
+
+

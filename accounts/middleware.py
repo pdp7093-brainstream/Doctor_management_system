@@ -9,7 +9,7 @@ from doctor.models import InnerMember
 
 class RoleRedirectMiddleware:
     AUTH_URLS = {('', 'login'), ('', 'signup'), ('doctor', 'login'), ('doctor', 'register')}
-    STAFF_NAMESPACES = {'doctor', 'medicine', 'billing', 'expenses', 'reports_archive', 'clinic'}
+    STAFF_NAMESPACES = {'doctor', 'medicine', 'billing', 'expenses', 'reports_archive', 'clinic', 'case_files'}
     PATIENT_APPOINTMENT_URLS = {
         'appointment',
         'get_slots',

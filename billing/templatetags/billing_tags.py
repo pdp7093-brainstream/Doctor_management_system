@@ -122,3 +122,14 @@ def money(value):
     if paise:
         return f"{sign}₹{int_str}.{paise:02d}"
     return f"{sign}₹{int_str}"
+
+
+@register.filter
+def invoice_money(value):
+    """Use Indian digit grouping and always show paise on printed invoices."""
+    if value is None:
+        return '—'
+    amount = Decimal(str(value))
+    whole, paise = f'{abs(amount):.2f}'.split('.')
+    sign = '−' if amount < 0 else ''
+    return f'{sign}₹{_indian_grouping(whole)}.{paise}'

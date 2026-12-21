@@ -37,6 +37,7 @@ urlpatterns = [
     path('clinic/', include(('clinic.urls', 'clinic'), namespace='clinic')),
     path('expenses/', include(('expenses.urls', 'expenses'), namespace='expenses')),
     path('reports/', include('reports_archive.urls', namespace='reports_archive')),
+    path('case-files/', include(('doctor.case_file_urls', 'case_files'), namespace='case_files')),
 
     # Serve static & media files (works with both DEBUG=True and DEBUG=False)
     re_path(r'^static/(?P<path>.*)$', serve, {'document_root': settings.STATICFILES_DIRS[0]}),

@@ -1,213 +1,93 @@
 {% load static %}
-{% load billing_tags %}
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>Prescription - {{ visit.patient.user.get_full_name }}</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="{% static 'assets/css/prescription_print.css' %}?v=3">
+    <meta charset="utf-8">
+    <title>Prescription – {{ patient_name }}</title>
+    <link rel="stylesheet" href="{% static 'assets/css/prescription_print.css' %}?v=9">
+    <script defer src="{% static 'assets/js/prescription_print.js' %}?v=3"></script>
 </head>
-<body>
-
-    <div class="print-btn-container">
-        <button class="print-btn" onclick="window.print()">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="6 9 6 2 18 2 18 9"></polyline>
-                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
-                <rect x="6" y="14" width="12" height="8"></rect>
-            </svg>
-            Print Prescription
-        </button>
-    </div>
-
-    <!-- Header -->
-    <div class="invoice-header">
-        <div class="clinic-brand">
-            <div class="clinic-logo-name">
-                {% if clinic.logo %}
-                <img src="{{clinic.logo.url}}" alt="Clinic Logo" style="width:45px;height:45px;border-radius:50%;object-fit:cover;">
-                {% else %}
-                <span style="display:flex;align-items:center;justify-content:center;width:45px;height:45px;border-radius:50%;background:var(--primary-light);color:var(--primary-color);font-size:11px;font-weight:700;border:1.5px solid var(--primary-color);">CLINIC</span>
+<body class="rx">
+    <form class="rx-controls" method="post">
+        {% if can_fill_print_fields %}
+        {% csrf_token %}
+        <span>Before printing:</span>
+        <label>Weight (kg) <input id="weight" name="weight_kg" type="number" min="0.01" max="9999.99" step="0.01" value="{{ visit.weight_kg|floatformat:'-2u' }}"></label>
+        <label>Next visit <input id="next" name="next_visit_date" type="date" value="{{ visit.next_visit_date|date:'Y-m-d' }}"></label>
+        <button type="submit" id="save-fields">Save visit details</button>
+        <output role="status"></output>
+        {% endif %}
+        <label><input id="paper" type="checkbox"> Print on pre-printed letterhead paper</label>
+        <button type="button" class="print-btn" disabled>Print prescription</button>
+    </form>
+    <main>
+        <section class="rx-page">
+            <span class="rx-case" aria-label="Case No.">{{ patient_record.case_no|default:'—' }}</span>
+            <span class="rx-day">{{ rx_date|date:"d" }}</span>
+            <span class="rx-month">{{ rx_date|date:"m" }}</span>
+            <span class="rx-year">{{ rx_date|date:"y" }}</span>
+            <span class="rx-name">{{ patient_name }}</span>
+            <span class="rx-contact">{{ patient_contact }}</span>
+            <span class="rx-age">{{ age|default_if_none:'' }}</span>
+            <span class="rx-weight">{% if visit.weight_kg %}{{ visit.weight_kg|floatformat:"-2" }} kg{% endif %}</span>
+            <div class="rx-body">
+                {% if visit.symptoms %}<div class="rx-short"><b>Symptoms</b> {{ visit.symptoms }}</div>{% endif %}
+                {% if visit.diagnosis %}<div class="rx-short"><b>Diagnosis</b> {{ visit.diagnosis }}</div>{% endif %}
+                {% if prescription_items %}
+                <table>
+                    <thead><tr><th>#</th><th>Medicine</th><th>Dose <small>(M - A - E - N)</small></th><th>Timing</th><th>Duration</th><th>Qty</th></tr></thead>
+                    <tbody>
+                    {% for item in prescription_items %}
+                    {% if item.medicine_variant.medicine.name %}
+                    <tr class="rx-item">
+                        <td class="rx-number"></td>
+                        <td><b>{{ item.medicine_variant.medicine.name }}</b><small>{{ item.medicine_variant.medicine.medicine_type.name }} {{ item.medicine_variant.power }}</small></td>
+                        <td><span class="rx-dose" data-dosage="{{ item.dosage }}">{{ item.dose_parts|join:" - " }}</span>
+                            <small class="rx-label">{{ item.print_meal|default:"" }}</small>
+                        </td>
+                        <td>{{ item.print_times }}{% if item.anupana %}<small class="rx-label rx-with">{{ item.anupana }}</small>{% endif %}</td>
+                        <td>{{ item.days }} day{{ item.days|pluralize }}</td>
+                        <td>{{ item.print_qty }}</td>
+                    </tr>
+                    {% if item.notes and item.notes|lower != "example" %}<tr><td colspan="6"><span class="rx-number"></span> · {{ item.notes }}</td></tr>{% endif %}
+                    {% endif %}
+                    {% endfor %}
+                    </tbody>
+                </table>
                 {% endif %}
-                {{clinic.clinic_name}}
-            </div>
-            <div class="clinic-address">
-                {% if clinic.address %}<div class="clinic-addr-line">{{ clinic.address|clean_address }}</div>{% endif %}
-                {% if clinic.phone %}<div class="clinic-meta-line">Phone: {{ clinic.phone }}</div>{% endif %}
-                {% if clinic.email %}<div class="clinic-meta-line">Email: {{ clinic.email }}</div>{% endif %}
-            </div>
-        </div>
-        <div class="invoice-title-box">
-            <div class="invoice-title">PRESCRIPTION</div>
-            <div class="bill-number">Date: {% if visit.appointment %}{{ visit.appointment.appointment_date|date:"d M, Y" }}{% else %}{{ visit.created_at|date:"d M, Y" }}{% endif %}</div>
-        </div>
-    </div>
-
-    <!-- Details Grid -->
-    <div class="info-grid">
-        <!-- Patient -->
-        <div class="info-card" style="border-color: #3b82f6;">
-            <h6>Patient Information</h6>
-            {% if patient_name %}
-            <div class="info-row">
-                <span class="info-label">Name</span>
-                <span class="info-value">{{ patient_name }}</span>
-            </div>
-            {% endif %}
-            {% if patient_gender %}
-            <div class="info-row">
-                <span class="info-label">Age / Gender</span>
-                <span class="info-value">{{ patient_gender|capfirst }}</span>
-            </div>
-            {% endif %}
-            {% if patient_contact %}
-            <div class="info-row">
-                <span class="info-label">Contact</span>
-                <span class="info-value">{{ patient_contact }}</span>
-            </div>
-            {% endif %}
-            <div class="info-row">
-                <span class="info-label">Case No.</span>
-                <span class="info-value">{{ patient_record.case_no|default:'—' }}</span>
-            </div>
-        </div>
-
-        <!-- Doctor -->
-        <div class="info-card" style="border-color: #10b981;">
-            <h6>Consulting Doctor</h6>
-            {% if doctor_name %}
-            <div class="info-row">
-                <span class="info-label">Name</span>
-                <span class="info-value">Dr. {{ doctor_name }}</span>
-            </div>
-            {% endif %}
-            {% if doctor_specialization %}
-            <div class="info-row">
-                <span class="info-label">Specialization</span>
-                <span class="info-value">{{ doctor_specialization }}</span>
-            </div>
-            {% endif %}
-            {% if doctor_registration_no %}
-            <div class="info-row">
-                <span class="info-label">Reg. No.</span>
-                <span class="info-value">{{ doctor_registration_no }}</span>
-            </div>
-            {% endif %}
-        </div>
-    </div>
-
-    <!-- Visit Notes -->
-    <div class="visit-notes">
-        <h6>Clinical Notes</h6>
-        {% if visit.symptoms %}
-        <div class="note-group">
-            <span class="note-label">Symptoms:</span>
-            <div class="note-text">{{ visit.symptoms }}</div>
-        </div>
-        {% endif %}
-        {% if visit.diagnosis %}
-        <div class="note-group">
-            <span class="note-label">Diagnosis:</span>
-            <div class="note-text">{{ visit.diagnosis }}</div>
-        </div>
-        {% endif %}
-        {% if visit.notes %}
-        <div class="note-group">
-            <span class="note-label">Remarks:</span>
-            <div class="note-text">{{ visit.notes }}</div>
-        </div>
-        {% endif %}
-    </div>
-
-    <!-- Items Table -->
-    <div class="table-container">
-        <table>
-            <thead>
-                <tr>
-                    <th width="5%">#</th>
-                    <th width="40%">Medicine Name</th>
-                    <th width="20%">Dosage</th>
-                    <th width="20%">Duration</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for item in prescription_items %}
-                <tr>
-                    <td>{{ forloop.counter }}</td>
-                    <td>
-                        <span class="item-name">{{ item.medicine_variant.medicine.name }}</span>
-                        <span class="item-type">{{ item.medicine_variant.medicine.medicine_type.name|default:"—" }} • {{ item.medicine_variant.power }}</span>
-                    </td>
-                    <td>
-                        <span class="dosage-badge">{{ item.dose_parts.0 }} – {{ item.dose_parts.1 }} – {{ item.dose_parts.2 }} – {{ item.dose_parts.3 }}</span>
-                        <span class="meal-timing dosage-caption">M · A · E · N</span>
-                        <span class="meal-timing">
-                            {{ item.get_sevan_kaal_display }}{% if item.anupana %} with {{ item.anupana }}{% endif %}
-                        </span>
-                        {% if item.notes %}<span class="med-notes">{{ item.notes }}</span>{% endif %}
-                    </td>
-                    <td><strong>{{ item.days }} days</strong></td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="4" class="text-center" style="color: var(--text-muted); padding: 30px;">
-                        No medicines prescribed.
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-
-    {% if prescription_therapies %}
-    <div class="table-container">
-        <h6>Therapies</h6>
-        <table>
-            <thead><tr><th>Therapy</th><th>Sessions</th><th>Frequency</th><th>Start date</th><th>Notes</th></tr></thead>
-            <tbody>
                 {% for item in prescription_therapies %}
-                <tr>
-                    <td>{{ item.therapy.name }}</td>
-                    <td>{{ item.sessions }}</td>
-                    <td>{{ item.get_frequency_display }}</td>
-                    <td>{% if item.start_date %}{{ item.start_date|date:"d M Y" }}{% else %}—{% endif %}</td>
-                    <td>{{ item.notes|default:"—" }}</td>
-                </tr>
+                <div class="rx-therapy"><b>Therapy:</b> {{ item.therapy.name }} · {{ item.sessions }} session{{ item.sessions|pluralize }} · <span class="rx-label">{{ item.get_frequency_display }}</span>{% if item.start_date %} · from {{ item.start_date|date:"d M Y" }}{% endif %}{% if item.notes %}<br>Note: {{ item.notes }}{% endif %}</div>
                 {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    {% endif %}
+                {% if visit.notes %}<div>Notes · {{ visit.notes }}</div>{% endif %}
+                {% if prescription.pathya_list %}<div>Pathya – Take · {{ prescription.pathya_list|join:", " }}</div>{% endif %}
+                {% if prescription.apathya_list %}<div>Apathya – Avoid · {{ prescription.apathya_list|join:", " }}</div>{% endif %}
+                {% if prescription.vihar %}<div>Advice · {{ prescription.vihar }}</div>{% endif %}
+                <div class="rx-next">Next visit: <b id="visit-date">{{ visit.next_visit_date|date:"d M Y"|default:"____________" }}</b></div>
+            </div>
+            <div class="rx-sign">Vaidya Mohit S. Agrawal<small>B.A.M.S · Nadi Vaidya</small></div>
+        </section>
+    </main>
+    <script>
+        // Prepare rows before the deferred pagination script measures their height.
+        const items = document.querySelectorAll('.rx-item');
+        if (!items.length) document.querySelector('.rx-body table')?.remove();
+        items.forEach((row, index) => {
+            row.querySelector('.rx-number').textContent = index + 1;
+            const note = row.nextElementSibling?.querySelector('span.rx-number');
+            if (note) note.textContent = '#' + (index + 1);
+            const dose = row.querySelector('.rx-dose');
+            const value = dose.dataset.dosage.split(' (')[0].trim();
+            if (!value.includes('-')) dose.textContent = value;
+        });
 
-    {% if prescription.pathya_list or prescription.apathya_list or prescription.vihar %}
-    <section class="advice-print">
-        <h6 class="advice-print-title">Diet &amp; Lifestyle Advice</h6>
-        {% if prescription.pathya_list or prescription.apathya_list %}
-        <div class="advice-print-columns">
-            {% if prescription.pathya_list %}<div><h6 class="pathya-title">Pathya – Take</h6><ul class="pathya-list">{% for advice in prescription.pathya_list %}<li>{{ advice }}</li>{% endfor %}</ul></div>{% endif %}
-            {% if prescription.apathya_list %}<div><h6 class="apathya-title">Apathya – Avoid</h6><ul class="apathya-list">{% for advice in prescription.apathya_list %}<li>{{ advice }}</li>{% endfor %}</ul></div>{% endif %}
-        </div>
-        {% endif %}
-        {% if prescription.vihar %}<div class="advice-print-vihar"><h6>Lifestyle advice</h6><p>{{ prescription.vihar }}</p></div>{% endif %}
-    </section>
-    {% endif %}
+        for (const field of document.querySelectorAll('.rx-label')) {
+            let label = field.textContent.trim().replaceAll('_', ' ');
+            if (field.classList.contains('rx-with') && !/^with /i.test(label)) {
+                label = 'With ' + label;
+            }
+            field.textContent = label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
+        }
 
-    <!-- Signature -->
-    <div class="signature-area">
-        <div class="signature-box">
-            <div class="signature-line"></div>
-            <div class="signature-name">Dr. {% if visit.doctor %}{{ visit.doctor.user.get_full_name|default:visit.doctor.user.username }}{% elif visit.appointment and visit.appointment.doctor %}{{ visit.appointment.doctor.user.get_full_name|default:visit.appointment.doctor.user.username }}{% elif default_doctor %}{{ default_doctor.user.get_full_name|default:default_doctor.user.username }}{% else %}N/A{% endif %}</div>
-            <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Signature / Stamp</div>
-        </div>
-    </div>
-
-    <!-- Footer -->
-    <div class="footer">
-        <div class="footer-thankyou">Wishing you a speedy recovery!</div>
-        <div>Please follow up after completing the medication course if symptoms persist.</div>
-        <div style="margin-top: 4px; color: #94a3b8;">This prescription is valid only for the patient mentioned above.</div>
-    </div>
-
+    </script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-from django.db import models
+from django.db import models, transaction
 from django.contrib.auth.models import User
 from django.db.models.signals import post_save
 from django.dispatch import receiver
@@ -23,6 +23,19 @@ class Patient(models.Model):
     invite_sent_at = models.DateTimeField(null=True, blank=True)
     case_no = models.CharField("Case No.", max_length=50, blank=True, default="", db_index=True)
 
+    def save(self, *args, **kwargs):
+        if not self.case_no:
+            with transaction.atomic():
+                sequence = CaseNumberSequence.objects.select_for_update().get(pk=1)
+                sequence.last_number += 1
+                sequence.save(update_fields=['last_number'])
+                self.case_no = f"{sequence.prefix}{sequence.last_number:0{sequence.number_width}d}"
+                update_fields = kwargs.get('update_fields')
+                if update_fields is not None:
+                    kwargs['update_fields'] = set(update_fields) | {'case_no'}
+                return super().save(*args, **kwargs)
+        return super().save(*args, **kwargs)
+
     @property
     def login_status(self):
         if self.user.has_usable_password() and self.user.email:
@@ -38,6 +51,16 @@ class Patient(models.Model):
         db_table = 'accounts_patient'
         verbose_name = 'Patient'
         verbose_name_plural = 'Patients'
+        constraints = [models.UniqueConstraint(fields=['case_no'], name='accounts_patient_case_no_uniq')]
+
+
+class CaseNumberSequence(models.Model):
+    last_number = models.PositiveBigIntegerField(default=0)
+    number_width = models.PositiveSmallIntegerField(default=1)
+    prefix = models.CharField(max_length=50, blank=True, default='')
+
+    class Meta:
+        db_table = 'accounts_casenumbersequence'
 
 
 class FamilyMember(models.Model):

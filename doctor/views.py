@@ -76,9 +76,7 @@ def update_case_no(request, person_type, hid):
         return JsonResponse({'ok': False, 'error': 'Invalid person.'}, status=404)
 
     if person_type == 'main':
-        person = Patient.objects.select_related('user').filter(pk=person_id).first()
-        exclude_patient_id = person_id
-        exclude_family_member_id = None
+        return JsonResponse({'ok': False, 'error': 'Patient case numbers are assigned automatically.'}, status=403)
     elif person_type == 'family':
         person = FamilyMember.objects.filter(pk=person_id).first()
         exclude_patient_id = None
@@ -136,6 +134,8 @@ def login_view(request):
 
             if role == 'doctor':
                 return redirect('doctor:dashboard')
+            elif role == 'biller':
+                return redirect('appointment:manage_appointments')
             else:
                 return redirect('billing:bill_list')
         else:
@@ -256,34 +256,37 @@ def logout_view(request):
 class DashboardView(View):
     def get(self, request):
         today  = timezone.localdate()
-        default_doctor = get_default_doctor()
+        doctor = request.user.innermember
+        default_doctor = doctor or get_default_doctor()
 
-        today_appointments = Appointment.objects.filter(
+        today_appointments_qs = Appointment.objects.filter(
             appointment_date=today,
             is_archived=False,
-            doctor=default_doctor,
-        ).select_related('patient__user', 'family_member', 'doctor__user', 'booked_by').order_by('time_slot') if default_doctor else Appointment.objects.none()
+        ).filter(
+            Q(doctor=doctor) | Q(doctor__isnull=True),
+        ).exclude(status='cancelled').select_related(
+            'patient__user', 'family_member', 'doctor__user', 'booked_by'
+        ).prefetch_related('visit_set').order_by('time_slot') if default_doctor else Appointment.objects.none()
 
-        today_counts = Appointment.objects.filter(
-            appointment_date=today,
-            is_archived=False,
-            doctor=default_doctor,
-        ).aggregate(
-            total=Count('id'),
-            remaining_today=Count('id', filter=Q(status='pending')),
-        ) if default_doctor else {'total': 0, 'remaining_today': 0}
+        today_appointments = list(today_appointments_qs)
+        rx_priority = {'in_progress': 0, 'pending': 1, 'done': 2, None: 3}
+        today_appointments.sort(key=lambda appointment: (rx_priority[appointment.rx_state], appointment.time_slot))
+        total_today = len(today_appointments)
+        remaining_today = sum(appointment.rx_state != 'done' for appointment in today_appointments)
         total_staff = InnerMember.objects.filter(role='biller').count()
 
         context = {
             'today_appointments'  : today_appointments,
-            'total'               : today_counts['total'],
-            'remaining_today'     : today_counts['remaining_today'],
+            'total'               : total_today,
+            'remaining_today'     : remaining_today,
+            'rx_done_today'       : total_today - remaining_today,
             'total_staff'         : total_staff,
         }
         return render(request, 'doctor/dashboard.html', context)
 
 @never_cache
 @login_required
+@role_required('doctor')
 @require_POST
 def cancel_appointment(request, hid):
     try:
@@ -326,15 +329,18 @@ def cancel_appointment(request, hid):
     appointment.save(update_fields=['status', 'cancellation_reason'])
 
     today = timezone.localdate()
-    default_doctor = get_default_doctor()
-    today_counts = Appointment.objects.filter(
+    doctor = request.user.innermember
+    today_appointments = Appointment.objects.filter(
         appointment_date=today,
         is_archived=False,
-        doctor=default_doctor,
-    ).aggregate(
-        total=Count('id'),
-        remaining_today=Count('id', filter=Q(status='pending')),
-    ) if default_doctor else {'total': 0, 'remaining_today': 0}
+    ).filter(Q(doctor=doctor) | Q(doctor__isnull=True)).exclude(
+        status='cancelled'
+    ).prefetch_related('visit_set')
+    today_rows = list(today_appointments)
+    today_counts = {
+        'total': len(today_rows),
+        'remaining_today': sum(appointment.rx_state != 'done' for appointment in today_rows),
+    }
     
     return JsonResponse({
         'success': True,
@@ -347,6 +353,7 @@ def cancel_appointment(request, hid):
 
 @never_cache
 @login_required
+@role_required('doctor')
 def billing(request):
      return render(request, 'doctor/billing.html')
 
@@ -645,22 +652,6 @@ def edit_patient(request, hid):
             phone = ''
         bld_grop  = request.POST.get('bld_grop')
         address   = request.POST.get('address')
-        case_no   = request.POST.get('case_no', '').strip()
-
-        if not case_no:
-            return render(request, 'doctor/edit_patient.html', {
-                'patient': patient,
-                'case_no_error': 'Case No. is required.',
-                'form_data': request.POST,
-            })
-
-        duplicate = _find_case_no_duplicate(case_no, exclude_patient_id=patient.pk)
-        if duplicate:
-            return render(request, 'doctor/edit_patient.html', {
-                'patient': patient,
-                'case_no_error': _case_no_duplicate_error(case_no, duplicate),
-                'form_data': request.POST,
-            })
 
         if not active_login and email:
             try:
@@ -718,7 +709,6 @@ def edit_patient(request, hid):
         patient.dob       = dob if dob else None
         patient.gender    = gender
         patient.bld_grop  = bld_grop
-        patient.case_no   = case_no
         patient.save()
 
         if request.POST.get('send_login_invite') == 'on' and not active_login and email:
@@ -775,32 +765,6 @@ def add_patient(request):
         address   = request.POST.get('address')
         parent_id = request.POST.get('parent_patient')
         relation  = request.POST.get('relation', '').strip()
-        case_no   = request.POST.get('case_no', '').strip()
-
-        if not case_no:
-            selected_parent = None
-            if parent_id:
-                selected_parent = Patient.objects.select_related('user').filter(pk=parent_id).first()
-            return render(request, 'doctor/add_patient.html', {
-                'patients': all_patients,
-                'case_no_error': 'Case No. is required.',
-                'form_data': request.POST,
-                'selected_parent': selected_parent,
-            })
-
-        duplicate = _find_case_no_duplicate(case_no)
-        if duplicate:
-            selected_parent = None
-            if request.POST.get('parent_patient'):
-                selected_parent = Patient.objects.select_related('user').filter(
-                    pk=request.POST.get('parent_patient')
-                ).first()
-            return render(request, 'doctor/add_patient.html', {
-                'patients': all_patients,
-                'case_no_error': _case_no_duplicate_error(case_no, duplicate),
-                'form_data': request.POST,
-                'selected_parent': selected_parent,
-            })
 
         if not name:
 
@@ -835,9 +799,9 @@ def add_patient(request):
                     gender   = gender or None,
                     dob      = dob or None,
                     bld_grop = bld_grop or None,
-                    case_no  = case_no,
                 )
 
+                messages.success(request, 'Patient added successfully.')
                 return redirect('doctor:manage_patients')
 
             except Patient.DoesNotExist:
@@ -893,13 +857,11 @@ def add_patient(request):
                 patient.dob      = dob or None
                 patient.gender   = gender or None
                 patient.bld_grop = bld_grop or None
-                patient.case_no  = case_no
                 patient.save()
 
             if email:
                 send_welcome_email(request, user, phone=phone, added_by_clinic=True)
-            else:
-                messages.success(request, 'Patient added.')
+            messages.success(request, 'Patient added successfully.')
             return redirect('doctor:manage_patients')
 
         except Exception as exc:

@@ -1,5 +1,6 @@
 import logging
 from django.shortcuts import render, redirect, get_object_or_404
+from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.views import View
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.utils.decorators import method_decorator
@@ -541,8 +542,11 @@ class AddBillView(LoginRequiredMixin, BillingAccessMixin, View):
 
         # create appointment and visit
         consultation_type = request.POST.get('consultation_type', 'in_person')
+        from doctor.utils import get_default_doctor
+        doctor = get_default_doctor()
         appointment = Appointment.objects.create(
             patient=patient,
+            doctor=doctor,
             appointment_date=appt_date_val,
             time_slot=appt_time_val,
             status='pending',
@@ -552,7 +556,7 @@ class AddBillView(LoginRequiredMixin, BillingAccessMixin, View):
 
         visit = Visit.objects.create(
             patient=patient,
-            doctor=None,
+            doctor=doctor,
             appointment=appointment,
             visted_status='in_progress'
         )
@@ -567,22 +571,19 @@ class DeleteBillView(LoginRequiredMixin, BillingAccessMixin, View):
     login_url = 'doctor:login'
     
     def post(self, request, hid):
+        if not InnerMember.objects.filter(user=request.user, role='doctor').exists():
+            return HttpResponseForbidden('Only doctors can delete bills.')
+
         # Accept numeric id or hashid for bill
         from appointment.views import resolve_hid
         bid = resolve_hid(hid)
 
         bill = get_object_or_404(Bill, id=bid, is_archived=False)
         bill_number = bill.bill_number
-        
-        appointment = None
-        if bill.visit and bill.visit.appointment:
-            appointment = bill.visit.appointment
-            
+
         bill.delete()
-        if appointment:
-            appointment.delete()
-            
-        messages.success(request, f'Bill {bill_number} and its associated appointment deleted successfully.')
+
+        messages.success(request, f'Bill {bill_number} deleted successfully.')
         return redirect('billing:bill_list')
 
 @method_decorator(never_cache, name='dispatch')
@@ -609,21 +610,50 @@ class PrintBillView(LoginRequiredMixin,BillingAccessMixin,View):
         else:
             bill = Bill.objects.filter(visit=visit, is_addon=False, is_archived=False).first()
 
-        # Clinic settings is a singleton managed by the clinic app.
-        settings = ClinicSettings.get()
+        if bill is None:
+            raise Http404("Bill not found")
 
-        from django.db.models import Sum
-        medicine_subtotal = bill.items.aggregate(total=Sum('total_price'))['total'] or Decimal('0')
-        therapy_subtotal = bill.therapy_items.aggregate(total=Sum('amount'))['total'] or Decimal('0')
+        from doctor.utils import get_default_doctor
+        from therapy.models import BILLING_TYPE_PACKAGE
 
+        clinic = ClinicSettings.get()
+        appointment = visit.appointment
+        family = appointment.family_member if appointment else None
+        patient = family or visit.patient
+        doctor = visit.doctor or (appointment.doctor if appointment else None)
+        consultant = doctor.user.get_full_name() if doctor else ''
+        consultant = consultant or clinic.doctor_name
+        if not consultant:
+            doctor = doctor or get_default_doctor()
+            consultant = (doctor.user.get_full_name() or doctor.user.username) if doctor else '—'
+
+        rows = []
+        if bill.consultation_fee > 0:
+            mode = appointment.get_consultation_type_display() if appointment else 'In person'
+            rows.append(('Consultation', mode.capitalize(), bill.consultation_fee, 1, bill.consultation_fee))
+        for item in bill.items.select_related('medicine_variant__medicine__medicine_type').order_by('pk'):
+            variant = item.medicine_variant
+            kind = variant.medicine.medicine_type if variant else None
+            detail = ' · '.join(filter(None, [kind.name if kind else '', item.power]))
+            rows.append((item.medicine_name, detail, item.unit_price, item.quantity, item.total_price))
+        for item in bill.therapy_items.order_by('pk'):
+            package = item.billing_type == BILLING_TYPE_PACKAGE
+            detail = f'Therapy package · {item.sessions} sessions' if package else 'Therapy session'
+            rows.append((item.therapy_name, detail, item.unit_price, 1 if package else item.sessions, item.amount))
+
+        # Partial bills store a status only. Neither payment amount can be inferred.
+        paid = {'paid': bill.total, 'unpaid': Decimal('0')}.get(bill.payment_status)
         return render(request, 'billing/bill_print.html', {
             'bill': bill,
-            'visit': visit,
-            'clinic': settings,
-            'settings': settings,
-            'medicine_subtotal': medicine_subtotal,
-            'therapy_subtotal': therapy_subtotal,
-            'therapy_bill_items': bill.therapy_items.all(),
+            'patient_name': family.name if family else patient.user.get_full_name(),
+            'phone': patient.phone or visit.patient.phone,
+            'case_no': patient.case_no,
+            'consultant': consultant,
+            'registration': clinic.registration_no,
+            'rows': rows,
+            'subtotal': bill.subtotal + bill.consultation_fee,
+            'paid': paid,
+            'balance': bill.total - paid if paid is not None else None,
         })
 
 @method_decorator(never_cache, name='dispatch')
@@ -632,9 +662,10 @@ class BulkDeleteBillView(LoginRequiredMixin, BillingAccessMixin, View):
     
     def post(self, request):
         import json
-        from django.http import JsonResponse
-        from doctor import hashid as _hashid
-        
+
+        if not InnerMember.objects.filter(user=request.user, role='doctor').exists():
+            return JsonResponse({'success': False, 'error': 'Only doctors can delete bills.'}, status=403)
+
         try:
             data = json.loads(request.body)
             bill_ids = data.get('bill_ids', [])
@@ -653,16 +684,9 @@ class BulkDeleteBillView(LoginRequiredMixin, BillingAccessMixin, View):
                 return JsonResponse({'success': False, 'error': 'Invalid bill IDs.'})
             
             bills = Bill.objects.filter(id__in=decoded_ids, is_archived=False)
-            appointments_to_delete = []
-            for b in bills:
-                if b.visit and b.visit.appointment:
-                    appointments_to_delete.append(b.visit.appointment.id)
-            
             actual_count = bills.count()
             bills.delete()
-            if appointments_to_delete:
-                Appointment.objects.filter(id__in=appointments_to_delete).delete()
-                
+
             return JsonResponse({'success': True, 'message': f'{actual_count} bill(s) deleted successfully.'})
             
         except Exception as e:

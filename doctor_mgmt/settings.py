@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 import os
+from django.templatetags.static import static
 from pathlib import Path
 import environ 
 
@@ -32,6 +33,8 @@ ALLOWED_HOSTS = []
 # Application definition
 
 INSTALLED_APPS = [
+    'unfold',
+    'unfold.contrib.filters',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -50,6 +53,78 @@ INSTALLED_APPS = [
     'reports_archive',
     'django_cleanup.apps.CleanupConfig',
 ]
+
+UNFOLD = {
+    'SITE_TITLE': 'Hitshree Admin',
+    'SITE_HEADER': 'Hitshree Admin',
+    'SITE_ICON': {
+        'light': lambda request: static('assets/img/ayurveda/hitshree-icon.png'),
+        'dark': lambda request: static('assets/img/ayurveda/hitshree-icon.png'),
+    },
+    # Unfold 0.110 prioritizes SITE_LOGO over the branded SITE_ICON/header text.
+    'SITE_LOGO': None,
+    'SITE_SYMBOL': 'spa',
+    'ENVIRONMENT': 'doctor.admin.admin_environment',
+    'DASHBOARD_CALLBACK': 'doctor.admin.dashboard_callback',
+    'COLORS': {
+        'primary': {
+            '50': 'oklch(97% 0.025 145)',
+            '100': 'oklch(93% 0.045 145)',
+            '200': 'oklch(86% 0.075 145)',
+            '300': 'oklch(75% 0.105 145)',
+            '400': 'oklch(62% 0.115 145)',
+            '500': 'oklch(48% 0.105 145)',
+            '600': 'oklch(36% 0.10 145)',
+            '700': 'oklch(30% 0.085 145)',
+            '800': 'oklch(24% 0.065 145)',
+            '900': 'oklch(18% 0.045 145)',
+            '950': 'oklch(12% 0.03 145)',
+        },
+    },
+    'SIDEBAR': {
+        'show_search': True,
+        'show_all_applications': False,
+        'navigation': [
+            {'title': 'Patients & Visits', 'collapsible': True, 'items': [
+                {'title': 'Patients', 'icon': 'personal_injury', 'link': '/admin/accounts/patient/'},
+                {'title': 'Appointments', 'icon': 'calendar_month', 'link': '/admin/appointment/appointment/'},
+                {'title': 'Visits', 'icon': 'clinical_notes', 'link': '/admin/appointment/visit/'},
+                {'title': 'Prescriptions', 'icon': 'prescriptions', 'link': '/admin/appointment/prescription/'},
+                {'title': 'Lab documents', 'icon': 'lab_profile', 'link': '/admin/appointment/labdocument/'},
+                {'title': 'Patient uploaded documents', 'icon': 'folder_shared', 'link': '/admin/appointment/patientuploadeddocument/'},
+            ]},
+            {'title': 'Pharmacy', 'collapsible': True, 'items': [
+                {'title': 'Medicines', 'icon': 'medication', 'link': '/admin/medicine/medicine/'},
+                {'title': 'Medicine types', 'icon': 'category', 'link': '/admin/medicine/medicinetype/'},
+                {'title': 'Medicine variants', 'icon': 'vaccines', 'link': '/admin/medicine/medicinevariant/'},
+                {'title': 'Purchases', 'icon': 'shopping_bag', 'link': '/admin/medicine/purchase/'},
+                {'title': 'Purchase items', 'icon': 'inventory', 'link': '/admin/medicine/purchaseitem/'},
+                {'title': 'Vendors', 'icon': 'local_shipping', 'link': '/admin/medicine/vendor/'},
+            ]},
+            {'title': 'Billing', 'collapsible': True, 'items': [
+                {'title': 'Bills', 'icon': 'receipt_long', 'link': '/admin/billing/bill/'},
+            ]},
+            {'title': 'Therapy', 'collapsible': True, 'items': [
+                {'title': 'Therapies', 'icon': 'spa', 'link': '/admin/therapy/therapy/'},
+                {'title': 'Prescribed therapies', 'icon': 'assignment', 'link': '/admin/therapy/prescriptiontherapy/'},
+                {'title': 'Therapy sessions', 'icon': 'event_available', 'link': '/admin/therapy/therapysession/'},
+                {'title': 'Therapy bill items', 'icon': 'receipt', 'link': '/admin/therapy/therapybillitem/'},
+            ]},
+            {'title': 'Expenses', 'collapsible': True, 'items': [
+                {'title': 'Expenses', 'icon': 'payments', 'link': '/admin/expenses/expense/'},
+                {'title': 'Expense categories', 'icon': 'category', 'link': '/admin/expenses/expensecategory/'},
+            ]},
+            {'title': 'Staff & Users', 'collapsible': True, 'items': [
+                {'title': 'Inner members', 'icon': 'badge', 'link': '/admin/doctor/innermember/'},
+                {'title': 'Users', 'icon': 'group', 'link': '/admin/auth/user/'},
+                {'title': 'Groups', 'icon': 'groups', 'link': '/admin/auth/group/'},
+            ]},
+            {'title': 'Settings', 'collapsible': True, 'items': [
+                {'title': 'Clinic Settings', 'icon': 'settings', 'link': '/admin/clinic/clinicsettings/'},
+            ]},
+        ],
+    },
+}
     
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',

@@ -157,10 +157,10 @@
                     <tr class="patient-row{% if not p.phone and not p.gender %} no-meta{% endif %}">
                         <td class="col-index">{{ page_obj.start_index|add:forloop.counter0 }}</td>
                         <td class="case-no-cell" data-label="Case No.">
-                            <button type="button" class="case-no-edit{% if not p.case_no %} is-empty{% endif %}" data-url="{% url 'doctor:update_case_no' p.type p.id|hid %}" aria-label="{% if p.case_no %}Edit case number{% else %}Add case number{% endif %}">
+                            <button type="button" class="{% if p.type == 'family' %}case-no-edit {% else %}case-no-plain {% endif %}{% if not p.case_no %}is-empty{% endif %}"{% if p.type == 'family' %} data-url="{% url 'doctor:update_case_no' p.type p.id|hid %}" aria-label="Edit case number"{% else %} aria-label="Case number is assigned automatically"{% endif %}>
                                 <span class="case-no-value" {% if not p.case_no %}hidden{% endif %}>{% if p.case_no %}{{ p.case_no }}{% else %}—{% endif %}</span>
-                                {% if not p.case_no %}<span class="case-no-add">+ Add</span>{% endif %}
-                                <i class="bi bi-pencil" aria-hidden="true" {% if not p.case_no %}hidden{% endif %}></i>
+                                {% if not p.case_no and p.type == 'family' %}<span class="case-no-add">+ Add</span>{% endif %}
+                                {% if p.type == 'family' %}<i class="bi bi-pencil" aria-hidden="true" {% if not p.case_no %}hidden{% endif %}></i>{% endif %}
                             </button>
                         </td>
                         <td class="col-patient-name" data-label="Name">

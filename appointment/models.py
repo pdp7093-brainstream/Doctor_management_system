@@ -101,6 +101,24 @@ class Appointment(models.Model):
         import datetime
         return self.appointment_date < datetime.date.today() and self.status in ('pending', 'confirmed')
 
+    @property
+    def rx_state(self):
+        if self.status in ('cancelled', 'missed'):
+            return None
+        visit = self.rx_visit
+        if visit is None:
+            return 'pending'
+        if visit.visted_status == 'completed' and self.status == 'completed':
+            return 'done'
+        return 'in_progress'
+
+    @property
+    def rx_visit(self):
+        prefetched_visits = getattr(self, '_prefetched_objects_cache', {}).get('visit_set')
+        if prefetched_visits is not None:
+            return max(prefetched_visits, key=lambda visit: visit.pk, default=None)
+        return Visit.objects.filter(appointment_id=self.pk).order_by('-pk').first()
+
     def __str__(self):
         return f"{self.patient.user.username} - {self.appointment_date}"
 
@@ -110,6 +128,8 @@ class Appointment(models.Model):
 
 # Visit Model 
 class Visit(models.Model):
+    weight_kg = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    next_visit_date = models.DateField(null=True, blank=True)
     patient = models.ForeignKey(Patient,on_delete=models.CASCADE)
     doctor = models.ForeignKey(InnerMember,on_delete=models.CASCADE,null=True)
     appointment = models.ForeignKey(Appointment,on_delete=models.CASCADE,null=True)

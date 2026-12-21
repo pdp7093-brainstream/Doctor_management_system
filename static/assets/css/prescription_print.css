@@ -348,3 +348,148 @@ td.text-center {
 .advice-print .apathya-list li::before { content: '✕'; color: #b91c1c; font-weight: 700; }
 .advice-print-vihar { margin-top: 8px; font-size: 13px; line-height: 1.45; }
 .advice-print-vihar p { margin: 0; white-space: pre-line; }
+
+/* A4 letterhead coordinates measured from the top left of the sheet. */
+@page { size: A4; margin: 0; }
+body.rx {
+    max-width: none;
+    padding: 0;
+    font: 11pt/1.3 Inter, Roboto, sans-serif;
+    color: #192B1D;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+.rx-page {
+    position: relative;
+    width: 210mm;
+    height: 297mm;
+    overflow: hidden;
+    background: white url("../img/letterhead_a4.jpg") no-repeat 0 0 / 210mm 297mm;
+}
+.rx-page + .rx-page { break-before: page; }
+.rx-paper .rx-page { background-image: none; }
+.rx-page > span {
+    position: absolute;
+    bottom: calc(297mm - var(--line));
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.1;
+}
+.rx-case { left: 161mm; --line: 51mm; width: 41mm; }
+.rx-day { left: 151mm; --line: 60.3mm; }
+.rx-month { left: 164.5mm; --line: 60.3mm; }
+.rx-year { left: 185mm; --line: 60.3mm; }
+.rx-name { left: 41mm; --line: 77.3mm; max-width: 95mm; }
+.rx-contact { left: 36.5mm; --line: 85.6mm; }
+.rx-age { left: 162mm; --line: 77.8mm; }
+.rx-weight { left: 162mm; --line: 85.4mm; max-width: 40mm; }
+.rx-body {
+    position: absolute;
+    inset: 127mm 11mm 27mm;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+}
+.rx-body > div { padding-bottom: 1.4mm; white-space: pre-line; }
+.rx-short { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rx table { table-layout: fixed; }
+.rx th, .rx td {
+    background: transparent;
+    font: inherit;
+    color: inherit;
+    letter-spacing: normal;
+    text-transform: none;
+    padding: 1.2mm 1mm;
+    border-bottom: .2mm solid #acb9af;
+}
+.rx th { font-weight: 600; }
+.rx th:first-child { width: 9mm; }
+.rx th:nth-child(2) { width: 49mm; }
+.rx th:nth-child(3) { width: 25mm; }
+.rx th:nth-child(5) { width: 24mm; }
+.rx th:last-child { width: 13mm; }
+.rx-sign {
+    position: absolute;
+    bottom: 27mm;
+    right: 11mm;
+    padding: 1mm 3mm 0;
+    border-top: .25mm solid;
+}
+.rx-page:has(.rx-sign) .rx-body { bottom: 44mm; }
+.rx-page + .rx-page::before {
+    content: "continued";
+    position: absolute;
+    right: 11mm;
+    top: 122mm;
+    font-size: 9pt;
+}
+@media screen {
+    body.rx { background: #edf1ee; }
+    .rx-page { margin: 5mm auto; box-shadow: 0 2px 12px #192b1d22; }
+    .rx-controls { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; padding: 16px; background: white; }
+    .rx-controls input { font: inherit; accent-color: #015315; }
+    #weight { width: 6em; }
+}
+@media print {
+    .rx-controls { display: none; }
+}
+
+/* Align the text baseline, allowing for descenders below the printed label. */
+.rx-page > span {
+    font-size: 11pt;
+    font-weight: 600;
+    transform: translateY(.25em);
+}
+.rx-age { --line: 77.3mm; }
+.rx-body { font-size: 10.5pt; }
+.rx th, .rx td { padding: 8px; }
+.rx th:first-child { width: 11mm; }
+.rx th:nth-child(2) { width: 44mm; }
+.rx th:nth-child(3) { width: 35mm; }
+.rx th:nth-child(5) { width: 25mm; }
+.rx th:last-child { width: 14mm; }
+.rx-page small {
+    display: block;
+    font-size: 9pt;
+    color: #54675a;
+    margin-top: 2px;
+}
+.rx-body > .rx-next {
+    width: fit-content;
+    margin-top: 2mm;
+    padding: 1.6mm 3mm;
+    border-radius: 1.5mm;
+    background: #eaf6ea;
+}
+.rx-sign { text-align: center; }
+.rx-page:has(.rx-sign) .rx-body { bottom: 50mm; }
+
+/* Match the letterhead's tall lowercase glyphs across fallback fonts. */
+body.rx .rx-page > span {
+    font-size: 11pt;
+    font-weight: 600;
+    font-size-adjust: .62;
+    line-height: 1.4;
+    transform: translateY(.39em);
+}
+body.rx .rx-page > :is(.rx-name, .rx-contact) {
+    bottom: calc(297mm - var(--line) - .5mm);
+}
+.rx-body table + .rx-therapy { margin-top: 4mm; }
+body.rx .rx-page > span { transform: translateY(.32em); }
+
+/* Compact A4 letterhead */
+.rx-page { background-image: url("../img/letterhead_a4.jpg?v=2"); }
+.rx-name { --line: 71.0mm; }
+.rx-contact { --line: 79.3mm; }
+.rx-age { --line: 71.5mm; }
+.rx-weight { --line: 79.1mm; }
+body.rx .rx-page > :is(.rx-name, .rx-contact, .rx-age, .rx-weight) {
+    bottom: calc(297mm - var(--line));
+    transform: translateY(.34em);
+}
+.rx-page:has(.rx-sign) .rx-body { top: 106mm; bottom: 27mm; }
+.rx-page + .rx-page::before { top: 101mm; }
+body.rx .rx-page > :is(.rx-name, .rx-contact, .rx-age, .rx-weight) {
+    transform: translateY(.309em);
+}

@@ -150,3 +150,89 @@ class BillingFlowTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, '/dashboard/')
         self.assertNotIn('Medicine One', response.content.decode())
+
+    def test_print_invoice_uses_bill_amounts_and_omits_clinical_text(self):
+        self.visit.notes = self.visit.symptoms = 'PRIVATE_VISIT_TEXT'
+        self.visit.save(update_fields=['notes', 'symptoms'])
+        bill = Bill.objects.create(
+            visit=self.visit, consultation_fee=Decimal('300'), subtotal=Decimal('120000'),
+            discount=Decimal('100'), gst_percent=Decimal('5'), payment_method='upi',
+            payment_status='unpaid', notes='PRIVATE_BILL_TEXT',
+        )
+        self.client.force_login(self.doctor_user)
+        url = reverse('billing:print_bill', args=[hashid.encode_id(self.visit.id)])
+        page = self.client.get(url)
+        for label in ['Consultation', 'In person', '₹1,20,300.00', '₹6,000.00', '₹1,26,200.00', 'Balance due']:
+            self.assertContains(page, label)
+        self.assertNotContains(page, 'PRIVATE_')
+        self.assertNotContains(page, 'Payments:')
+        bill.payment_status = 'partial'
+        bill.save()
+        page = self.client.get(url)
+        self.assertContains(page, 'Partially paid')
+        self.assertNotContains(page, 'Balance due')
+        bill.payment_status = 'paid'
+        bill.save()
+        page = self.client.get(url)
+        self.assertContains(page, 'Payments: UPI · ₹1,26,200.00')
+        self.assertNotContains(page, 'Balance due')
+
+    def test_printed_bill_does_not_show_diagnosis(self):
+        self.visit.diagnosis = 'SECRET_CLINICAL_DIAGNOSIS'
+        self.visit.save(update_fields=['diagnosis'])
+        bill = generate_bill_from_visit(self.visit)
+        biller_user = User.objects.create_user(username='biller-print', password='password')
+        InnerMember.objects.create(user=biller_user, role='biller')
+        url = (
+            reverse('billing:print_bill', kwargs={'hid': hashid.encode_id(self.visit.id)})
+            + f'?bill_id={hashid.encode_id(bill.id)}'
+        )
+
+        for user in (self.doctor_user, biller_user):
+            self.client.force_login(user)
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertNotContains(response, 'SECRET_CLINICAL_DIAGNOSIS')
+            self.assertNotContains(response, 'Diagnosis')
+
+    def test_delete_bill_forbidden_for_biller_and_keeps_appointment_for_doctor(self):
+        bill = generate_bill_from_visit(self.visit)
+        appointment_id = self.visit.appointment_id
+        biller_user = User.objects.create_user(username='biller-del', password='password')
+        InnerMember.objects.create(user=biller_user, role='biller')
+        url = reverse('billing:delete_bill', kwargs={'hid': hashid.encode_id(bill.id)})
+
+        self.client.force_login(biller_user)
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(Bill.objects.filter(pk=bill.pk).exists())
+        self.assertTrue(Appointment.objects.filter(pk=appointment_id).exists())
+
+        self.client.force_login(self.doctor_user)
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Bill.objects.filter(pk=bill.pk).exists())
+        self.assertTrue(Appointment.objects.filter(pk=appointment_id).exists())
+
+    def test_bulk_delete_bills_forbidden_for_biller_and_keeps_appointment_for_doctor(self):
+        import json
+
+        bill = generate_bill_from_visit(self.visit)
+        appointment_id = self.visit.appointment_id
+        biller_user = User.objects.create_user(username='biller-bulk-del', password='password')
+        InnerMember.objects.create(user=biller_user, role='biller')
+        url = reverse('billing:bulk_delete_bills')
+        payload = json.dumps({'bill_ids': [hashid.encode_id(bill.id)]})
+
+        self.client.force_login(biller_user)
+        response = self.client.post(url, data=payload, content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(Bill.objects.filter(pk=bill.pk).exists())
+        self.assertTrue(Appointment.objects.filter(pk=appointment_id).exists())
+
+        self.client.force_login(self.doctor_user)
+        response = self.client.post(url, data=payload, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['success'])
+        self.assertFalse(Bill.objects.filter(pk=bill.pk).exists())
+        self.assertTrue(Appointment.objects.filter(pk=appointment_id).exists())
