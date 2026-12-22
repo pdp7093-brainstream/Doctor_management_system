@@ -1,0 +1,7 @@
+A patient cancelled their appointment online. The slot is free again.
+
+{% include 'emails/_appointment.txt' %}
+
+{{ appointments_url }}
+
+— {{ clinic.clinic_name }}{% if clinic.phone %} · {{ clinic.phone }}{% endif %}

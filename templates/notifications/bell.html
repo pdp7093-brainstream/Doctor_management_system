@@ -1,0 +1,24 @@
+<div class="position-relative notification-center" data-feed="{% url 'notifications:feed' %}">
+    {% csrf_token %}
+    <button type="button" id="bellBtn" class="bell-btn hdr-icon-btn" aria-expanded="false" aria-controls="bellDropdown" aria-label="Notifications">
+        <i class="bi bi-bell-fill bell-icon"></i>
+        <span id="bellBadge" class="bell-badge" hidden></span>
+    </button>
+    <div id="bellDropdown" class="bell-dropdown" hidden>
+        <div class="bell-dropdown-header">
+            <span class="bell-dropdown-title">Notifications</span>
+            <button type="button" class="btn btn-link btn-sm text-success" data-mark-all="{% url 'notifications:mark_all_read' %}">Mark all read</button>
+        </div>
+        <div id="bellAlertList" class="bell-alert-list"></div>
+        <div class="bell-dropdown-footer">
+            <a href="{% url 'notifications:inbox' %}" class="bell-dropdown-footer-link">View all <i class="bi bi-arrow-right"></i></a>
+        </div>
+    </div>
+    <template id="bellItem">
+        <button type="button" class="notice-row">
+            <i class="notice-icon bi"></i>
+            <span class="notice-copy"><strong></strong><span></span><time></time></span>
+            <span class="notice-dot"></span>
+        </button>
+    </template>
+</div>

@@ -8,6 +8,7 @@ from django.contrib.auth import login
 from django.contrib.auth.models import User
 from django.db import transaction
 from .models import ClinicSettings
+from notifications.emails import staff_invite
 from doctor.decorators import role_required, owner_required
 from doctor.models import InnerMember
 
@@ -217,5 +218,6 @@ class SetupOwnerView(View):
         # ── Cleanup session & auto-login ───────────────────────────────────
         del request.session['setup_clinic']
         login(request, user, backend='django.contrib.auth.backends.ModelBackend')
+        staff_invite(user)
         messages.success(request, f'Welcome, Dr. {first_name}! Your clinic has been set up. 🎉')
         return redirect('doctor:dashboard')

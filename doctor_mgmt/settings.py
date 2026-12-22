@@ -43,6 +43,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'django.contrib.humanize',
     'clinic',
+    'notifications',
     'accounts.apps.AccountsConfig',
     'appointment', 
     'doctor',
@@ -121,6 +122,7 @@ UNFOLD = {
             ]},
             {'title': 'Settings', 'collapsible': True, 'items': [
                 {'title': 'Clinic Settings', 'icon': 'settings', 'link': '/admin/clinic/clinicsettings/'},
+                {'title': 'Email logs', 'icon': 'mail', 'link': '/admin/notifications/emaillog/'},
             ]},
         ],
     },
@@ -135,6 +137,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'notifications.emails.site_origin',
     'clinic.middleware.SetupRequiredMiddleware',
     'accounts.middleware.RoleRedirectMiddleware',
 ]
@@ -223,6 +226,7 @@ EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.smtp.Ema
 EMAIL_HOST = env('EMAIL_HOST', default='smtp.gmail.com')
 EMAIL_PORT = env.int('EMAIL_PORT', default=587)
 EMAIL_TIMEOUT = 10
+SITE_URL = env('SITE_URL', default='')
 EMAIL_USE_TLS = env.bool('EMAIL_USE_TLS', default=True)
 EMAIL_HOST_USER = env('EMAIL_HOST_USER', default='')
 EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD', default='')

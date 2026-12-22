@@ -424,7 +424,8 @@ class PatientInviteTests(TestCase):
 
     @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', DEFAULT_FROM_EMAIL='clinic@example.com')
     def test_invite_sets_timestamp_and_sends_one_email(self):
-        response = self.client.post(reverse('doctor:send_patient_invite', args=[encode_id(self.patient.pk)]))
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('doctor:send_patient_invite', args=[encode_id(self.patient.pk)]))
         self.assertEqual(response.status_code, 302)
         self.patient.refresh_from_db()
         self.assertIsNotNone(self.patient.invite_sent_at)
@@ -485,7 +486,7 @@ class PatientInviteTests(TestCase):
         self.patient_user.set_password('LegacyKnownPassword123!')
         self.patient_user.save()
 
-        with patch('accounts.services.invites.EmailMultiAlternatives') as email_message:
+        with patch('notifications.emails.EmailMultiAlternatives') as email_message, self.captureOnCommitCallbacks(execute=True):
             email_message.return_value.send.return_value = 1
             response = self.client.post(reverse('doctor:edit_patient', args=[encode_id(self.patient.pk)]), {
                 'name': 'Patient Name',
@@ -519,7 +520,8 @@ class PatientInviteTests(TestCase):
 
     @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', DEFAULT_FROM_EMAIL='clinic@example.com')
     def test_forgot_password_sends_reset_for_imported_patient(self):
-        response = self.client.post(reverse('password_reset'), {'email': self.patient_user.email})
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse('password_reset'), {'email': self.patient_user.email})
         self.assertEqual(response.status_code, 302)
         from django.core import mail
         self.assertEqual(len(mail.outbox), 1)
@@ -616,7 +618,7 @@ class CaseNoTests(TestCase):
             self.assertEqual(self.patient1.login_status, 'invited')
             return 1
 
-        with patch('accounts.services.invites.EmailMultiAlternatives') as email_message:
+        with patch('notifications.emails.EmailMultiAlternatives') as email_message, self.captureOnCommitCallbacks(execute=True):
             email_message.return_value.send.side_effect = assert_invite_status_saved_before_send
             response = self.client.post(
                 reverse('doctor:edit_patient', args=[encode_id(self.patient1.pk)]),

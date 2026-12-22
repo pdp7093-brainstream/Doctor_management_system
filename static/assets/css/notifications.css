@@ -1,0 +1,31 @@
+.notification-center .bell-badge:not([hidden]) { display:inline-block; }
+.notification-center .bell-dropdown:not([hidden]) { display:block; width:360px; max-width:calc(100vw - 24px); min-width:0; }
+.notification-center .bell-alert-list { max-height:min(460px, 56vh); }
+.notification-center .bell-alert-list:not(:has(button)) { padding:24px; text-align:center; color:#68786c; }
+.notice-layout { display:grid; grid-template-columns:minmax(300px, 40%) 1fr; }
+.notice-list { border-right:1px solid #e3e9e4; }
+.notice-row { width:100%; display:flex; align-items:flex-start; gap:12px; text-align:left; padding:16px; background:white; border:0; border-bottom:1px solid #e8ede8; color:#193322; }
+.notice-row:hover, .notice-row[aria-pressed="true"] { background:#f0f7ef; }
+.notice-row[aria-pressed="true"] { box-shadow:inset 3px 0 #015315; }
+.notice-icon { display:grid; place-items:center; flex:none; width:34px; height:34px; border-radius:50%; color:#015315; background:#e6f4e9; }
+.notice-row[data-kind="low_stock"] .notice-icon { color:#a35400; background:#fff0d7; }
+.notice-row:is([data-kind="out_of_stock"],[data-kind="patient_cancelled"]) .notice-icon { color:#a22a28; background:#fce8e7; }
+.notice-copy { min-width:0; flex:1; display:grid; gap:3px; font-size:.85rem; overflow-wrap:anywhere; }
+.notice-copy span { color:#536458; line-height:1.4; }
+.notice-copy time { color:#627367; font-size:.76rem; }
+.notice-dot { background:#ee680a; border-radius:50%; flex:none; width:9px; height:9px; margin-top:6px; }
+.notice-tabs { display:flex; gap:4px; flex-wrap:wrap; }
+.notice-tabs a { text-decoration:none; border-radius:30px; padding:7px 13px; font-size:.88rem; font-weight:600; color:#31533b; }
+.notice-tabs a[aria-current] { background:#015315; color:white; }
+#noticeDetail { overflow-wrap:anywhere; padding:28px; scroll-margin:100px; align-self:start; position:sticky; top:96px; }
+#noticeDetail p { white-space:pre-line; }
+@media (max-width:767px) {
+    .notification-center .bell-dropdown:not([hidden]) { position:fixed; top:72px; right:12px; }
+    .notice-layout { display:block; }
+    .notice-list { border-right:0; }
+    #noticeDetail { padding:20px; position:static; }
+    #noticeDetail:has(.text-center) { display:none; }
+    .notice-tabs a { padding:6px 9px; }
+    #noticeInbox .dc-card-header { padding:12px; }
+    .notice-row { padding:12px; gap:8px; }
+}

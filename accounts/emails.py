@@ -1,15 +1,12 @@
 import logging
 from datetime import date
 
-from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
-from django.core.mail import EmailMultiAlternatives
-from django.db import transaction
-from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from notifications.emails import send
 from clinic.models import ClinicSettings
 
 
@@ -36,7 +33,11 @@ def send_welcome_email(request, user, phone='', added_by_clinic=False):
                 pass
 
         start_time = getattr(clinic, 'start_time', None)
+        if isinstance(start_time, str):
+            start_time = ClinicSettings._meta.get_field('start_time').to_python(start_time)
         end_time = getattr(clinic, 'end_time', None)
+        if isinstance(end_time, str):
+            end_time = ClinicSettings._meta.get_field('end_time').to_python(end_time)
         hours = ''
         if start_time and end_time:
             hours = f'{start_time.strftime("%I:%M %p")} – {end_time.strftime("%I:%M %p")}'
@@ -78,23 +79,6 @@ def send_welcome_email(request, user, phone='', added_by_clinic=False):
             'year': date.today().year,
         }
 
-        subject = ' '.join(render_to_string('emails/welcome_subject.txt', context).splitlines()).strip()
-        text = render_to_string('emails/welcome.txt', context)
-        html = render_to_string('emails/welcome.html', context)
-        message = EmailMultiAlternatives(
-            subject=subject,
-            body=text,
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            to=[user.email],
-        )
-        message.attach_alternative(html, 'text/html')
-
-        def send():
-            try:
-                message.send()
-            except Exception:
-                logger.exception('Unable to send welcome email to %s', user.email)
-
-        transaction.on_commit(send)
+        send('welcome', user.email, context)
     except Exception:
-        logger.exception('Unable to prepare welcome email for %s', user.email)
+        logger.exception('Unable to prepare welcome email for user %s', user.pk)

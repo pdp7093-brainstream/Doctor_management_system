@@ -1,4 +1,5 @@
-from django.db import models
+from django.db import models, transaction
+from django.utils import timezone
 from datetime import date
 
 class MedicineType(models.Model):
@@ -63,9 +64,38 @@ class MedicineVariant(models.Model):
     unit_per_strip = models.IntegerField(null=True, blank=True)
 
     low_stock_alert = models.PositiveIntegerField(default=10)
+    low_stock_alert_sent_at = models.DateTimeField(null=True, blank=True, editable=False)
 
     mfg_date = models.DateField(null=True, blank=True)
     exp_date = models.DateField(null=True, blank=True)
+
+    def save(self, *args, **kwargs):
+        fields = kwargs.get('update_fields')
+        if self._state.adding or (fields is not None and 'stock' not in fields):
+            return super().save(*args, **kwargs)
+
+        from notifications.emails import low_stock
+        from notifications.services import stock_changed
+
+        # Keep the alert marker in sync even if a stale variant is saved.
+        with transaction.atomic():
+            previous = type(self).objects.select_for_update().get(pk=self.pk)
+            self.low_stock_alert_sent_at = previous.low_stock_alert_sent_at
+            level = (previous.low_stock_alert if fields is not None and 'low_stock_alert' not in fields
+                     else int(self.low_stock_alert))
+            stock = int(self.stock)
+            notify = stock < previous.stock and stock <= level and not self.low_stock_alert_sent_at
+            if stock > level:
+                self.low_stock_alert_sent_at = None
+            elif notify:
+                self.low_stock_alert_sent_at = timezone.now()
+            if fields is not None:
+                kwargs['update_fields'] = set(fields) | {'low_stock_alert_sent_at'}
+            super().save(*args, **kwargs)
+            if stock != previous.stock or level != previous.low_stock_alert:
+                stock_changed(self, restored=stock > level)
+            if notify:
+                low_stock(self, self.low_stock_alert_sent_at)
 
     def __str__(self):
         return f"{self.medicine.short_name} - {self.power}"

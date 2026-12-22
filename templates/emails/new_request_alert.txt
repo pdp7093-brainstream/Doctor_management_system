@@ -1,0 +1,7 @@
+A patient has requested an appointment.
+
+{% include 'emails/_appointment.txt' %}
+
+View pending appointments: {{ staff_url }}
+
+— {{ clinic.clinic_name }}{% if clinic.phone %} · {{ clinic.phone }}{% endif %}

@@ -1,0 +1,2 @@
+{{ name }} ({{ power }}) – Current stock: {{ stock }}
+Open medicine: {{ medicine_url }}

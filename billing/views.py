@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 from .models import Bill, BillItem
 from appointment.models import Visit, Appointment, Prescription, PrescriptionItem
 from django.contrib.auth.models import User
+from notifications.emails import appointment_email
 from accounts.models import Patient, FamilyMember
 from doctor.models import InnerMember
 from appointment.models import Prescription
@@ -553,6 +554,7 @@ class AddBillView(LoginRequiredMixin, BillingAccessMixin, View):
             consultation_type=consultation_type,
             family_member=family_member
         )
+        appointment_email(appointment, "booking_requested")
 
         visit = Visit.objects.create(
             patient=patient,

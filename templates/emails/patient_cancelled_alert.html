@@ -1,0 +1,2 @@
+{% extends 'emails/base.html' %}
+{% block content %}<p>A patient cancelled their appointment online. The slot is free again.</p>{% include 'emails/_appointment_box.html' %}{% include 'emails/_button.html' with url=appointments_url label='Manage appointments' %}{% endblock %}

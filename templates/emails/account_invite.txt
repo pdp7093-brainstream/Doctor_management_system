@@ -1,0 +1,4 @@
+Your staff account at {{ clinic.clinic_name }} is ready.
+Username: {{ username }}
+
+Set your password within 48 hours: {{ set_password_url }}

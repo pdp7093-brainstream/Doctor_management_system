@@ -1,0 +1,9 @@
+Dear {{ patient_name }},
+
+Thank you for booking. Your request is waiting for the clinic to confirm it.
+
+{% include 'emails/_appointment.txt' %}
+You will get another e-mail as soon as it is confirmed.
+Track it here: {{ portal_url }}
+
+— {{ clinic.clinic_name }}{% if clinic.phone %} · {{ clinic.phone }}{% endif %}

@@ -1,0 +1,8 @@
+Dear {{ patient_name }},
+
+The appointment on {{ date|date:'j M Y' }} at {{ time|time:'h:i A' }} has been cancelled.
+Reason: {{ reason }}
+
+Book again any time: {{ book_url }}
+
+— {{ clinic.clinic_name }}{% if clinic.phone %} · {{ clinic.phone }}{% endif %}

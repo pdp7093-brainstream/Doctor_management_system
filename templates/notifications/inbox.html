@@ -1,0 +1,62 @@
+{% extends "doctor/main.html" %}
+{% block title %}Notifications{% endblock %}
+{% block page_title %}Notifications{% endblock %}
+{% block content %}
+<main class="main-content" id="mainContent">
+    <section class="dc-card" id="noticeInbox">
+        <div class="dc-card-header justify-content-between flex-wrap gap-2">
+            <nav class="notice-tabs" aria-label="Filter notifications">
+                <a href="?tab=all" {% if tab == 'all' %}aria-current="page"{% endif %}>All</a>
+                <a href="?tab=unread" {% if tab == 'unread' %}aria-current="page"{% endif %}>Unread</a>
+                <a href="?tab=important" {% if tab == 'important' %}aria-current="page"{% endif %}>Important</a>
+            </nav>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-outline-success" data-mark-all="{% url 'notifications:mark_all_read' %}"><i class="bi bi-check2-all"></i> Mark all read</button>
+                <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#clearNotices">Clear all</button>
+            </div>
+        </div>
+        {% if page_obj %}
+        <div class="notice-layout">
+            <div class="notice-list">
+                {% for item in page_obj %}
+                <button type="button" class="notice-row" data-read="{% url 'notifications:read' item.pk %}" data-kind="{{ item.kind }}" aria-pressed="false">
+                    <i class="notice-icon bi"></i>
+                    <span class="notice-copy">
+                        <strong>{{ item.title }}</strong>
+                        <span>{{ item.body|truncatechars:95 }}</span>
+                        <time datetime="{{ item.created_at|date:'c' }}">{{ item.created_at|date:"j M, g:i A" }}</time>
+                    </span>
+                    {% if not item.read_at %}<span class="notice-dot" aria-label="Unread"></span>{% endif %}
+                </button>
+                <template>
+                    <div class="d-flex gap-2 align-items-center mb-3">
+                        {% if item.is_important %}<span class="badge text-bg-warning">Important</span>{% endif %}
+                        <time class="text-muted small">{{ item.created_at|date:"j F Y, g:i A" }}</time>
+                    </div>
+                    <h2 class="h5 fw-bold">{{ item.title }}</h2>
+                    <p class="my-3">{{ item.body }}</p>
+                    <a class="btn btn-success" href="{{ item.url }}">Open {{ item.action_label }} <i class="bi bi-arrow-right"></i></a>
+                </template>
+                {% endfor %}
+            </div>
+            <article id="noticeDetail" tabindex="-1" aria-live="polite">
+                <div class="text-center text-muted py-5"><i class="bi bi-envelope-open fs-3"></i><p>Select a notification to see details.</p></div>
+            </article>
+        </div>
+        {% include "partials/pagination.html" with page_obj=page_obj label="notifications" %}
+        {% else %}
+        <div class="text-center text-muted py-5"><i class="bi bi-check-circle fs-3"></i><p>No {% if tab != 'all' %}{{ tab }} {% endif %}notifications.</p></div>
+        {% endif %}
+    </section>
+</main>
+<div class="modal fade" id="clearNotices" tabindex="-1" aria-labelledby="clearTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h2 class="modal-title fs-5" id="clearTitle">Clear all notifications?</h2></div>
+        <div class="modal-body">This clears notifications across all tabs. Important alerts stay until they’re resolved.</div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-danger" data-clear-all="{% url 'notifications:clear_all' %}">Clear all</button>
+        </div>
+    </div></div>
+</div>
+{% endblock %}

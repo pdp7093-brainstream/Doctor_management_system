@@ -21,6 +21,7 @@ from django.db.models import Count, Q
 from django.core.paginator import Paginator
 from django.utils.dateparse import parse_date
 
+from notifications.emails import appointment_email
 from medicine.models import *
 from .models import *
 from therapy.models import (
@@ -408,7 +409,6 @@ def get_slots(request):
     return JsonResponse({'slots': filtered_slots})
 
 # Cancel Appointment (User Side)
-@role_required(('doctor', 'biller'))
 @login_required
 def cancel_appointment(request, hid):
     if request.method != 'POST':
@@ -429,20 +429,20 @@ def cancel_appointment(request, hid):
 
     appointment_id = resolve_hid(hid)
 
-    appointment = get_object_or_404(
-        Appointment,
-        id=appointment_id,
-        patient__user=request.user,
-        is_archived=False
-    )
+    member = InnerMember.objects.filter(user=request.user, role__in=('doctor', 'biller')).first()
+    appointments = Appointment.objects.filter(is_archived=False)
+    if member is None:
+        appointments = appointments.filter(patient__user=request.user)
+    elif member.role == 'doctor':
+        appointments = appointments.filter(Q(doctor=member) | Q(doctor__isnull=True))
+    appointment = get_object_or_404(appointments, id=appointment_id)
 
     # Patient self-service cancellation retains the 24-hour deadline.
     appointment_datetime = datetime.combine(appointment.appointment_date, appointment.time_slot)
     if timezone.is_naive(appointment_datetime):
         appointment_datetime = timezone.make_aware(appointment_datetime)
     
-    is_staff = InnerMember.objects.filter(user=request.user, role__in=('doctor', 'biller')).exists()
-    if not is_staff and (appointment_datetime - timezone.now()) < timedelta(hours=24):
+    if member is None and (appointment_datetime - timezone.now()) < timedelta(hours=24):
         if request.method == 'POST':
             return JsonResponse({
                 'success': False,
@@ -455,6 +455,7 @@ def cancel_appointment(request, hid):
         appointment.status = 'cancelled'
         appointment.cancellation_reason = reason
         appointment.save(update_fields=['status', 'cancellation_reason'])
+        appointment_email(appointment, 'appointment_cancelled' if member else 'patient_cancelled_alert')
         if request.method == 'POST':
             return JsonResponse({
                 'success': True,
@@ -631,6 +632,7 @@ def confirm_appointment(request, hid):
         return JsonResponse({'success': False, 'error': 'Only pending appointments can be confirmed.'}, status=400)
     appointment.status = 'confirmed'
     appointment.save(update_fields=['status'])
+    appointment_email(appointment, 'appointment_confirmed')
     if request.headers.get('x-requested-with') != 'XMLHttpRequest':
         messages.success(request, 'Appointment confirmed.')
         return redirect('appointment:manage_appointments')
@@ -665,6 +667,7 @@ def reject_appointment(request, hid):
     appointment.status = 'cancelled'
     appointment.cancellation_reason = reason
     appointment.save(update_fields=['status', 'cancellation_reason'])
+    appointment_email(appointment, 'appointment_rejected')
     if request.headers.get('x-requested-with') != 'XMLHttpRequest':
         messages.success(request, 'Appointment rejected.')
         return redirect('appointment:manage_appointments')
@@ -766,7 +769,7 @@ class Add_appointment(View):
 
         # Create appointment
         try:
-            Appointment.objects.create(
+            appointment = Appointment.objects.create(
                 patient          = patient,
                 family_member    = family_member,
                 doctor           = doctor,
@@ -775,6 +778,7 @@ class Add_appointment(View):
                 notes            = notes,
                 booked_by        = request.user,
             )
+            appointment_email(appointment, "booking_requested")
         except IntegrityError:
             messages.error(request, "This slot is already booked")
             return redirect('appointment:add_appointment')
@@ -873,7 +877,7 @@ class Book_appointment(View):
 
 
         try:
-            Appointment.objects.create(
+            appointment = Appointment.objects.create(
 
                 patient=patient,
                 family_member=family_member,
@@ -889,6 +893,7 @@ class Book_appointment(View):
 
                 notes=notes,
             )
+            appointment_email(appointment, "booking_requested")
         except IntegrityError:
             messages.error(request, "This slot is already booked")
             return redirect('appointment:appointment')

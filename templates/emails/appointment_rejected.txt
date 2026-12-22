@@ -1,0 +1,8 @@
+Dear {{ patient_name }},
+
+Sorry, we could not confirm your request for {{ date|date:'j M Y' }} at {{ time|time:'h:i A' }}.
+Reason: {{ reason }}
+
+Book again: {{ book_url }}
+
+— {{ clinic.clinic_name }}{% if clinic.phone %} · {{ clinic.phone }}{% endif %}

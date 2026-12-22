@@ -1,3 +1,4 @@
+from .tokens import patient_invite_token_generator
 from django.urls import path
 from django.views.generic import RedirectView
 from django.contrib.auth import views as auth_views
@@ -29,6 +30,12 @@ urlpatterns = [
     path('activate/<uidb64>/<token>/', views.activate_patient, name='activate_patient'),
     path('remove-profile-picture/', views.remove_profile_picture, name='remove_profile_picture'),
     path('upload-profile-document/', views.upload_profile_document, name='upload_profile_document'),
+
+    path('staff-setup/<uidb64>/<token>/', auth_views.PasswordResetConfirmView.as_view(
+        token_generator=patient_invite_token_generator,
+        template_name='authentication/password_reset_confirm.html',
+        success_url='/reset/done/',
+    ), name='staff_password_setup'),
 
     # Password reset URLs (Django built-in)
     path('password-reset/', auth_views.PasswordResetView.as_view(

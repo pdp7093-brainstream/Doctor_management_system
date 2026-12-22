@@ -1,0 +1,5 @@
+{% extends 'emails/base.html' %}
+{% block content %}
+<p>{{ name }} ({{ power }}) – Current stock: {{ stock }}</p>
+{% include 'emails/_button.html' with url=medicine_url label='Open medicine' %}
+{% endblock %}

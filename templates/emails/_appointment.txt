@@ -1,0 +1,4 @@
+Patient: {{ patient_name }}
+Date: {{ date|date:'l, j F Y' }}
+Time: {{ time|time:'h:i A' }}
+Status: {{ status }}

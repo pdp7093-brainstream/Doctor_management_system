@@ -11,6 +11,7 @@ from appointment.models import Appointment
 from accounts.models import Patient
 from billing.models import Bill
 from medicine.models import MedicineVariant
+from notifications.emails import staff_invite
 from .models import DoctorLeave, InnerMember
 
 
@@ -98,6 +99,11 @@ class InnerMemberAdmin(ModelAdmin):
     list_per_page = 50
     list_select_related = ('user',)
     autocomplete_fields = ('user', 'doctor')
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if not change and obj.user.is_active:
+            staff_invite(obj.user)
 
     @admin.display(description='Name', ordering='user__first_name')
     def name(self, obj):

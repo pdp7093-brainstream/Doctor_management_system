@@ -30,6 +30,7 @@ urlpatterns = [
     path('service-worker.js', service_worker),
     re_path(r'^static/(?:.*/)?service-worker\.js$', service_worker),
     path('',include('accounts.urls')),
+    path('notifications/', include('notifications.urls')),
     path('doctor/', include(('doctor.urls', 'doctor'), namespace='doctor')),
     path('appointment/', include(('appointment.urls', 'appointment'), namespace='appointment')),
     path('medicine/', include(('medicine.urls', 'medicine'), namespace='medicine')),

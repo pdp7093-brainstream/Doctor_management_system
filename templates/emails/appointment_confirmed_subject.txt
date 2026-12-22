@@ -1,0 +1,1 @@
+Appointment confirmed – {{ date|date:'j M' }} at {{ time|time:'h:i A' }}

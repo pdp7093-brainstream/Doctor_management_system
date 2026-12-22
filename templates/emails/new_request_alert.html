@@ -1,0 +1,2 @@
+{% extends 'emails/base.html' %}
+{% block content %}<p>A patient has requested an appointment.</p>{% include 'emails/_appointment_box.html' %}{% include 'emails/_button.html' with url=staff_url label='View pending appointments' %}{% endblock %}

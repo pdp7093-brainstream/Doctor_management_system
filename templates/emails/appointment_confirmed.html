@@ -1,0 +1,2 @@
+{% extends 'emails/base.html' %}
+{% block content %}<p>Dear {{ patient_name }},</p><p>Your appointment is <strong>confirmed</strong>.</p>{% include 'emails/_appointment_box.html' %}<p>{{ address }} · <a href="{{ maps_url }}">Google Maps</a></p><p>Please arrive 10 minutes early.</p>{% include 'emails/_button.html' with url=portal_url label='View appointment' %}{% endblock %}

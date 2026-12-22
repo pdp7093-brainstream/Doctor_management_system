@@ -1,0 +1,2 @@
+{% extends 'emails/base.html' %}
+{% block content %}<p>Dear {{ patient_name }},</p><p>Sorry, we could not confirm your request for <strong>{{ date|date:'j M Y' }} at {{ time|time:'h:i A' }}</strong>.</p><p><strong>Reason:</strong> {{ reason }}</p>{% include 'emails/_button.html' with url=book_url label='Book again' %}{% endblock %}

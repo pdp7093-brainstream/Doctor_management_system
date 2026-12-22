@@ -6,6 +6,11 @@ from django.core.exceptions import ValidationError
 import re
 
 class PasswordResetEmailForm(PasswordResetForm):
+    def send_mail(self, subject_template_name, email_template_name, context,
+                  from_email, to_email, html_email_template_name=None):
+        from notifications.emails import send
+        send('password_reset', to_email, context)
+
     def clean_email(self):
         email = self.cleaned_data['email']
         if not get_user_model().objects.filter(email__iexact=email, is_active=True).exists():

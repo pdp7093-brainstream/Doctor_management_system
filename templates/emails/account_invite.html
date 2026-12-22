@@ -1,0 +1,7 @@
+{% extends 'emails/base.html' %}
+{% block content %}
+<p>Your staff account at {{ clinic.clinic_name }} is ready.</p>
+<p>Username: <strong>{{ username }}</strong></p>
+<p>Set your password within 48 hours.</p>
+{% include 'emails/_button.html' with url=set_password_url label='Set password' %}
+{% endblock %}

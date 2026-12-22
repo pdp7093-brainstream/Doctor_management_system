@@ -11,8 +11,6 @@ from django.db import OperationalError, ProgrammingError, transaction
 from django.contrib.auth import authenticate, login, logout as auth_logout
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
-from django.core.mail import send_mail
-from django.conf import settings
 from django.views.decorators.cache import never_cache
 from django.views import View
 from .decorators import role_required, owner_required
@@ -26,6 +24,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.http import require_POST
 from django.views.decorators.csrf import csrf_protect
 from django.http import JsonResponse
+from notifications.emails import appointment_email, send, staff_invite
 from accounts.models import Patient
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -220,15 +219,13 @@ def forgot_password(request):
                         request.session['doctor_reset_user_id'] = user.id
                         show_otp_form = True
 
-                        send_mail(
-                            subject='Clinic Password Reset OTP',
-                            message=f'Your password reset OTP is {otp}. Use this to reset your password.',
-                            from_email=settings.DEFAULT_FROM_EMAIL,
-                            recipient_list=[user.email],
-                            fail_silently=False,
-                        )
-
-                        success = 'OTP has been sent to your registered email address. Check your inbox.'
+                        if send('reset_otp', user.email, {'otp': otp}):
+                            success = 'OTP has been sent to your registered email address. Check your inbox.'
+                        else:
+                            request.session.pop('doctor_reset_otp', None)
+                            request.session.pop('doctor_reset_user_id', None)
+                            show_otp_form = False
+                            error = 'Unable to send OTP email. Please try again later.'
 
                 except User.DoesNotExist:
                     error = 'Invalid username.'
@@ -327,6 +324,7 @@ def cancel_appointment(request, hid):
     appointment.status = 'cancelled'
     appointment.cancellation_reason = reason
     appointment.save(update_fields=['status', 'cancellation_reason'])
+    appointment_email(appointment, 'appointment_cancelled')
 
     today = timezone.localdate()
     doctor = request.user.innermember
@@ -954,6 +952,7 @@ def add_staff(request):
                 role='biller',
                 phone=phone,
             )
+            staff_invite(user)
 
         return JsonResponse({
             'success': True,
@@ -1295,8 +1294,12 @@ def manage_leaves(request):
                     overlapping = overlapping.filter(time_slot__lt=clinic.lunch_start)
                 elif leave_type == 'second_half':
                     overlapping = overlapping.filter(time_slot__gte=clinic.lunch_start)
-                cancelled_count += overlapping.count()
-                overlapping.update(status='cancelled', cancellation_reason=reason)
+                for appointment in overlapping.select_related('patient__user'):
+                    appointment.status = 'cancelled'
+                    appointment.cancellation_reason = reason
+                    appointment.save(update_fields=['status', 'cancellation_reason'])
+                    appointment_email(appointment, 'appointment_cancelled')
+                    cancelled_count += 1
 
         if added_dates:
             if start_date == end_date:
@@ -1657,8 +1660,10 @@ def approve_doctor(request, member_id):
         
     try:
         member = InnerMember.objects.get(id=member_id)
-        member.user.is_active = True
-        member.user.save()
+        if not member.user.is_active:
+            member.user.is_active = True
+            member.user.save()
+            staff_invite(member.user)
         return JsonResponse({'success': True})
     except InnerMember.DoesNotExist:
         return JsonResponse({'success': False, 'error': 'Member not found.'})

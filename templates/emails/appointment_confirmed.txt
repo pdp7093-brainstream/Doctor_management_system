@@ -1,0 +1,11 @@
+Dear {{ patient_name }},
+
+Your appointment is confirmed.
+
+{% include 'emails/_appointment.txt' %}
+{{ address }}
+Google Maps: {{ maps_url }}
+Please arrive 10 minutes early.
+Details: {{ portal_url }}
+
+— {{ clinic.clinic_name }}{% if clinic.phone %} · {{ clinic.phone }}{% endif %}

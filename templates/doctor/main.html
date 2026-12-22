@@ -15,12 +15,13 @@
     <link rel="manifest" href="{% static 'assets/img/ayurveda/favicon_io/site.webmanifest' %}">
 
     <link href="{% static 'assets/css/bootstrap.min.css' %}?v=1" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="{% static 'assets/bootstrap-icons/bootstrap-icons.min.css' %}?v=2">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Cormorant+Garamond:wght@600;700&family=Tiro+Devanagari+Sanskrit&display=swap" rel="stylesheet">
     <link href="{% static 'assets/css/doctor.css' %}?v=66" rel="stylesheet">
     <link href="{% static 'assets/css/sweetalert.css' %}" rel="stylesheet">
+    <link href="{% static 'assets/css/notifications.css' %}?v=2" rel="stylesheet">
     {% block extra_css %}{% endblock %}
 
     <!-- Added this small style block to fix mobile responsiveness without touching your main CSS file -->
@@ -281,31 +282,8 @@
                 </ul>
             </div>
 
-            {% if request.user.innermember.role == 'doctor' %}
-            <!-- Bell Notification - Only for Doctor -->
-
-            <div class="position-relative me-3" style="display:inline-block;">
-                <button id="bellBtn" onclick="toggleBellDropdown()" class="bell-btn hdr-icon-btn">
-                    <i class="bi bi-bell-fill bell-icon"></i>
-                    <span id="bellBadge" class="bell-badge">0</span>
-                </button>
-
-                <!-- Dropdown -->
-                <div id="bellDropdown" class="bell-dropdown">
-                    <div class="bell-dropdown-header">
-                        <span class="bell-dropdown-title">
-                            <i class="bi bi-exclamation-triangle text-danger me-2"></i>Low Stock Alerts
-                        </span>
-                        <a href="{% url 'medicine:low_stock' %}" class="bell-dropdown-view-all">View All</a>
-                    </div>
-                    <div id="bellAlertList" class="bell-alert-list">
-                        <div class="text-center py-4 text-muted small">Loading...</div>
-                    </div>
-                    <div class="bell-dropdown-footer">
-                        <a href="{% url 'medicine:low_stock' %}" class="bell-dropdown-footer-link">Go to Low Stock Page →</a>
-                    </div>
-                </div>
-            </div>
+            {% if request.user.innermember.role == 'doctor' or request.user.innermember.role == 'biller' %}
+                {% include 'notifications/bell.html' %}
             {% endif %}
 
         </div>
@@ -315,7 +293,8 @@
     {% endblock %}
 
     <script src="{% static 'assets/js/bootstrap.bundle.min.js' %}"></script>
-    <script src="{% static 'assets/js/doctor.js' %}?v=3"></script>
+    <script src="{% static 'assets/js/doctor.js' %}?v=4"></script>
+    <script src="{% static 'assets/js/notifications.js' %}?v=1" defer></script>
     {% block page_scripts %}{% endblock %}
     {% block extra_js %}{% endblock %}
 
