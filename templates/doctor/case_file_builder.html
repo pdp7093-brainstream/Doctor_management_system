@@ -5,7 +5,7 @@
 {% block page_title %}Case File Builder{% endblock %}
 {% block extra_css %}
 <link href="{% static 'assets/css/case_files.css' %}?v=7" rel="stylesheet">
-<link href="{% static 'assets/css/case_file_builder.css' %}?v=2" rel="stylesheet">
+<link href="{% static 'assets/css/case_file_builder.css' %}?v=3" rel="stylesheet">
 {% endblock %}
 {% block content %}
 <main class="main-content case-files-builder-page" id="mainContent">
@@ -23,7 +23,7 @@
                 {% if patient.phone %}<span>{{ patient.phone }}</span>{% endif %}
             </div>
         </div>
-        <div class="cf-summary">{{ visits_newest_first|length }} visit{{ visits_newest_first|pluralize }} · <span id="cfPageCount">{{ pages_data|length }} page{{ pages_data|pluralize }}</span></div>
+        <div class="cf-summary"><span id="cfVisitCount">Loading visits…</span> · <span id="cfPageCount">{{ pages_data|length }} page{{ pages_data|pluralize }}</span></div>
         <div class="cf-tools">
             <button type="button" class="cf-icon" id="cfPrintPage" title="Print page" aria-label="Print page" disabled><i class="bi bi-printer"></i></button>
             <a class="cf-icon" href="{% url 'doctor:view_patient' 'main' patient_hid %}" title="Patient profile" aria-label="Patient profile"><i class="bi bi-person"></i></a>
@@ -34,7 +34,8 @@
     </header>
 
     <div id="caseFileBuilderApp" data-patient="{{ patient_hid }}" data-save-url="{{ save_url }}"
-         data-active-page="{{ active_page_number }}" data-pane="visits">
+         data-visits-url="{% url 'case_files:visits' patient_hid %}" data-boxes-url="{% url 'case_files:boxes' patient_hid %}"
+         data-year="{{ print_date|date:'Y' }}" data-active-page="{{ active_page_number }}" data-pane="visits">
         <form id="caseFileCsrfForm" hidden>{% csrf_token %}</form>
         <div class="cf-mobile-tabs cf-segments" role="group" aria-label="Builder view">
             <button type="button" data-pane-choice="visits" aria-pressed="true">Visits</button>
@@ -44,42 +45,42 @@
             <section class="dc-card cf-history" aria-label="Visit timeline">
                 <div class="cf-history-head">
                     <h2><i class="bi bi-clock-history"></i> Visits</h2>
+                    <button type="button" id="cfArrange" class="btn btn-sm btn-outline-success" disabled><i class="bi bi-magic"></i> Auto-arrange</button>
                     <span id="cfActivePageInfo">Page {{ active_page_number }}</span>
                 </div>
+                <input type="search" class="form-control" id="cfSearch" aria-label="Search visits" placeholder="Search date, diagnosis or medicine">
                 <div class="cf-segments cf-filters" role="group" aria-label="Filter visits">
                     <button type="button" data-filter="all" aria-pressed="true">All <span></span></button>
                     <button type="button" data-filter="current" aria-pressed="false">On this page <span></span></button>
                     <button type="button" data-filter="free" aria-pressed="false">Not on any page <span></span></button>
                 </div>
                 <div class="cf-visit-list" id="cfVisitList">
-                    {% for visit in visits_newest_first %}
-                    <article class="cf-visit-card" data-visit-id="{{ visit.id }}" data-visit-no="{{ visit.visit_no }}">
-                        <label class="cf-visit-select" for="cfVisitCheck{{ visit.id }}">
-                            <input type="checkbox" class="form-check-input cf-visit-checkbox" id="cfVisitCheck{{ visit.id }}"
-                                   value="{{ visit.id }}" aria-label="Include Visit {{ visit.visit_no }}"
-                                   {% if visit.page_number == active_page_number %}checked{% elif visit.page_number %}disabled{% endif %}>
+                    <div id="cfGroups"></div>
+                    <p id="cfNoVisits" class="cf-no-visits" role="status">Loading visits…</p>
+                    <button type="button" class="btn btn-sm btn-light" id="cfMore" hidden>Load more</button>
+                </div>
+                <template id="cfRow">
+                    <article class="cf-visit-card">
+                        <label class="cf-visit-select">
+                            <input type="checkbox" class="form-check-input cf-visit-checkbox">
                             <span class="cf-visit-body">
-                                <span class="cf-visit-title">{{ visit.date_display }} · Visit {{ visit.visit_no }}</span>
-                                <span class="cf-visit-meta">
-                                    {{ visit.medicine_count }} medicine{{ visit.medicine_count|pluralize }}{% if visit.therapy_line %} · Therapy{% endif %}
-                                    <span class="cf-visit-page-badge" hidden></span>
-                                    <span class="cf-wont-fit-hint" hidden>Won't fit</span>
-                                </span>
-                                {% if visit.diagnosis %}<span class="cf-dx" title="{{ visit.diagnosis }}">Dx: {{ visit.diagnosis }}</span>{% endif %}
+                                <span class="cf-visit-title"></span>
+                                <span class="cf-visit-meta"></span>
+                                <span class="cf-dx"></span>
+                                <span class="cf-visit-page-badge" hidden></span>
+                                <span class="cf-wont-fit-hint" hidden>Won't fit</span>
                             </span>
                         </label>
                         <details class="cf-more" name="visit-actions">
-                            <summary aria-label="Actions for Visit {{ visit.visit_no }}" title="Visit actions"><i class="bi bi-three-dots"></i></summary>
+                            <summary title="Visit actions"><i class="bi bi-three-dots"></i></summary>
                             <div class="cf-menu">
-                                <a href="{{ visit.view_url }}" target="_blank" rel="noopener"><i class="bi bi-eye"></i> View</a>
-                                <a href="{{ visit.print_url }}" target="_blank" rel="noopener"><i class="bi bi-printer"></i> Print</a>
-                                <select class="cf-move form-select form-select-sm" hidden aria-label="Move Visit {{ visit.visit_no }} to another page"></select>
+                                <a target="_blank" rel="noopener"><i class="bi bi-eye"></i> View</a>
+                                <a target="_blank" rel="noopener"><i class="bi bi-printer"></i> Print</a>
+                                <select class="cf-move form-select form-select-sm" hidden></select>
                             </div>
                         </details>
                     </article>
-                    {% endfor %}
-                    <p id="cfNoVisits" class="cf-no-visits" hidden>No visits match this filter.</p>
-                </div>
+                </template>
             </section>
             <section class="dc-card cf-editor" aria-label="Case File pages">
                 <div class="cf-controls">
@@ -129,13 +130,20 @@
         </div>
     </div>
 
-    {% for box in visits_newest_first %}
-    <template id="cfBox{{ box.id }}">{% include "doctor/partials/case_file_box.html" with box=box preview=True %}</template>
-    {% endfor %}
-    {{ visits_json|json_script:"caseFileVisitsData" }}
+    <dialog id="cfArrangeDialog" aria-labelledby="cfArrangeTitle">
+        <form method="dialog">
+            <h2 id="cfArrangeTitle">Auto-arrange visits?</h2>
+            <p id="cfArrangeText"></p>
+            <div class="d-flex gap-2 justify-content-end">
+                <button class="btn btn-light" value="cancel" autofocus>Cancel</button>
+                <button class="btn btn-success" value="arrange">Auto-arrange</button>
+            </div>
+        </form>
+    </dialog>
+    <div id="cfArrangeResult" class="toast position-fixed bottom-0 end-0 p-3 m-3" role="status" aria-live="polite"></div>
     {{ pages_json|json_script:"caseFilePagesData" }}
 </main>
 {% endblock %}
 {% block page_scripts %}
-<script src="{% static 'assets/js/case_files_builder.js' %}?v=6"></script>
+<script src="{% static 'assets/js/case_files_builder.js' %}?v=7"></script>
 {% endblock %}

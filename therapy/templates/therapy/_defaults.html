@@ -1,17 +1,69 @@
-<div class="col-6">
-    <label class="dc-label" for="default-sessions">Default sessions</label>
-    <input class="form-control patient-input" id="default-sessions" name="default_sessions"
-           type="number" min="1" value="{{ therapy.default_sessions|default:1 }}" required>
+<section class="therapy-section">
+    <h3>Therapy</h3>
+    <label class="dc-label" for="{{ prefix }}-name">Name *</label>
+    <input class="form-control patient-input" id="{{ prefix }}-name" name="name" maxlength="100" required
+           value="{{ therapy.name }}" placeholder="e.g. Shirodhara">
+    <div class="invalid-feedback">Enter a therapy name.</div>
+    <label class="dc-label mt-2" for="{{ prefix }}-description">Description</label>
+    <textarea class="form-control patient-input" id="{{ prefix }}-description" name="description" rows="2" placeholder="Short note for staff">{{ therapy.description|default_if_none:'' }}</textarea>
+</section>
+<section class="therapy-section">
+    <h3>Session</h3>
+    <div class="row g-3">
+        <div class="col-6">
+            <label class="dc-label" for="{{ prefix }}-duration">Duration</label>
+            <div class="input-group has-validation">
+                <input class="form-control" id="{{ prefix }}-duration" name="duration_minutes" type="number" min="0" required
+                       value="{% if therapy %}{{ therapy.duration_minutes }}{% else %}45{% endif %}">
+                <span class="input-group-text">min</span>
+                <div class="invalid-feedback">Enter whole minutes.</div>
+            </div>
+        </div>
+        <div class="col-6">
+            <label class="dc-label" for="default-sessions">Default sessions</label>
+            <input class="form-control patient-input" id="default-sessions" name="default_sessions" type="number" min="1" required value="{{ therapy.default_sessions|default:1 }}">
+            <div class="invalid-feedback">Enter at least one session.</div>
+        </div>
+    </div>
+</section>
+<section class="therapy-section">
+    <h3>Pricing</h3>
+    <fieldset class="therapy-billing">
+        <legend class="visually-hidden">Billing type</legend>
+        <input class="btn-check" type="radio" id="per-session" name="default_billing_type" value="per_session"{% if therapy.default_billing_type != 'package' %} checked{% endif %}>
+        <label for="per-session">Per session</label>
+        <input class="btn-check" type="radio" id="package" name="default_billing_type" value="package"{% if therapy.default_billing_type == 'package' %} checked{% endif %}>
+        <label for="package">Package</label>
+    </fieldset>
+    <div class="row g-3">
+        <div class="col">
+            <label class="dc-label" for="{{ prefix }}-session-price">Session price</label>
+            <div class="input-group has-validation">
+                <span class="input-group-text">₹</span>
+                <input class="form-control" id="{{ prefix }}-session-price" name="session_price" type="number" min="0" step="0.01" required value="{% if therapy %}{{ therapy.session_price }}{% else %}0.00{% endif %}">
+                <div class="invalid-feedback">Enter a non-negative price with up to two decimals.</div>
+            </div>
+        </div>
+        <fieldset class="col" id="package-fields" {% if therapy.default_billing_type != 'package' %}hidden disabled{% endif %}>
+            <label class="dc-label" for="package-price">Package price</label>
+            <div class="input-group has-validation">
+                <span class="input-group-text">₹</span>
+                <input class="form-control" id="package-price" name="package_price" type="number" min="0" step="0.01" value="{{ therapy.package_price|default_if_none:'' }}">
+                <div class="invalid-feedback">Enter a non-negative price with up to two decimals.</div>
+            </div>
+        </fieldset>
+    </div>
+    <output id="therapy-total" aria-live="polite"></output>
+</section>
+<div class="therapy-section therapy-options">
+    <div>
+        <label class="dc-label" for="{{ prefix }}-order">Display order</label>
+        <input class="form-control patient-input" id="{{ prefix }}-order" type="number" name="sort_order" value="{{ therapy.sort_order|default:0 }}" min="0" aria-describedby="order-help">
+        <div class="form-text" id="order-help">Lower shows first</div>
+        <div class="invalid-feedback">Use a whole number of zero or more.</div>
+    </div>
+    <div class="form-check form-switch mb-0">
+        <input class="form-check-input" id="{{ prefix }}-active" type="checkbox" role="switch" name="is_active"{% if not therapy or therapy.is_active %} checked{% endif %}>
+        <label class="form-check-label" for="{{ prefix }}-active">Active (available to prescribe)</label>
+    </div>
 </div>
-<div class="col-6">
-    <label class="dc-label" for="default-billing">Default billing type</label>
-    <select class="form-select" id="default-billing" name="default_billing_type">
-        <option value="per_session">Per session</option>
-        <option value="package" {% if therapy.default_billing_type == 'package' %}selected{% endif %}>Package</option>
-    </select>
-</div>
-<fieldset class="col-6" id="package-fields" {% if therapy.default_billing_type != 'package' %}hidden disabled{% endif %}>
-    <label class="dc-label" for="package-price">Package price</label>
-    <input class="form-control patient-input" id="package-price" name="package_price"
-           type="number" min="0" step="0.01" value="{{ therapy.package_price|default_if_none:'' }}">
-</fieldset>

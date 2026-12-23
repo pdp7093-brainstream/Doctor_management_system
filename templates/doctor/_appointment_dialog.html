@@ -1,13 +1,7 @@
 {% load static %}
-<div class="modal" id="appointmentDetailDialog" tabindex="-1" aria-labelledby="appointmentDetailTitle" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="appointmentDetailTitle">Appointment Details</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body" aria-live="polite"></div>
-        </div>
+<div class="modal" id="appointmentDetailDialog" data-detail-url="{% url 'appointment:appointment_detail_modal' 'HID' %}" tabindex="-1" aria-label="Appointment Details" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content ad-panel"></div>
     </div>
 </div>
-<script src="{% static 'assets/js/appointment-detail.js' %}?v=1" defer></script>
+<script src="{% static 'assets/js/appointment-detail.js' %}?v=3" defer></script>

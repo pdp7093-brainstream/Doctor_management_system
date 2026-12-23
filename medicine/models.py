@@ -186,7 +186,7 @@ class Vendor(models.Model):
     
 
 class Purchase(models.Model):
-    vendor = models.ForeignKey(Vendor, on_delete = models.CASCADE)
+    vendor = models.ForeignKey(Vendor, on_delete=models.CASCADE, null=True, blank=True)
     date = models.DateField(auto_now_add = True)
     total_amount = models.FloatField(default=0)
 
@@ -204,6 +204,8 @@ class PurchaseItem(models.Model):
     purchase = models.ForeignKey(Purchase, on_delete = models.CASCADE,related_name = "items")
     medicine_variant = models.ForeignKey(MedicineVariant, on_delete = models.CASCADE)
 
+    batch_no = models.CharField(max_length=100, blank=True, default='')
+    expiry_date = models.DateField(null=True, blank=True)
     quantity_strips = models.IntegerField()
     unit_per_strip = models.IntegerField()
 

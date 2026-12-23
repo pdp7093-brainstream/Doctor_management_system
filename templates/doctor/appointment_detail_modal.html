@@ -1,215 +1,59 @@
-{% load dose_tags %}
-<div class="container-fluid p-0">
-    <div class="mb-4">
-        <h6 class="fw-semibold mb-3">Appointment Info</h6>
-        <div class="row g-2">
-            <div class="col-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Date</div>
-                    <div class="fw-semibold">{{ appointment.appointment_date }}</div>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Time</div>
-                    <div class="fw-semibold">{{ appointment.time_slot|time:"h:i A" }}</div>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Status</div>
-                    <div class="fw-semibold text-capitalize">{{ appointment.status }}</div>
-                </div>
-            </div>
-            <div class="col-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Booked By</div>
-                    <div class="fw-semibold">
-                        {{ appointment.patient.user.first_name }}{% if appointment.patient.user.last_name %} {{ appointment.patient.user.last_name }}{% endif %}
-                    </div>
-                </div>
-            </div>
-            {% if appointment.created_at %}
-            <div class="col-12">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Booked On</div>
-                    <div class="fw-semibold">{{ appointment.created_at|date:"d M Y, h:i A" }}</div>
-                </div>
-            </div>
-            {% endif %}
-            <div class="col-12">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Notes</div>
-                    <div class="fw-semibold">{{ appointment.notes|default:"No notes provided." }}</div>
-                </div>
-            </div>
-        </div>
+{% load dose_tags hashid_tags %}
+<header class="ad-header">
+    <span class="ad-avatar" aria-hidden="true">{{ initials }}</span>
+    <div class="ad-identity">
+        <h2>{{ patient_name }} <span class="ad-case">Case {{ person.case_no|default:"—" }}</span></h2>
+        <div>{{ appointment.appointment_date|date:"D, d M Y" }} · {{ appointment.time_slot|time:"g:i A" }}</div>
     </div>
-
-    <div class="mb-4">
-        <h6 class="fw-semibold mb-3">Patient Info</h6>
-        <div class="row g-2">
-            {% if appointment.family_member %}
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Full Name</div>
-                    <div class="fw-semibold">{{ appointment.family_member.name }}</div>
-                </div>
-            </div>
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Relation</div>
-                    <div class="fw-semibold">{{ appointment.family_member.relation }}</div>
-                </div>
-            </div>
-            {% if appointment.family_member.phone %}
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Phone</div>
-                    <div class="fw-semibold">{{ appointment.family_member.phone }}</div>
-                </div>
-            </div>
+    <span class="badge rounded-pill {{ status_pill }}"><i class="bi bi-{{ status_icon }}" aria-hidden="true"></i> {{ status_label }}</span>
+    {% if dialog %}<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>{% endif %}
+</header>
+<div class="ad-body" data-status="{{ status_pill }}">
+    <ol class="ad-timeline" aria-label="Appointment history">
+        {% for step in timeline %}
+        <li{% if step.reached %} class="reached"{% endif %}>
+            <strong>{{ step.title }}</strong>
+            {% if step.reached %}
+                <span>{% if step.cancelled %}{{ step.title }} by {% endif %}{{ step.who|default:"—" }}</span>
+                <time>{% if step.approximate and step.at %}<abbr title="Approximate time from the original bill">≈</abbr> {% endif %}{{ step.at|date:"D, d M Y · g:i A"|default:"—" }}</time>
+                {% if step.cancelled %}<span class="ad-reason">Reason: {{ step.reason|default:"—" }}</span>{% endif %}
             {% endif %}
-            {% if appointment.family_member.gender %}
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Gender</div>
-                    <div class="fw-semibold text-capitalize">{{ appointment.family_member.gender }}</div>
-                </div>
-            </div>
-            {% endif %}
-            {% if appointment.family_member.dob %}
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Date of Birth</div>
-                    <div class="fw-semibold">{{ appointment.family_member.dob|date:"d M Y" }}</div>
-                </div>
-            </div>
-            {% endif %}
-            {% if appointment.family_member.bld_grop %}
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Blood Group</div>
-                    <div class="fw-semibold">{{ appointment.family_member.bld_grop }}</div>
-                </div>
-            </div>
-            {% endif %}
-            <div class="col-12">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Booked By</div>
-                    <div class="fw-semibold">
-                        {{ appointment.patient.user.first_name }}{% if appointment.patient.user.last_name %} {{ appointment.patient.user.last_name }}{% endif %}
-                        <span class="text-muted small">(Account Holder)</span>
-                    </div>
-                </div>
-            </div>
-            {% else %}
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Full Name</div>
-                    <div class="fw-semibold">
-                        {{ appointment.patient.user.first_name }}{% if appointment.patient.user.last_name %} {{ appointment.patient.user.last_name }}{% endif %}
-                    </div>
-                </div>
-            </div>
-            {% if appointment.patient.phone %}
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Phone</div>
-                    <div class="fw-semibold">{{ appointment.patient.phone }}</div>
-                </div>
-            </div>
-            {% endif %}
-            {% if appointment.patient.gender %}
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Gender</div>
-                    <div class="fw-semibold text-capitalize">{{ appointment.patient.gender }}</div>
-                </div>
-            </div>
-            {% endif %}
-            {% if appointment.patient.dob %}
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Date of Birth</div>
-                    <div class="fw-semibold">{{ appointment.patient.dob|date:"d M Y" }}</div>
-                </div>
-            </div>
-            {% endif %}
-            {% if appointment.patient.bld_grop %}
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Blood Group</div>
-                    <div class="fw-semibold">{{ appointment.patient.bld_grop }}</div>
-                </div>
-            </div>
-            {% endif %}
-            {% endif %}
-        </div>
+        </li>
+        {% endfor %}
+    </ol>
+    <div class="ad-columns">
+        <section aria-label="Appointment Info">
+            <h3>Appointment</h3>
+            <dl>
+                <dt>Booked by</dt><dd>{{ booked_by|default:"—" }}</dd>
+                <dt>Doctor</dt><dd>{{ doctor_name|default:"—" }}</dd>
+                <dt>Booked on</dt><dd>{{ booked_on|date:"D, d M Y · g:i A"|default:"—" }}</dd>
+                <dt>Notes</dt><dd>{{ appointment.notes|default:"—"|linebreaksbr }}</dd>
+            </dl>
+        </section>
+        <section>
+            <h3>Patient</h3>
+            <dl>
+                <dt>Gender</dt><dd>{{ person.get_gender_display|default:person.gender|default:"—"|capfirst }}</dd>
+                <dt>Date of birth</dt><dd>{{ person.dob|date:"d M Y"|default:"—" }}{% if person.dob %} ({{ age }} yrs){% endif %}</dd>
+                <dt>Blood group</dt><dd>{{ person.bld_grop|default:"—" }}</dd>
+                <dt>Phone</dt><dd>{{ person.phone|default:"—" }}</dd>
+                {% if appointment.family_member %}<dt>Relation</dt><dd>{{ person.relation|default:"—" }}</dd>{% endif %}
+            </dl>
+        </section>
     </div>
-
-    <div class="mb-4">
-        <h6 class="fw-semibold mb-3">Doctor Info</h6>
-        <div class="row g-2">
-            <div class="col-12">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Doctor</div>
-                    <div class="fw-semibold">
-                        {% if appointment.doctor and appointment.doctor.user %}
-                            Dr. {{ appointment.doctor.user.first_name }} {{ appointment.doctor.user.last_name }}
-                        {% else %}
-                            Not assigned yet
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
     {% if visit %}
-    <div class="mb-4">
-        <h6 class="fw-semibold mb-3">Visit Details</h6>
-        <div class="row g-2">
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Visit Status</div>
-                    <div class="fw-semibold text-capitalize">{{ visit.visted_status }}</div>
-                </div>
-            </div>
-            <div class="col-12 col-md-6">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Visit Created</div>
-                    <div class="fw-semibold">{{ visit.created_at|date:"d M Y" }}</div>
-                </div>
-            </div>
-            {% if visit.symptoms %}
-            <div class="col-12">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Symptoms</div>
-                    <div class="fw-semibold">{{ visit.symptoms }}</div>
-                </div>
-            </div>
-            {% endif %}
-            {% if visit.diagnosis %}
-            <div class="col-12">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Diagnosis</div>
-                    <div class="fw-semibold">{{ visit.diagnosis }}</div>
-                </div>
-            </div>
-            {% endif %}
-            {% if visit.notes %}
-            <div class="col-12">
-                <div class="border rounded-3 p-3 bg-light">
-                    <div class="text-muted small mb-1">Doctor Notes</div>
-                    <div class="fw-semibold">{{ visit.notes }}</div>
-                </div>
-            </div>
-            {% endif %}
-        </div>
-    </div>
+    <section class="ad-visit">
+        <h3>Visit Details</h3>
+        <dl>
+            <dt>Visit status</dt><dd>{% if visit.visted_status == 'in_progress' %}In Visit{% else %}{{ visit.visted_status|capfirst }}{% endif %}</dd>
+            <dt>Visit created</dt><dd>{{ visit.created_at|date:"D, d M Y · g:i A" }}</dd>
+            {% if visit.symptoms %}<dt>Symptoms</dt><dd>{{ visit.symptoms }}</dd>{% endif %}
+            {% if visit.diagnosis %}<dt>Diagnosis</dt><dd>{{ visit.diagnosis }}</dd>{% endif %}
+            {% if visit.notes %}<dt>Doctor notes</dt><dd>{{ visit.notes }}</dd>{% endif %}
+        </dl>
+    </section>
     {% endif %}
-
     {% if prescription_items %}
     <div class="mb-2">
         <h6 class="fw-semibold mb-3">Prescription</h6>
@@ -232,7 +76,7 @@
                         <td>{% if item.medicine_variant %}{{ item.medicine_variant.power }}{% else %}—{% endif %}</td>
                         <td>
                             <span class="badge bg-light text-dark" title="{{ item.dose_title }}">{{ item.dose_display|dose_fractions }}</span>
-                            <div class="small text-muted" style="white-space:nowrap;">M · A · E · N</div>
+                            <div class="small text-muted text-nowrap">M · A · E · N</div>
                             <div class="small text-muted">{{ item.get_sevan_kaal_display }}{% if item.anupana %} · with {{ item.anupana }}{% endif %}</div>
                         </td>
                         <td>{{ item.days }}</td>
@@ -249,13 +93,13 @@
         <div class="table-responsive">
             <table class="table table-sm align-middle">
                 <thead><tr><th>Therapy</th><th>Progress</th><th>Frequency</th><th>Start date</th><th>Notes</th></tr></thead>
-                <tbody>{% for item in prescription_therapies %}<tr><td>{{ item.therapy.name }} <span class="text-muted small">{{ item.therapy.duration_minutes }} min</span></td><td><div class="small fw-semibold">{{ item.progress_text }}</div><div class="progress" role="progressbar" aria-valuenow="{{ item.progress_percent }}" aria-valuemin="0" aria-valuemax="100" style="height:6px;min-width:70px"><div class="progress-bar" style="width:{{ item.progress_percent }}%;background:#117A15"></div></div></td><td>{{ item.get_frequency_display }}</td><td>{% if item.start_date %}{{ item.start_date|date:"d M Y" }}{% else %}—{% endif %}</td><td>{{ item.notes|default:"—" }}</td></tr>{% endfor %}</tbody>
+                <tbody>{% for item in prescription_therapies %}<tr><td>{{ item.therapy.name }} <span class="text-muted small">{{ item.therapy.duration_minutes }} min</span></td><td><div class="small fw-semibold">{{ item.progress_text }}</div><progress value="{{ item.progress_percent }}" max="100"></progress></td><td>{{ item.get_frequency_display }}</td><td>{% if item.start_date %}{{ item.start_date|date:"d M Y" }}{% else %}—{% endif %}</td><td>{{ item.notes|default:"—" }}</td></tr>{% endfor %}</tbody>
             </table>
         </div>
     </div>
     {% endif %}
     {% if prescription.pathya_list or prescription.apathya_list or prescription.vihar %}
-    <div class="mt-3 p-3 border rounded-3 bg-light">
+    <div class="mt-3">
         <h6 class="fw-semibold mb-3"><i class="bi bi-leaf me-1"></i>Diet &amp; Lifestyle Advice</h6>
         <div class="row g-3">
             {% if prescription.pathya_list %}<div class="col-md-6"><div class="fw-semibold text-success mb-1"><i class="bi bi-check-circle me-1"></i>Pathya (Take)</div><ul class="mb-0 ps-3">{% for advice in prescription.pathya_list %}<li>{{ advice }}</li>{% endfor %}</ul></div>{% endif %}
@@ -265,3 +109,25 @@
     </div>
     {% endif %}
 </div>
+<form class="ad-footer" method="post" data-detail-actions>
+    {% csrf_token %}
+    <div class="w-100 text-danger small" role="alert" hidden></div>
+    <div class="w-100" hidden data-reason>
+        <label class="form-label" for="adReason">Reason</label>
+        <input class="form-control" name="cancellation_reason" id="adReason" disabled required>
+    </div>
+    {% if dialog %}<button class="btn btn-light" type="button" data-bs-dismiss="modal">Close</button>
+    {% else %}<a class="btn btn-light" href="{% url 'appointment:manage_appointments' %}">Close</a>{% endif %}
+    {% if appointment.status == 'pending' %}
+        <button class="btn btn-outline-danger" formaction="{% url 'appointment:reject_appointment' appointment.id|hid %}" data-min="5">Reject</button>
+        <button class="btn btn-success" formaction="{% url 'appointment:confirm_appointment' appointment.id|hid %}">Confirm</button>
+    {% elif appointment.status == 'confirmed' %}
+        {% if can_cancel %}<button class="btn btn-outline-danger" formaction="{% url 'appointment:cancel_appointment' appointment.id|hid %}" data-min="1">Cancel</button>{% endif %}
+        {% if is_doctor %}
+            {% if visit %}<a class="btn btn-success" href="{% url 'appointment:prescription' visit.id|hid %}">Continue Visit</a>
+            {% else %}<a class="btn btn-success" href="{% url 'appointment:start_visit' appointment.id|hid %}">Start Visit</a>{% endif %}
+        {% endif %}
+    {% elif is_doctor and appointment.status == 'completed' and visit %}
+        <a class="btn btn-success" target="_blank" rel="noopener" href="{% url 'appointment:print_prescription' visit.id|hid %}">View Rx</a>
+    {% endif %}
+</form>

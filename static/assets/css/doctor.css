@@ -3085,3 +3085,152 @@ body .btn-clear::before,body .btn-clear::after{display:none !important;content:n
     opacity: 1;
     animation: none;
 }
+
+/* Appointment details use the appointments table palette. */
+.appointment-status-box.badge-pending { color: #C2560A; --pill-bg: #FFF1E5; }
+.appointment-status-box.status-confirmed { color: #1a56b8; --pill-bg: #E8F0FE; }
+.appointment-status-box.status-in-visit { color: #6841A5; --pill-bg: #EEE5FA; }
+.appointment-status-box.status-completed { color: #0F6B2B; --pill-bg: #E6F4EA; }
+.appointment-status-box.status-cancelled { color: #B3261E; --pill-bg: #FDECEA; }
+.appointment-status-box {
+    border-left: 3px solid currentColor;
+    background-color: color-mix(in srgb, var(--pill-bg) 45%, white);
+}
+.appointment-status-box .badge {
+    color: inherit;
+    background-color: var(--pill-bg);
+    font-size: 13px;
+    padding: 4px 12px;
+    font-weight: 600;
+}
+.appointment-status-box.badge-pending {
+    background-color: color-mix(in srgb, var(--pill-bg) 45%, white) !important;
+    font-weight: inherit;
+}
+
+/* Appointment details, shared by the dialog and standalone page */
+#appointmentDetailDialog .modal-dialog { max-width: 720px; }
+.ad-panel {
+    --ad-line: #e3e8e1;
+    --ad-muted: #66736b;
+    max-width: 720px;
+    margin: auto;
+    background: white;
+    color: #14281a;
+    border: 0;
+    border-radius: 16px;
+    overflow: hidden;
+}
+.ad-header, .ad-footer {
+    display: flex;
+    align-items: center;
+    flex: none;
+    padding: 20px 24px;
+    gap: 14px;
+    background: white;
+}
+.ad-header { border-bottom: 1px solid var(--ad-line); }
+.ad-avatar {
+    display: grid;
+    place-items: center;
+    flex: 0 0 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #e6f4ea;
+    color: #0f6b2b;
+    font-weight: 600;
+}
+.ad-identity { flex: 1; min-width: 0; color: var(--ad-muted); font-size: 14px; overflow-wrap: anywhere; }
+.ad-identity h2 { font: 700 22px/1.2 "Cormorant Garamond", serif; color: #14281a; margin: 0 0 4px; }
+.ad-case {
+    display: inline-block;
+    vertical-align: middle;
+    font: 500 12px/1.4 Roboto, sans-serif;
+    color: var(--ad-muted);
+    padding: 2px 8px;
+    border: 1px solid var(--ad-line);
+    border-radius: 16px;
+}
+.ad-header .btn-close { align-self: flex-start; }
+.ad-header .badge { font-size: 13px; padding: 4px 12px; font-weight: 600; }
+.ad-header .status-confirmed { color: #1a56b8; background: #E8F0FE; }
+.ad-header .status-completed { color: #0F6B2B; background: #E6F4EA; }
+.ad-header .status-cancelled { color: #B3261E; background: #FDECEA; }
+.ad-body[data-status="badge-pending"] { --step: #C2560A; }
+.ad-body[data-status="status-confirmed"] { --step: #1a56b8; }
+.ad-body[data-status="status-in-visit"] { --step: #6841A5; }
+.ad-body[data-status="status-completed"] { --step: #0F6B2B; }
+.ad-body[data-status="status-cancelled"] { --step: #B3261E; }
+.ad-body { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 24px; overflow-wrap: anywhere; }
+.ad-timeline {
+    display: flex;
+    list-style: none;
+    margin: 0 0 22px;
+    padding: 0 0 22px;
+    border-bottom: 1px solid var(--ad-line);
+}
+.ad-timeline li {
+    flex: 1;
+    position: relative;
+    text-align: center;
+    padding: 23px 5px 0;
+    font-size: 12px;
+    color: var(--ad-muted);
+    --track: #d7dfd9;
+}
+.ad-timeline .reached { color: var(--step); --track: var(--step); }
+.ad-timeline li::before, .ad-timeline li + li::after {
+    content: "";
+    position: absolute;
+    background: var(--track);
+}
+.ad-timeline li::before { width: 12px; height: 12px; border-radius: 50%; left: calc(50% - 6px); top: 1px; }
+.ad-timeline li + li::after { height: 2px; width: calc(100% - 24px); right: calc(50% + 12px); top: 6px; }
+.ad-timeline strong { font-size: 14px; font-weight: 600; }
+.ad-timeline span, .ad-timeline time { display: block; color: var(--ad-muted); }
+.ad-timeline .ad-reason { color: var(--step); margin-top: 5px; }
+.ad-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.ad-columns section + section { border-left: 1px solid var(--ad-line); padding-left: 24px; }
+.ad-body h3 { font-size: 16px; font-weight: 600; margin: 0 0 16px; }
+.ad-body dl { display: grid; grid-template-columns: 98px minmax(0, 1fr); gap: 10px; margin: 0; }
+.ad-body dt { font-size: 12px; line-height: 21px; color: var(--ad-muted); text-transform: uppercase; letter-spacing: .035em; font-weight: 500; }
+.ad-body dd { font-size: 14px; font-weight: 500; margin: 0; }
+.ad-visit { border-top: 1px solid var(--ad-line); padding-top: 20px; margin: 22px 0; }
+.ad-body progress { width: 80px; accent-color: var(--primary-color); }
+.ad-footer { justify-content: flex-end; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--ad-line); padding-block: 16px; }
+.ad-footer .btn { font-size: 14px; font-weight: 500; border-radius: 9px; }
+@media (max-width: 767px) {
+    #appointmentDetailDialog .modal-dialog { margin: 0; max-width: none; height: 100%; }
+    #appointmentDetailDialog .ad-panel { height: 100%; max-width: none; border-radius: 0; }
+    .ad-header, .ad-body, .ad-footer { padding: 16px; }
+    .ad-header { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 12px; }
+    .ad-avatar { width: 40px; height: 40px; }
+    .ad-header .btn-close { grid-column: 3; grid-row: 1; }
+    .ad-header .badge { grid-column: 2 / 4; justify-self: end; }
+    .ad-timeline { flex-direction: column; }
+    .ad-timeline li { padding: 0 0 18px 26px; text-align: left; }
+    .ad-timeline li:last-child { padding-bottom: 0; }
+    .ad-timeline li::before { left: 0; top: 4px; }
+    .ad-timeline li + li::after { display: none; }
+    .ad-timeline li:not(:last-child)::after {
+        content: "";
+        display: block;
+        position: absolute;
+        background: #d7dfd9;
+        width: 2px;
+        height: calc(100% - 20px);
+        top: 20px;
+        left: 5px;
+    }
+    .ad-timeline li:has(+ .reached)::after { background: var(--step); }
+    .ad-columns { grid-template-columns: minmax(0, 1fr); }
+    .ad-columns section + section { border: 0; border-top: 1px solid var(--ad-line); padding: 20px 0 0; }
+    .ad-footer { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}
+/* Override shared modal sizing for this sheet only. */
+#appointmentDetailDialog .ad-panel { border-radius: 16px !important; }
+#appointmentDetailDialog .ad-footer .btn { border-radius: 9px !important; padding: 8px 14px !important; }
+@media (max-width: 767px) {
+    #appointmentDetailDialog .ad-panel { border-radius: 0 !important; }
+    #appointmentDetailDialog .ad-footer .btn { padding: 8px 10px !important; }
+}

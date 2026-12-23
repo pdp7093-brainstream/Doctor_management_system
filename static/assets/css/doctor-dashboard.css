@@ -1,0 +1,19 @@
+.dashboard-stats .stat-card.has-requests::before { background: var(--bs-warning); }
+.dashboard-stats .stat-card.has-requests .stat-icon {
+    background: var(--bs-warning) !important;
+    box-shadow: 0 8px 16px rgba(var(--bs-warning-rgb), .2);
+}
+.dashboard-stats .stat-card.has-requests .stat-icon i { color: var(--dark-text) !important; }
+.dash-clinic { margin-top: 8px; font: 400 14px/1.5 Roboto, sans-serif; }
+.dash-clinic .dc-card { border-radius: 16px; box-shadow: 0 4px 16px rgb(1 83 21 / 6%); }
+.dash-clinic h3 { margin: 0; color: #015315; font: 700 22px/1.2 "Cormorant Garamond", serif; }
+.dash-clinic a { color: #015315; text-decoration: none; font-weight: 500; }
+.dash-clinic a:hover { text-decoration: underline; }
+.dash-clinic .clinic-link { display: flex; align-items: center; gap: 12px; }
+.dash-clinic li { padding: 4px 0 4px 24px; overflow-wrap: anywhere; }
+.dash-clinic .table-custom :is(td, th) { padding: 12px 8px; white-space: nowrap; }
+.dash-clinic .table-custom td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 575px) {
+    .dash-clinic .table-custom :is(td, th) { font-size: 12px; padding: 12px 4px; }
+    .dash-clinic .table-custom td:nth-child(3) { min-width: 72px; }
+}

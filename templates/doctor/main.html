@@ -19,9 +19,10 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Cormorant+Garamond:wght@600;700&family=Tiro+Devanagari+Sanskrit&display=swap" rel="stylesheet">
-    <link href="{% static 'assets/css/doctor.css' %}?v=71" rel="stylesheet">
+    <link href="{% static 'assets/css/doctor.css' %}?v=75" rel="stylesheet">
     <link href="{% static 'assets/css/sweetalert.css' %}" rel="stylesheet">
     <link href="{% static 'assets/css/notifications.css' %}?v=2" rel="stylesheet">
+    <link href="{% static 'assets/css/staff-profile.css' %}?v=1" rel="stylesheet">
     {% block extra_css %}{% endblock %}
 
     <!-- Added this small style block to fix mobile responsiveness without touching your main CSS file -->
@@ -119,7 +120,7 @@
                 {% if clinic.logo %}
                 <img src="{{ clinic.logo.url }}" alt="Clinic Logo" style="width:100%;height:100%;object-fit:contain;border-radius:50%;">
                 {% else %}
-                <img src="/static/images/default-logo.png" alt="Default Logo" style="width:100%;height:100%;object-fit:contain;border-radius:50%;">
+                <img src="{% static 'assets/img/ayurveda/hitshree-icon.png' %}" alt="Default Logo" style="width:100%;height:100%;object-fit:contain;border-radius:50%;">
 
                 {% endif %}
             </div>
@@ -257,10 +258,9 @@
             <!-- User Profile Dropdown (For all staff) -->
             <div class="dropdown me-3">
                 <div class="user-info dropdown-toggle" id="profileDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false" style="cursor: pointer; display: flex; align-items: center; gap: 10px;">
-                    <div class="user-avatar hdr-avatar overflow-hidden rounded-circle d-flex align-items-center justify-content-center" id="headerProfileAvatar"
-                    style="width: 40px; height: 40px; background: linear-gradient(135deg, #117A15, #015315); border: 2px solid #FD6801; color: white; font-weight: bold;">
+                    <div class="user-avatar hdr-avatar overflow-hidden rounded-circle d-flex align-items-center justify-content-center" id="headerProfileAvatar">
                         {% if staff_profile_picture %}
-                            <img src="{{ staff_profile_picture.url }}" alt="Avatar" style="width: 100%; height: 100%; object-fit: cover;">
+                            <img src="{{ staff_profile_picture.url }}" alt="Avatar" width="32" height="32">
                         {% else %}
                             {{ staff_display_name|slice:":1"|upper }}
                         {% endif %}
@@ -295,7 +295,7 @@
 
     <script src="{% static 'assets/js/bootstrap.bundle.min.js' %}"></script>
     <script src="{% static 'assets/js/doctor.js' %}?v=4"></script>
-    <script src="{% static 'assets/js/notifications.js' %}?v=1" defer></script>
+    <script src="{% static 'assets/js/notifications.js' %}?v=2" defer></script>
     {% block page_scripts %}{% endblock %}
     {% block extra_js %}{% endblock %}
 

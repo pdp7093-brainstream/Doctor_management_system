@@ -91,12 +91,12 @@
     </div>
 
     <nav class="appt-tabs" aria-label="Filter appointments by status">
-        <a class="appt-tab{% if status == 'all' %} active{% endif %}" href="{% querystring status='all' %}"{% if status == 'all' %} aria-current="page"{% endif %}>All <span>{{ appointment_status_counts.all|default:0 }}</span></a>
-        <a class="appt-tab{% if status == 'pending' %} active{% endif %}{% if not appointment_status_counts.pending and status != 'pending' %} appt-tab-empty{% endif %}" href="{% querystring status='pending' %}"{% if status == 'pending' %} aria-current="page"{% endif %}>Pending <span>{{ appointment_status_counts.pending|default:0 }}</span></a>
-        <a class="appt-tab{% if status == 'completed' %} active{% endif %}{% if not appointment_status_counts.completed and status != 'completed' %} appt-tab-empty{% endif %}" href="{% querystring status='completed' %}"{% if status == 'completed' %} aria-current="page"{% endif %}>Completed <span>{{ appointment_status_counts.completed|default:0 }}</span></a>
-        <a class="appt-tab{% if status == 'cancelled' %} active{% endif %}{% if not appointment_status_counts.cancelled and status != 'cancelled' %} appt-tab-empty{% endif %}" href="{% querystring status='cancelled' %}"{% if status == 'cancelled' %} aria-current="page"{% endif %}>Cancelled <span>{{ appointment_status_counts.cancelled|default:0 }}</span></a>
-        <a class="appt-tab{% if status == 'confirmed' %} active{% endif %}{% if not appointment_status_counts.confirmed and status != 'confirmed' %} appt-tab-empty{% endif %}" href="{% querystring status='confirmed' %}"{% if status == 'confirmed' %} aria-current="page"{% endif %}>Confirmed <span>{{ appointment_status_counts.confirmed|default:0 }}</span></a>
-        {% if not is_biller %}<a class="appt-tab{% if status == 'to_see' %} active{% endif %}{% if not to_see_count and status != 'to_see' %} appt-tab-empty{% endif %}" href="{% querystring status='to_see' %}"{% if status == 'to_see' %} aria-current="page"{% endif %}>To See <span>{{ to_see_count }}</span></a>{% endif %}
+        <a class="appt-tab{% if status == 'all' %} active{% endif %}" href="{% querystring open=None status='all' %}"{% if status == 'all' %} aria-current="page"{% endif %}>All <span>{{ appointment_status_counts.all|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'pending' %} active{% endif %}{% if not appointment_status_counts.pending and status != 'pending' %} appt-tab-empty{% endif %}" href="{% querystring open=None status='pending' %}"{% if status == 'pending' %} aria-current="page"{% endif %}>Pending <span>{{ appointment_status_counts.pending|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'completed' %} active{% endif %}{% if not appointment_status_counts.completed and status != 'completed' %} appt-tab-empty{% endif %}" href="{% querystring open=None status='completed' %}"{% if status == 'completed' %} aria-current="page"{% endif %}>Completed <span>{{ appointment_status_counts.completed|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'cancelled' %} active{% endif %}{% if not appointment_status_counts.cancelled and status != 'cancelled' %} appt-tab-empty{% endif %}" href="{% querystring open=None status='cancelled' %}"{% if status == 'cancelled' %} aria-current="page"{% endif %}>Cancelled <span>{{ appointment_status_counts.cancelled|default:0 }}</span></a>
+        <a class="appt-tab{% if status == 'confirmed' %} active{% endif %}{% if not appointment_status_counts.confirmed and status != 'confirmed' %} appt-tab-empty{% endif %}" href="{% querystring open=None status='confirmed' %}"{% if status == 'confirmed' %} aria-current="page"{% endif %}>Confirmed <span>{{ appointment_status_counts.confirmed|default:0 }}</span></a>
+        {% if not is_biller %}<a class="appt-tab{% if status == 'to_see' %} active{% endif %}{% if not to_see_count and status != 'to_see' %} appt-tab-empty{% endif %}" href="{% querystring open=None status='to_see' %}"{% if status == 'to_see' %} aria-current="page"{% endif %}>To See <span>{{ to_see_count }}</span></a>{% endif %}
     </nav>
 
     <!-- Filters Card -->
@@ -248,10 +248,10 @@
                             </td>
 
                             <td data-label="Date" style="font-size:0.9rem;">
-                                <span class="appt-desktop-date desktop-only">{{ appointment.appointment_date }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span>
-                                <span class="appt-mobile-meta mobile-only"><span class="appt-meta-date"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ appointment.appointment_date|date:"d M Y" }} · {{ appointment.time_slot|time:"h:i A" }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span><span class="appt-meta-relation">{% if appointment.family_member %}<span class="badge bg-primary bg-opacity-10 text-primary" style="font-weight:600; font-size:0.78rem;">{{ appointment.family_member.relation }}</span>{% else %}<span class="badge bg-success bg-opacity-10 text-success" style="font-weight:600; font-size:0.78rem;">Self</span>{% endif %}</span>{% with booked_by_user=appointment.booked_by|default:appointment.patient.user %}<span class="appt-meta-booker">Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}</span>{% endwith %}</span>
+                                <span class="appt-desktop-date desktop-only">{{ appointment.appointment_date|date:"d M Y" }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span>
+                                <span class="appt-mobile-meta mobile-only"><span class="appt-meta-date"><i class="bi bi-calendar3" aria-hidden="true"></i>{{ appointment.appointment_date|date:"D, d M Y" }} · {{ appointment.time_slot|time:"g:i A" }}{% if appointment.appointment_date == today %}<span class="tag-today">Today</span>{% endif %}</span><span class="appt-meta-relation">{% if appointment.family_member %}<span class="badge bg-primary bg-opacity-10 text-primary" style="font-weight:600; font-size:0.78rem;">{{ appointment.family_member.relation }}</span>{% else %}<span class="badge bg-success bg-opacity-10 text-success" style="font-weight:600; font-size:0.78rem;">Self</span>{% endif %}</span>{% with booked_by_user=appointment.booked_by|default:appointment.patient.user %}<span class="appt-meta-booker">Booked by {{ booked_by_user.get_full_name|default:booked_by_user.username }}</span>{% endwith %}</span>
                             </td>
-                            <td class="desktop-only" data-label="Time" style="font-size:0.9rem;">{{ appointment.time_slot|time:"h:i A" }}</td>
+                            <td class="desktop-only" data-label="Time" style="font-size:0.9rem;">{{ appointment.time_slot|time:"g:i A" }}</td>
 
                             <!-- Status Badge -->
                             <td data-label="Status">
@@ -259,11 +259,11 @@
                                 <span class="badge badge-pending bg-warning bg-opacity-25 text-warning"
                                     style="font-weight:600;">Pending</span>
                                 {% elif appointment.status == 'confirmed' %}
-                                    {% if appointment.rx_state == 'in_progress' %}<span class="badge status-in-visit"><i class="bi bi-pencil" aria-hidden="true"></i> In Visit</span>
+                                    {% if appointment.staff_status == 'In Visit' %}<span class="badge status-in-visit"><i class="bi bi-pencil" aria-hidden="true"></i> In Visit</span>
                                     {% else %}<span class="badge status-confirmed bg-info bg-opacity-25 text-info" style="font-weight:600;">Confirmed</span>{% endif %}
                                 {% elif appointment.status == 'cancelled' %}
                                 <span class="badge status-cancelled bg-danger bg-opacity-25 text-danger"
-                                    style="font-weight:600;">Cancelled</span>
+                                    style="font-weight:600;">{{ appointment.staff_status }}</span>
                                 {% elif appointment.status == 'completed' %}
                                 <span class="badge status-completed bg-success bg-opacity-25 text-success"
                                     style="font-weight:600;">Completed</span>
@@ -354,20 +354,7 @@
 
 </main>
 {% include "doctor/_appointment_dialog.html" %}
-<div class="modal fade" id="confirmAppointmentModal" tabindex="-1" aria-labelledby="confirmAppointmentModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><h5 class="modal-title" id="confirmAppointmentModalLabel">Confirm appointment</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-        <div class="modal-body">Confirm this appointment?</div>
-        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" id="confirmAppointmentSubmit">Confirm</button></div>
-    </div></div>
-</div>
-<div class="modal fade" id="rejectAppointmentModal" tabindex="-1" aria-labelledby="rejectAppointmentModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
-        <div class="modal-header"><h5 class="modal-title" id="rejectAppointmentModalLabel">Reject appointment</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
-        <div class="modal-body"><label for="appointmentRejectReason" class="form-label">Reason (at least 5 characters)</label><textarea id="appointmentRejectReason" class="form-control" minlength="5" required rows="3"></textarea><div class="invalid-feedback">Enter a reason with at least 5 characters.</div></div>
-        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-danger" id="rejectAppointmentSubmit">Reject</button></div>
-    </div></div>
-</div>
+{% include "doctor/_appointment_actions.html" %}
 <script src="{% static 'assets/js/manage_appointment.js' %}?v={% now 'U' %}"></script>
 <script>
     (() => {

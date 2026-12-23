@@ -451,7 +451,8 @@ def cancel_appointment(request, hid):
 
     appointment.status = 'cancelled'
     appointment.cancellation_reason = reason
-    appointment.save(update_fields=['status', 'cancellation_reason'])
+    appointment.save(update_fields=['status', 'cancellation_reason'],
+                     request_outcome='Cancelled by Clinic' if member else 'Cancelled by Patient')
     appointment_email(appointment, 'appointment_cancelled' if member else 'patient_cancelled_alert')
     return JsonResponse({
         'success': True,
@@ -491,17 +492,13 @@ class Manage_appointments(View):
 
         search           = request.GET.get('search', '')
         appointment_date = request.GET.get('appointment_date', '')
-        status           = request.GET.get('status', 'all')
+        status           = 'all' if 'open' in request.GET else request.GET.get('status', 'all')
         patient_hid = request.GET.get('patient', '').strip()
         family_member_hid = request.GET.get('family_member', '').strip()
         filter_patient = None
         filter_family_member = None
 
-        appointments = Appointment.objects.filter(is_archived=False)
-        if not is_biller:
-            appointments = appointments.filter(
-                Q(doctor=request.user.innermember) | Q(doctor__isnull=True)
-            )
+        appointments = Appointment.visible_to_staff(request.user.innermember)
 
         if patient_hid:
             from doctor import hashid as _hashid
@@ -551,7 +548,7 @@ class Manage_appointments(View):
         elif status and status != 'all':
             appointments = appointments.filter(status=status)
 
-        appointments = appointments.order_by('-appointment_date', '-time_slot')
+        appointments = appointments.prefetch_related('visit_set', 'emails').order_by('-appointment_date', '-time_slot')
 
         paginator = Paginator(appointments, 10)
         page_obj  = paginator.get_page(request.GET.get('page'))
@@ -581,10 +578,14 @@ class Manage_appointments(View):
 
 @role_required(('doctor', 'biller'))
 def appointment_detail_modal(request, hid):
-    appointment_id = resolve_hid(hid)
-
-    appointment = get_object_or_404(Appointment, id=appointment_id, is_archived=False)
-    visit        = Visit.objects.filter(appointment=appointment).first()
+    appointment_id = resolve_hid(hid) if len(hid) <= 11 else None
+    if not appointment_id or appointment_id >= 2**63:
+        raise Http404
+    appointment = get_object_or_404(
+        Appointment.visible_to_staff(request.user.innermember).select_related('patient__user', 'family_member', 'doctor__user', 'booked_by')
+        .prefetch_related('visit_set', 'emails'), id=appointment_id, is_archived=False,
+    )
+    visit = appointment.rx_visit
     prescription = None
     prescription_items = []
     prescription_therapies = []
@@ -597,13 +598,67 @@ def appointment_detail_modal(request, hid):
             ).all()
             prescription_therapies = prescription.therapies.select_related('therapy').prefetch_related('session_records').all()
 
-    template = 'doctor/appointment_detail.html'
-    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
-        template = 'doctor/appointment_detail_modal.html'
+    person = appointment.family_member or appointment.patient
+    account = appointment.patient.user
+    name = person.name if appointment.family_member else account.get_full_name() or account.username
+    words = name.split()
+    initials = name[:1] + (words[-1][0] if len(words) > 1 else '')
+    age = None
+    if person.dob:
+        today = timezone.localdate()
+        age = today.year - person.dob.year - ((today.month, today.day) < (person.dob.month, person.dob.day))
+
+    booker = appointment.booked_by or account
+    booked_by = booker.get_full_name() or booker.username
+    doctor = appointment.doctor or (visit and visit.doctor)
+    doctor_name = f"Dr. {doctor.user.get_full_name() or doctor.user.username}" if doctor else ''
+    label = appointment.staff_status
+    pill, icon = {
+        'Pending': ('badge-pending', 'clock'),
+        'Confirmed': ('status-confirmed', 'check'),
+        'In Visit': ('status-in-visit', 'pencil'),
+        'Completed': ('status-completed', 'check-circle'),
+        'Cancelled': ('status-cancelled', 'x-circle'),
+        'Rejected': ('status-cancelled', 'x-circle'),
+        'Missed': ('status-cancelled', 'x-circle'),
+    }[label]
+
+    events = {event.kind: event.created_at for event in appointment.emails.all()}
+    booked_on = appointment.created_at or events.get('booking_requested')
+    timeline = [dict(title='Requested', who=booked_by, at=booked_on, reached=True)]
+    if appointment.status == 'cancelled':
+        _, actor, cancelled_at = appointment.cancellation_event
+        timeline.append(dict(title=label, who=actor, at=cancelled_at,
+                             reached=True, reason=appointment.cancellation_reason, cancelled=True))
+    elif label == 'Missed':
+        timeline.append(dict(title=label, reached=True))
+    else:
+        completed = label == 'Completed'
+        billed_at = None
+        if completed and visit:
+            billed_at = visit.bills.filter(is_addon=False).order_by('created_at').values_list('created_at', flat=True).first()
+        timeline.extend([
+            dict(title='Confirmed', who='Clinic', at=events.get('appointment_confirmed'), reached=label != 'Pending'),
+            dict(title='In Visit', who=doctor_name, at=visit and visit.created_at, reached=completed or label == 'In Visit'),
+            dict(title='Completed', who=doctor_name, at=billed_at, approximate=True, reached=completed),
+        ])
+
+    member = request.user.innermember
+    dialog = request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+    template = 'doctor/appointment_detail_modal.html' if dialog else 'doctor/appointment_detail.html'
     return render(request, template, {
+        'status_pill': pill,
+        'status_icon': icon,
+        'status_label': label,
+        'person': person, 'patient_name': name, 'initials': initials.upper(),
+        'age': age, 'booked_by': booked_by, 'booked_on': booked_on, 'doctor_name': doctor_name,
+        'timeline': timeline, 'dialog': dialog,
+        'is_doctor': member.role == 'doctor' and appointment.doctor_id in (None, member.pk),
+        'can_cancel': member.role == 'biller' or appointment.doctor_id in (None, member.pk),
         'appointment'       : appointment,
         'visit'             : visit,
         'prescription'      : prescription,
+        'prescription_therapies': prescription_therapies,
         'prescription_items': prescription_items,
     })
 
@@ -611,8 +666,11 @@ def appointment_detail_modal(request, hid):
 @login_required
 @role_required(('doctor', 'biller'))
 @require_POST
+@transaction.atomic
 def confirm_appointment(request, hid):
-    appointment = get_object_or_404(Appointment, id=resolve_hid(hid), is_archived=False)
+    appointment = get_object_or_404(
+        Appointment.visible_to_staff(request.user.innermember).select_for_update(), pk=resolve_hid(hid),
+    )
     if appointment.status != 'pending':
         if request.headers.get('x-requested-with') != 'XMLHttpRequest':
             messages.error(request, 'Only pending appointments can be confirmed.')
@@ -630,8 +688,11 @@ def confirm_appointment(request, hid):
 @login_required
 @role_required(('doctor', 'biller'))
 @require_POST
+@transaction.atomic
 def reject_appointment(request, hid):
-    appointment = get_object_or_404(Appointment, id=resolve_hid(hid), is_archived=False)
+    appointment = get_object_or_404(
+        Appointment.visible_to_staff(request.user.innermember).select_for_update(), pk=resolve_hid(hid),
+    )
     try:
         payload = json.loads(request.body or '{}')
     except json.JSONDecodeError:
@@ -654,7 +715,8 @@ def reject_appointment(request, hid):
         return JsonResponse({'success': False, 'error': 'Only pending appointments can be rejected.'}, status=400)
     appointment.status = 'cancelled'
     appointment.cancellation_reason = reason
-    appointment.save(update_fields=['status', 'cancellation_reason'])
+    appointment.save(update_fields=['status', 'cancellation_reason'],
+                     request_outcome='Rejected by Clinic')
     appointment_email(appointment, 'appointment_rejected')
     if request.headers.get('x-requested-with') != 'XMLHttpRequest':
         messages.success(request, 'Appointment rejected.')

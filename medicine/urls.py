@@ -6,6 +6,7 @@ app_name = 'medicine'
 
 urlpatterns = [
     path('',ManageMedicineView.as_view(), name='manage_medicine'),
+    path('restock/<int:pk>/', views.RestockView.as_view(), name='restock'),
     path('add/',AddMedicineView.as_view(), name='add_medicine'),
     
     path('delete/<str:hid>/',DeleteMedicineView.as_view(), name='delete_medicine'),

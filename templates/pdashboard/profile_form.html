@@ -1,0 +1,33 @@
+<dialog id="{% if family %}family{% else %}personal{% endif %}" class="pp-card" aria-labelledby="{% if family %}memberTitle{% else %}detailsTitle{% endif %}">
+  <form method="post" action="{% if family %}{% url 'add_family_member' %}{% else %}{% url 'profile-setting' %}{% endif %}" enctype="multipart/form-data" class="pp-grid">
+    {% csrf_token %}
+    <div class="pp-bar pp-wide">
+      {% if family %}<h2 id="memberTitle">Add family member</h2>{% else %}<h2 id="detailsTitle">Edit details</h2>{% endif %}
+      <button class="pp-link" type="button" data-close aria-label="Close"><i class="bi bi-x-lg"></i></button>
+    </div>
+    {% if family %}
+      <label>Name<input name="name" maxlength="100" required></label>
+      <label>Relation<input name="relation" list="relations" maxlength="50" required></label>
+      <datalist id="relations">{% for relation in relations %}<option value="{{ relation }}"></option>{% endfor %}</datalist>
+    {% else %}
+      <label class="pp-wide">Change photo<input type="file" name="profile_picture" accept="image/*"></label>
+      {% if patient.profile_picture and patient.profile_picture.name != 'profile_pictures/default-avatar.png' %}
+        <label class="pp-wide"><input type="checkbox" name="remove_photo" value="true"> Remove photo</label>
+      {% endif %}
+      <label class="pp-wide">Full name<input name="full_name" value="{{ user.get_full_name }}" required></label>
+    {% endif %}
+    <label>Phone<input type="tel" name="phone" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" title="Enter 10 digits" {% if not family %}value="{{ patient.phone|default:'' }}"{% endif %}></label>
+    <label>Date of birth<input type="date" name="dob" min="{{ dob_min }}" max="{{ dob_max }}" {% if not family %}value="{% if profile_dob_error %}{{ profile_dob_value }}{% else %}{{ patient.dob|date:'Y-m-d' }}{% endif %}"{% endif %}>
+      {% if not family and profile_dob_error %}<small class="pp-danger">Please enter a valid date of birth</small>{% endif %}
+    </label>
+    <label>Gender<select name="gender"><option value="">Select gender</option>
+      {% for value,label in genders %}<option value="{{ value }}" {% if not family and patient.gender == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    <label>Blood group<select name="bld_grop"><option value="">Select blood group</option>
+      {% for value,label in blood_groups %}<option value="{{ value }}" {% if not family and patient.bld_grop == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select></label>
+    {% if not family %}<label class="pp-wide">Address<textarea name="address" rows="2">{{ patient.address|default:'' }}</textarea></label>{% endif %}
+    <div class="pp-danger pp-wide" role="alert" hidden></div>
+    <div class="pp-end pp-wide"><button class="pp-link" type="button" data-close>Cancel</button><button class="pp-btn">Save changes</button></div>
+  </form>
+</dialog>

@@ -3,7 +3,6 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from doctor.hashid import encode_id
 from .models import Notification
 
 
@@ -13,8 +12,8 @@ def panel_users(kind):
 
 
 @transaction.atomic
-def notify(kind, recipients, title, body, url, important=False, dedupe_key=None):
-    values = dict(kind=kind, title=title, body=body, url=url, is_important=important)
+def notify(kind, recipients, title, body, url, important=False, dedupe_key=None, appointment=None):
+    values = dict(kind=kind, title=title, body=body, url=url, is_important=important, appointment=appointment)
     for user in recipients:
         if not dedupe_key:
             Notification.objects.create(recipient=user, **values)
@@ -38,5 +37,5 @@ def stock_changed(variant, restored):
     kind = Notification.Kind.OUT_OF_STOCK if int(variant.stock) == 0 else Notification.Kind.LOW_STOCK
     notify(kind, panel_users(kind), kind.label,
            f'{variant.medicine.name} ({variant.power}) has {variant.stock} units left.',
-           reverse('medicine:edit_medicine', args=[encode_id(variant.medicine_id)]),
+           reverse('medicine:manage_medicine') + f'?restock={variant.pk}',
            important=True, dedupe_key=key)

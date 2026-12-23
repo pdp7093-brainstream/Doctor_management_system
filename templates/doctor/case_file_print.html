@@ -2,6 +2,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+    <link rel="icon" href="{% if clinic.logo %}{{ clinic.logo.url }}{% else %}{% static 'assets/img/ayurveda/hitshree-icon.png' %}{% endif %}">
     <meta charset="utf-8">
     <title>CaseFile_{{ patient.case_no }}_{{ patient_name }}</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&amp;family=Cormorant+Garamond:wght@600;700&amp;display=swap">

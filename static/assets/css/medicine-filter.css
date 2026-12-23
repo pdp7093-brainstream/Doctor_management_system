@@ -17,3 +17,21 @@
     background: #e6f3e9;
     color: #015315;
 }
+
+.medicine-manage-page .restock-action {
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    padding: 4px 12px;
+    border: 1px solid var(--border-light);
+    border-radius: 16px;
+    color: #015315;
+    background: white;
+    font: 500 12px/1.5 Roboto, sans-serif;
+}
+.medicine-manage-page .restock-action:hover { border-color: #015315; }
+#restockModal .modal-content { border-radius: 16px !important; }
+#restockModal .restock-summary { padding: 16px; border-radius: 14px; background: var(--bs-light); font-size: 14px; }
+#restockModal .restock-summary strong { font: 700 22px/1.2 "Cormorant Garamond", serif; color: #015315; }
+#restockModal .errorlist { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; color: var(--bs-danger); }
+#restockModal .form-control, #restockModal .form-select { font-size: 14px; padding: 12px; }

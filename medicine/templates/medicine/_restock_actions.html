@@ -1,0 +1,9 @@
+{% if medicine.is_active %}
+    {% for variant in medicine.variants.all %}
+        {% if variant.is_low_stock %}
+            <button class="restock-action" type="button" data-restock="{{ variant.pk }}" aria-label="Restock {{ medicine.name }} {{ variant.power }}">
+                <i class="bi bi-box-arrow-in-down" aria-hidden="true"></i> Restock{% if medicine.variant_count > 1 %} · {{ variant.power }}{% endif %}
+            </button>
+        {% endif %}
+    {% endfor %}
+{% endif %}

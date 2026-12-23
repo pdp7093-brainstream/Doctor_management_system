@@ -67,6 +67,53 @@ class ManageAppointmentDoctorScopeTests(TestCase):
                 self.assertTemplateNotUsed(fragment, 'doctor/main.html')
                 self.assertTemplateUsed(self.client.get(detail), 'doctor/appointment_detail.html')
 
+    def test_staff_status_and_history_distinguish_rejection_from_cancellation(self):
+        self.client.force_login(self.biller.user)
+        appointment = self.own_appointment
+        appointment.status = 'cancelled'
+        appointment.cancellation_reason = 'Change of plans'
+        appointment.save()
+        url = reverse('appointment:appointment_detail_modal', args=[encode_id(appointment.pk)])
+        for kind, label, actor in (
+            ('appointment_rejected', 'Rejected', 'Clinic'),
+            ('appointment_cancelled', 'Cancelled', 'Clinic'),
+            ('patient_cancelled_alert', 'Cancelled', 'Patient'),
+        ):
+            with self.subTest(kind=kind):
+                appointment.emails.create(kind=kind, status='skipped')
+                listing = self.client.get(reverse('appointment:manage_appointments'))
+                self.assertContains(listing, f'>{label}</span>')
+                detail = self.client.get(url, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+                self.assertContains(detail, f'{label} by {actor}')
+                self.assertContains(detail, 'Reason: Change of plans')
+                self.assertNotContains(detail, 'formaction=')
+                self.assertEqual([step['title'] for step in detail.context['timeline']], ['Requested', label])
+
+    def test_visit_actions_and_history_by_role(self):
+        appointment = self.own_appointment
+        appointment.status = 'confirmed'
+        appointment.save()
+        url = reverse('appointment:appointment_detail_modal', args=[encode_id(appointment.pk)])
+        for user in (self.doctor_user, self.biller.user):
+            self.client.force_login(user)
+            detail = self.client.get(url, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+            self.assertContains(detail, '>Cancel</button>')
+            self.assertContains(detail, 'Start Visit', count=int(user == self.doctor_user))
+            self.assertNotContains(detail, 'style=')
+            self.assertNotContains(detail, '<script')
+        visit = Visit.objects.create(appointment=appointment, patient=self.patient, doctor=self.doctor)
+        for status, action, reached in [('confirmed', 'Continue Visit', 3), ('completed', 'View Rx', 4)]:
+            if status == 'completed':
+                visit.visted_status = 'completed'
+                visit.save()
+                appointment.status = status
+                appointment.save()
+            for user in (self.doctor_user, self.biller.user):
+                self.client.force_login(user)
+                detail = self.client.get(url, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+                self.assertContains(detail, action, count=int(user == self.doctor_user))
+                self.assertContains(detail, 'class="reached"', count=reached)
+
     def test_doctor_manage_list_includes_own_and_unassigned_appointments(self):
         self.client.force_login(self.doctor_user)
         response = self.client.get(reverse('appointment:manage_appointments'))
@@ -209,134 +256,6 @@ class PrescriptionAdviceTests(TestCase):
         self.assertEqual(other_response.status_code, 404)
 
 
-class BillerAppointmentAccessTests(TestCase):
-    def setUp(self):
-        self.patient_user = User.objects.create_user(username='biller-test-patient')
-        self.patient, _ = Patient.objects.get_or_create(user=self.patient_user)
-        self.doctor_user = User.objects.create_user(username='biller-test-doctor')
-        self.doctor = InnerMember.objects.create(user=self.doctor_user, role='doctor', is_owner=True)
-        self.biller_user = User.objects.create_user(username='biller-test-staff', password='pass1234')
-        InnerMember.objects.create(user=self.biller_user, role='biller')
-        self.appointment = Appointment.objects.create(
-            patient=self.patient,
-            doctor=self.doctor,
-            appointment_date=timezone.localdate(),
-            time_slot=time(11, 0),
-            status='pending',
-        )
-        self.client.force_login(self.biller_user)
-
-    def test_biller_can_confirm_pending_appointment(self):
-        response = self.client.post(reverse('appointment:confirm_appointment', args=[encode_id(self.appointment.id)]))
-        self.assertEqual(response.status_code, 200)
-        self.appointment.refresh_from_db()
-        self.assertEqual(self.appointment.status, 'confirmed')
-
-    def test_doctor_can_confirm_pending_appointment(self):
-        self.client.force_login(self.doctor_user)
-        response = self.client.post(
-            reverse('appointment:confirm_appointment', args=[encode_id(self.appointment.id)]),
-            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
-        )
-        self.assertEqual(response.status_code, 200)
-        self.appointment.refresh_from_db()
-        self.assertEqual(self.appointment.status, 'confirmed')
-
-    def test_non_ajax_reject_redirects_with_message(self):
-        response = self.client.post(
-            reverse('appointment:reject_appointment', args=[encode_id(self.appointment.id)]),
-            data={'cancellation_reason': 'Doctor rejected booking'},
-        )
-        self.assertRedirects(response, reverse('appointment:manage_appointments'))
-
-    def test_biller_can_reject_with_required_reason(self):
-        url = reverse('appointment:reject_appointment', args=[encode_id(self.appointment.id)])
-        missing_reason = self.client.post(url, data={})
-        self.assertEqual(missing_reason.status_code, 400)
-        response = self.client.post(url, data={'cancellation_reason': 'Patient requested cancellation'})
-        self.assertEqual(response.status_code, 200)
-        self.appointment.refresh_from_db()
-        self.assertEqual(self.appointment.status, 'cancelled')
-        self.assertEqual(self.appointment.cancellation_reason, 'Patient requested cancellation')
-
-    def test_biller_can_book_appointment(self):
-        response = self.client.get(reverse('appointment:add_appointment'))
-        self.assertEqual(response.status_code, 200)
-
-    def test_biller_can_cancel_pending_or_confirmed_with_reason(self):
-        url = reverse('appointment:cancel_appointment', args=[encode_id(self.appointment.id)])
-        response = self.client.post(url, data='{"cancellation_reason":"Staff cancellation"}', content_type='application/json')
-        self.assertEqual(response.status_code, 200)
-        self.appointment.refresh_from_db()
-        self.assertEqual(self.appointment.cancellation_reason, 'Staff cancellation')
-
-    def test_biller_gets_403_on_visit_prescription_and_delete(self):
-        visit = Visit.objects.create(patient=self.patient, doctor=self.doctor, appointment=self.appointment)
-        urls = (
-            reverse('appointment:start_visit', args=[encode_id(self.appointment.id)]),
-            reverse('appointment:prescription', args=[encode_id(visit.id)]),
-            reverse('appointment:delete_appointment', args=[encode_id(self.appointment.id)]),
-        )
-        for url in urls:
-            with self.subTest(url=url):
-                response = self.client.post(url) if 'delete-appointment' in url else self.client.get(url)
-                self.assertEqual(response.status_code, 403)
-
-
-class AppointmentRxStateTests(TestCase):
-    def setUp(self):
-        user = User.objects.create_user(username='rx-state-patient')
-        patient, _ = Patient.objects.get_or_create(user=user)
-        doctor_user = User.objects.create_user(username='rx-state-doctor')
-        doctor = InnerMember.objects.create(user=doctor_user, role='doctor')
-        self.appointment = Appointment.objects.create(
-            patient=patient, doctor=doctor, appointment_date=timezone.localdate(), time_slot=time(12, 0),
-        )
-
-    def test_pending_without_visit(self):
-        self.assertEqual(self.appointment.rx_state, 'pending')
-
-    def test_visit_in_progress_and_completed_rx(self):
-        visit = Visit.objects.create(patient=self.appointment.patient, doctor=self.appointment.doctor, appointment=self.appointment)
-        self.assertEqual(self.appointment.rx_state, 'in_progress')
-        visit.visted_status = 'completed'
-        visit.save(update_fields=['visted_status'])
-        self.assertEqual(self.appointment.rx_state, 'done')
-
-    def test_cancelled_and_missed_have_no_rx_state(self):
-        Visit.objects.create(
-            patient=self.appointment.patient,
-            doctor=self.appointment.doctor,
-            appointment=self.appointment,
-            visted_status='completed',
-        )
-        self.appointment.status = 'cancelled'
-        self.appointment.save(update_fields=['status'])
-        self.assertIsNone(self.appointment.rx_state)
-        self.appointment.status = 'missed'
-        self.appointment.save(update_fields=['status'])
-        self.assertIsNone(self.appointment.rx_state)
-
-    def test_confirmed_appointment_ignores_patients_older_completed_visit(self):
-        older_appointment = Appointment.objects.create(
-            patient=self.appointment.patient,
-            doctor=self.appointment.doctor,
-            appointment_date=timezone.localdate() - timedelta(days=1),
-            time_slot=time(12, 0),
-            status='completed',
-        )
-        older_visit = Visit.objects.create(
-            patient=self.appointment.patient,
-            doctor=self.appointment.doctor,
-            appointment=older_appointment,
-            visted_status='completed',
-        )
-        self.appointment.status = 'confirmed'
-        self.appointment.save(update_fields=['status'])
-
-        self.assertEqual(self.appointment.rx_state, 'pending')
-        self.assertEqual(older_visit.appointment_id, older_appointment.pk)
-
     def test_prescription_pages_show_selected_patient_case_number_or_dash(self):
         from accounts.models import FamilyMember
 
@@ -423,6 +342,151 @@ class AppointmentRxStateTests(TestCase):
         self.assertIn('Pathya – Take', with_advice)
         self.assertIn('Apathya – Avoid', with_advice)
         self.assertIn('Walk daily', with_advice)
+
+
+class BillerAppointmentAccessTests(TestCase):
+    def setUp(self):
+        self.patient_user = User.objects.create_user(username='biller-test-patient')
+        self.patient, _ = Patient.objects.get_or_create(user=self.patient_user)
+        self.doctor_user = User.objects.create_user(username='biller-test-doctor')
+        self.doctor = InnerMember.objects.create(user=self.doctor_user, role='doctor', is_owner=True)
+        self.biller_user = User.objects.create_user(username='biller-test-staff', password='pass1234')
+        InnerMember.objects.create(user=self.biller_user, role='biller')
+        self.appointment = Appointment.objects.create(
+            patient=self.patient,
+            doctor=self.doctor,
+            appointment_date=timezone.localdate(),
+            time_slot=time(11, 0),
+            status='pending',
+        )
+        self.client.force_login(self.biller_user)
+
+    def test_biller_can_confirm_pending_appointment(self):
+        response = self.client.post(
+            reverse('appointment:confirm_appointment', args=[encode_id(self.appointment.id)]),
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'success': True, 'status': 'confirmed'})
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.status, 'confirmed')
+
+    def test_doctor_can_confirm_pending_appointment(self):
+        self.client.force_login(self.doctor_user)
+        response = self.client.post(
+            reverse('appointment:confirm_appointment', args=[encode_id(self.appointment.id)]),
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.status, 'confirmed')
+
+    def test_non_ajax_reject_redirects_with_message(self):
+        response = self.client.post(
+            reverse('appointment:reject_appointment', args=[encode_id(self.appointment.id)]),
+            data={'cancellation_reason': 'Doctor rejected booking'},
+        )
+        self.assertRedirects(response, reverse('appointment:manage_appointments'))
+
+    def test_biller_can_reject_with_required_reason(self):
+        url = reverse('appointment:reject_appointment', args=[encode_id(self.appointment.id)])
+        missing_reason = self.client.post(url, data={}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(missing_reason.status_code, 400)
+        self.assertEqual(missing_reason.json(), {'success': False, 'error': 'Cancellation reason is required.'})
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.status, 'pending')
+        response = self.client.post(
+            url, data={'cancellation_reason': 'Patient requested cancellation'},
+            HTTP_X_REQUESTED_WITH='XMLHttpRequest',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.status, 'cancelled')
+        self.assertEqual(self.appointment.cancellation_reason, 'Patient requested cancellation')
+
+    def test_biller_can_book_appointment(self):
+        response = self.client.get(reverse('appointment:add_appointment'))
+        self.assertEqual(response.status_code, 200)
+
+    def test_biller_can_cancel_pending_or_confirmed_with_reason(self):
+        url = reverse('appointment:cancel_appointment', args=[encode_id(self.appointment.id)])
+        response = self.client.post(url, data='{"cancellation_reason":"Staff cancellation"}', content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.appointment.refresh_from_db()
+        self.assertEqual(self.appointment.cancellation_reason, 'Staff cancellation')
+
+    def test_biller_redirected_to_billing_on_visit_prescription_and_delete(self):
+        visit = Visit.objects.create(patient=self.patient, doctor=self.doctor, appointment=self.appointment)
+        urls = (
+            reverse('appointment:start_visit', args=[encode_id(self.appointment.id)]),
+            reverse('appointment:prescription', args=[encode_id(visit.id)]),
+            reverse('appointment:delete_appointment', args=[encode_id(self.appointment.id)]),
+        )
+        for url in urls:
+            with self.subTest(url=url):
+                response = self.client.post(url) if 'delete-appointment' in url else self.client.get(url)
+                self.assertRedirects(response, reverse('billing:bill_list'))
+                self.appointment.refresh_from_db()
+                self.assertEqual(self.appointment.status, 'pending')
+                self.assertEqual(Visit.objects.get(appointment=self.appointment).pk, visit.pk)
+
+
+class AppointmentRxStateTests(TestCase):
+    def setUp(self):
+        user = User.objects.create_user(username='rx-state-patient')
+        patient, _ = Patient.objects.get_or_create(user=user)
+        doctor_user = User.objects.create_user(username='rx-state-doctor')
+        doctor = InnerMember.objects.create(user=doctor_user, role='doctor')
+        self.appointment = Appointment.objects.create(
+            patient=patient, doctor=doctor, appointment_date=timezone.localdate(), time_slot=time(12, 0),
+        )
+
+    def test_pending_without_visit(self):
+        self.assertEqual(self.appointment.rx_state, 'pending')
+
+    def test_visit_in_progress_and_completed_rx(self):
+        visit = Visit.objects.create(patient=self.appointment.patient, doctor=self.appointment.doctor, appointment=self.appointment)
+        self.assertEqual(self.appointment.rx_state, 'in_progress')
+        visit.visted_status = 'completed'
+        visit.save(update_fields=['visted_status'])
+        self.assertEqual(self.appointment.rx_state, 'in_progress')
+        self.appointment.status = 'completed'
+        self.appointment.save(update_fields=['status'])
+        self.assertEqual(self.appointment.rx_state, 'done')
+
+    def test_cancelled_and_missed_have_no_rx_state(self):
+        Visit.objects.create(
+            patient=self.appointment.patient,
+            doctor=self.appointment.doctor,
+            appointment=self.appointment,
+            visted_status='completed',
+        )
+        self.appointment.status = 'cancelled'
+        self.appointment.save(update_fields=['status'])
+        self.assertIsNone(self.appointment.rx_state)
+        self.appointment.status = 'missed'
+        self.appointment.save(update_fields=['status'])
+        self.assertIsNone(self.appointment.rx_state)
+
+    def test_confirmed_appointment_ignores_patients_older_completed_visit(self):
+        older_appointment = Appointment.objects.create(
+            patient=self.appointment.patient,
+            doctor=self.appointment.doctor,
+            appointment_date=timezone.localdate() - timedelta(days=1),
+            time_slot=time(12, 0),
+            status='completed',
+        )
+        older_visit = Visit.objects.create(
+            patient=self.appointment.patient,
+            doctor=self.appointment.doctor,
+            appointment=older_appointment,
+            visted_status='completed',
+        )
+        self.appointment.status = 'confirmed'
+        self.appointment.save(update_fields=['status'])
+
+        self.assertEqual(self.appointment.rx_state, 'pending')
+        self.assertEqual(older_visit.appointment_id, older_appointment.pk)
 
 
 class PrescriptionPostFailureTests(TestCase):

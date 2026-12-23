@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST, require_http_methods
 
 from accounts.models import Patient
-from appointment.models import Visit
+from appointment.models import PrescriptionItem, Visit
 from . import hashid as _hashid
 from .decorators import _redirect_unauthenticated_doctor, _redirect_without_member
 from .models import CaseFileEntry, CaseFilePage, InnerMember
@@ -194,21 +194,64 @@ def _case_patient(hid):
     return get_object_or_404(Patient.objects.select_related('user'), pk=patient_id)
 
 
-def _case_visits(patient):
-    visits_oldest_first = list(
-        _completed_visits_qs(patient)
-        .select_related('appointment', 'appointment__family_member', 'prescription', 'case_file_entry__page')
-        .prefetch_related(
-            'prescription__items__medicine_variant__medicine__medicine_type',
-            'prescription__therapies__therapy',
-        )
-        .order_by('appointment__appointment_date', 'appointment__time_slot', 'id')
-    )
+def _ordered_visits(patient):
+    return _completed_visits_qs(patient).order_by('appointment__appointment_date', 'appointment__time_slot', 'id')
 
-    return [
-        _serialize_visit_for_case_file(visit, idx)
-        for idx, visit in enumerate(visits_oldest_first, start=1)
-    ]
+
+def _case_visits(patient, visit_ids=None):
+    visits = _ordered_visits(patient)
+    numbers = {}
+    if visit_ids is not None:
+        if not visit_ids:
+            return []
+        # Numbering is patient-wide even when only one page is requested.
+        numbers = {pk: n for n, pk in enumerate(visits.values_list('pk', flat=True), 1)}
+        visits = visits.filter(pk__in=visit_ids)
+    visits = visits.select_related('appointment', 'prescription', 'case_file_entry__page').prefetch_related(
+        'prescription__items__medicine_variant__medicine__medicine_type',
+        'prescription__therapies__therapy',
+    )
+    return [_serialize_visit_for_case_file(visit, numbers.get(visit.pk, n)) for n, visit in enumerate(visits, 1)]
+
+
+@never_cache
+@doctor_only_403
+@require_http_methods(['GET'])
+def case_file_visits(request, hid):
+    visits = _ordered_visits(_case_patient(hid))
+    rows = {}
+    for number, (pk, day, diagnosis) in enumerate(visits.values_list(
+        'pk', 'appointment__appointment_date', 'diagnosis',
+    ), 1):
+        key = _hashid.encode_id(pk)
+        rows[pk] = {
+            'id': pk, 'visit_no': number, 'date_iso': day.isoformat() if day else '',
+            'date_display': day.strftime('%d %b %Y') if day else '—',
+            'diagnosis': (diagnosis or '').strip(), 'medicines': [],
+            'view_url': reverse('appointment:prescription', args=[key]),
+            'print_url': reverse('appointment:print_prescription', args=[key]),
+        }
+    items = PrescriptionItem.objects.filter(prescription__visit_id__in=rows.keys())
+    for pk, name in items.values_list('prescription__visit_id', 'medicine_variant__medicine__name'):
+        rows[pk]['medicines'].append(name or 'Medicine')
+    return JsonResponse({'visits': list(reversed(rows.values()))})
+
+
+@never_cache
+@doctor_only_403
+@require_http_methods(['GET'])
+def case_file_boxes(request, hid):
+    patient = _case_patient(hid)
+    try:
+        ids = {int(value) for value in request.GET.get('ids', '').split(',')}
+    except ValueError:
+        raise Http404
+    if len(ids) > 30 or any(pk <= 0 or pk >= 2**63 for pk in ids):
+        raise Http404
+    boxes = _case_visits(patient, ids)
+    if len(boxes) != len(ids):
+        raise Http404
+    return render(request, 'doctor/partials/case_file_boxes.html', {'boxes': boxes})
 
 
 def _page_data(patient):
@@ -290,25 +333,15 @@ def case_file_print(request, hid, page_number=None):
 @doctor_only_403
 def case_file_builder(request, hid):
     patient = _case_patient(hid)
-    visits_serialized = _case_visits(patient)
-    visits_newest_first = list(reversed(visits_serialized))
-    visits_by_id = {str(v['id']): v for v in visits_serialized}
-
     pages_data = _page_data(patient)
     active_page_number = pages_data[0]['page_number'] if pages_data else 1
-    initial_boxes = [
-        visits_by_id[str(vid)]
-        for vid in (pages_data[0]['visit_ids'] if pages_data else [])
-        if str(vid) in visits_by_id
-    ]
+    initial_boxes = _case_visits(patient, pages_data[0]['visit_ids'] if pages_data else [])
 
     return render(request, 'doctor/case_file_builder.html', {
         **_letterhead(patient),
-        'visits_newest_first': visits_newest_first,
         'pages_data': pages_data,
         'active_page_number': active_page_number,
         'initial_boxes': initial_boxes,
-        'visits_json': {key: {'visit_no': visit['visit_no']} for key, visit in visits_by_id.items()},
         'pages_json': pages_data,
         'save_url': reverse('case_files:save', args=[_hashid.encode_id(patient.id)]),
     })
@@ -363,6 +396,12 @@ def case_file_save(request, hid):
 
     page = pages.filter(page_number=number).first()
     current = set(page.entries.values_list('visit_id', flat=True)) if page else set()
+    if 'expected_ids' in payload:
+        expected = payload['expected_ids']
+        if not isinstance(expected, list) or not all(type(pk) is int for pk in expected):
+            return error('Invalid expected visits.')
+        if current != set(expected) or not current.issubset(visit_ids):
+            return error(f'Page {number} changed. Reload the builder and try again.')
     additions = visit_ids - current
     source = None
     if moving:

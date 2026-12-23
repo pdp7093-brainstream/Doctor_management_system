@@ -353,8 +353,40 @@ class CaseFileTests(TestCase):
         self.assertEqual(self.client.get(list_url).status_code, 200)
         builder_resp = self.client.get(builder_url)
         self.assertEqual(builder_resp.status_code, 200)
-        visit_ids_newest_first = [v['id'] for v in builder_resp.context['visits_newest_first']]
+        self.assertNotContains(builder_resp, 'id="cfBox')
+        summary_url = reverse('case_files:visits', args=[hashid.encode_id(self.patient1.id)])
+        visits = self.client.get(summary_url).json()['visits']
+        self.assertEqual(visits[0]['visit_no'], 2)
+        self.assertNotIn('symptoms', visits[0])
+        self.assertNotIn('advice', visits[0])
+        self.assertIsInstance(visits[0]['medicines'][0], str)
+        visit_ids_newest_first = [v['id'] for v in visits]
         self.assertEqual(visit_ids_newest_first, [self.v1_new.id, self.v1_old.id])
+
+    def test_builder_loads_only_active_boxes_and_checks_access(self):
+        from doctor.hashid import encode_id
+        hid = encode_id(self.patient1.pk)
+        boxes = reverse('case_files:boxes', args=[hid])
+        for number, visit in enumerate((self.v1_old, self.v1_new), 1):
+            self.patient1.case_file_pages.create(page_number=number).entries.create(visit=visit)
+        self.client.force_login(self.biller_user)
+        self.assertEqual(self.client.get(boxes, {'ids': self.v1_old.pk}).status_code, 403)
+        self.assertEqual(self.client.get(reverse('case_files:visits', args=[hid])).status_code, 403)
+        self.client.force_login(self.doctor_user)
+        builder = self.client.get(reverse('case_files:builder', args=[hid]))
+        self.assertContains(builder, 'class="cf-box"', count=1)
+        self.assertContains(builder, '10 Jan 2026 &middot; Visit 1')
+        second = self.client.get(boxes, {'ids': self.v1_new.pk})
+        self.assertContains(second, '20 Jan 2026 &middot; Visit 2')
+        self.assertEqual(self.client.get(boxes, {'ids': self.v2_other.pk}).status_code, 404)
+
+    def test_auto_arrange_cannot_replace_changed_page(self):
+        self.client.force_login(self.doctor_user)
+        page = self.patient1.case_file_pages.create(page_number=1)
+        page.entries.create(visit=self.v1_old)
+        response = self.save_case_page(1, [self.v1_new], expected_ids=[])
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(page.entries.get().visit_id, self.v1_old.pk)
 
     def test_one_visit_only_on_one_page_and_oldest_first_entry_ordering(self):
         import json

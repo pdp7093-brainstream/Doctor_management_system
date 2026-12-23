@@ -1,0 +1,5 @@
+{% if appointment.status == 'pending' %}<span class="badge badge-pending bg-warning bg-opacity-25 text-warning">Pending</span>
+{% elif appointment.status == 'confirmed' %}{% if appointment.staff_status == 'In Visit' %}<span class="badge status-in-visit"><i class="bi bi-pencil" aria-hidden="true"></i> In Visit</span>{% else %}<span class="badge status-confirmed bg-info bg-opacity-25 text-info">Confirmed</span>{% endif %}
+{% elif appointment.status == 'completed' %}<span class="badge status-completed bg-success bg-opacity-25 text-success">Completed</span>
+{% elif appointment.status == 'cancelled' %}<span class="badge status-cancelled bg-danger bg-opacity-25 text-danger">{{ appointment.staff_status }}</span>
+{% elif appointment.status == 'missed' %}<span class="badge status-cancelled bg-danger bg-opacity-25 text-danger">Missed</span>{% endif %}

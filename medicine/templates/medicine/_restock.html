@@ -1,0 +1,53 @@
+{% load hashid_tags %}
+<form class="modal-content" action="{% url 'medicine:restock' variant.pk %}" method="post">
+    {% csrf_token %}
+    {{ form.expected_stock }}
+    <div class="modal-header">
+        <h2 class="modal-title" id="restockTitle">Restock</h2>
+        <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+    </div>
+    <div class="modal-body">
+        <div class="restock-summary">
+            <strong>{{ variant.medicine.name }} {{ variant.power }}</strong>
+            <div class="d-flex flex-wrap gap-2 justify-content-between mt-2">
+                <span>Current stock <b>{{ variant.stock }}</b></span>
+                <span>Low-stock level <b>{{ variant.low_stock_alert }}</b></span>
+            </div>
+        </div>
+        {% if not variant.selling_price %}
+        <div class="alert alert-warning py-2 small mt-3 mb-0">
+            <i class="bi bi-exclamation-triangle me-1"></i>
+            Selling price is ₹0 – <a class="alert-link" href="{% url 'medicine:edit_medicine' variant.medicine_id|hid %}">set it</a>
+        </div>
+        {% endif %}
+        <div class="text-danger small" role="alert">{{ form.non_field_errors }}{{ form.expected_stock.errors }}</div>
+        <div class="row g-3 mt-0">
+            <div class="col-sm-6">
+                <label class="dc-label" for="{{ form.quantity.id_for_label }}">Quantity received *</label>
+                <div class="input-group">{{ form.quantity }}<span class="input-group-text">{{ variant.get_unit_display }}</span></div>
+                {{ form.quantity.errors }}
+            </div>
+            <div class="col-sm-6">
+                <label class="dc-label" for="{{ form.cost_price.id_for_label }}">Cost price per {{ variant.get_unit_display|lower }}</label>
+                <div class="input-group"><span class="input-group-text">₹</span>{{ form.cost_price }}</div>
+                {{ form.cost_price.errors }}
+            </div>
+            <div class="col-sm-6">
+                <label class="dc-label" for="{{ form.batch_no.id_for_label }}">Batch no.</label>
+                {{ form.batch_no }}{{ form.batch_no.errors }}
+            </div>
+            <div class="col-sm-6">
+                <label class="dc-label" for="{{ form.expiry_date.id_for_label }}">Expiry date</label>
+                {{ form.expiry_date }}{{ form.expiry_date.errors }}
+            </div>
+            <div class="col-12">
+                <label class="dc-label" for="{{ form.vendor.id_for_label }}">Vendor <small>(optional)</small></label>
+                {{ form.vendor }}{{ form.vendor.errors }}
+            </div>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn-page btn-page-primary" type="submit">Save restock</button>
+    </div>
+</form>

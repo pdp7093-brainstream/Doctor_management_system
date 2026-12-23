@@ -4,6 +4,7 @@
 {% block title %}Doctor Dashboard{% endblock %}
 {% block page_title %}Dashboard{% endblock %}
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'assets/css/doctor-dashboard.css' %}?v=1">
 <link rel="stylesheet" href="{% static 'assets/css/appointment-dose.css' %}?v=1">
 {% endblock %}
 {% block content %}
@@ -48,15 +49,14 @@
             </div>
         </div>
         <div class="dashboard-stat-item">
-            <div class="stat-card success">
+            <a href="{% url 'appointment:manage_appointments' %}?status=pending"
+               class="stat-card text-decoration-none{% if pending_requests %} has-requests{% endif %}">
                 <div class="stat-content">
-                    <div class="stat-number">{{ total_staff }}</div>
-                    <div class="stat-label">Total Staff</div>
+                    <div class="stat-number">{{ pending_requests }}</div>
+                    <div class="stat-label">Pending Requests</div>
                 </div>
-                <div class="stat-icon success">
-                    <i class="bi bi-people"></i>
-                </div>
-            </div>
+                <div class="stat-icon"><i class="bi bi-hourglass-split"></i></div>
+            </a>
         </div>
     </div>
 
@@ -69,12 +69,9 @@
             <table class="table table-custom table-cards" style="min-width:750px; width:100%;">
                 <thead>
                     <tr>
-                        <th>Patient</th>
-                        <th>Relation</th>
-                        <th>Booked By</th>
-                        <th>Time</th>
-                        <th>Status</th>
-                        <th class="text-end">Action</th>
+                        {% for column in today_columns %}
+                        <th{% if column == 'Action' %} class="text-end"{% endif %}>{{ column }}</th>
+                        {% endfor %}
                     </tr>
                 </thead>
                 <tbody>
@@ -138,15 +135,11 @@
                             {% endif %}
 
                         </td>
-                        <td class="appointment-time" data-label="Time">{{ appointment.time_slot|time:"h:i A" }}</td>
+                        <td class="appointment-time" data-label="Time">{{ appointment.time_slot|time:"g:i A" }}</td>
 
                         <!-- Status -->
                         <td data-label="Status">
-                            {% if appointment.status == 'pending' %}<span class="badge badge-pending bg-warning bg-opacity-25 text-warning">Pending</span>
-                            {% elif appointment.status == 'confirmed' %}{% if appointment.rx_state == 'in_progress' %}<span class="badge status-in-visit"><i class="bi bi-pencil" aria-hidden="true"></i> In Visit</span>{% else %}<span class="badge status-confirmed bg-info bg-opacity-25 text-info">Confirmed</span>{% endif %}
-                            {% elif appointment.status == 'completed' %}<span class="badge status-completed bg-success bg-opacity-25 text-success">Completed</span>
-                            {% elif appointment.status == 'cancelled' %}<span class="badge status-cancelled bg-danger bg-opacity-25 text-danger">Cancelled</span>
-                            {% elif appointment.status == 'missed' %}<span class="badge status-cancelled bg-danger bg-opacity-25 text-danger">Missed</span>{% endif %}
+                            {% include "doctor/_dashboard_status.html" %}
                         </td>
 
 
@@ -176,8 +169,8 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="5">
-                            <div class="dash-empty">
+                        <td colspan="{{ today_columns|length }}" class="text-center">
+                            <div class="dash-empty d-flex flex-column align-items-center w-100">
                                 <i class="bi bi-calendar2-heart"></i>
                                 <p>No appointments today</p>
                                 <a href="{% url 'appointment:add_appointment' %}" class="dh-btn dh-btn-primary">+ New Appointment</a>
@@ -190,6 +183,57 @@
         </div>
     </div>
 
+    <div class="row g-3 dash-clinic">
+        <div class="col-12 col-xl-7">
+            <section class="dc-card h-100">
+                <div class="dc-card-header d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                    <h3>Upcoming (next 7 days)</h3>
+                    <a href="{% url 'appointment:manage_appointments' %}">View all <i class="bi bi-arrow-right"></i></a>
+                </div>
+                {% if upcoming %}
+                <div class="table-responsive">
+                    <table class="table table-custom align-middle mb-0">
+                        <thead><tr><th>Date</th><th>Time</th><th>Patient</th><th>Status</th></tr></thead>
+                        <tbody>
+                        {% for appointment in upcoming %}
+                            <tr>
+                                <td>{{ appointment.appointment_date|date:"d M" }}</td>
+                                <td>{{ appointment.time_slot|time:"g:i A" }}</td>
+                                <td>{% firstof appointment.family_member.name appointment.patient.user.get_full_name appointment.patient.user.username %}</td>
+                                <td>{% include "doctor/_dashboard_status.html" %}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="dc-empty"><i class="bi bi-calendar-check"></i><p class="dc-empty-text">Nothing scheduled this week</p></div>
+                {% endif %}
+            </section>
+        </div>
+        <div class="col-12 col-xl-5">
+            <section class="dc-card h-100">
+                <div class="dc-card-header"><h3>Today at the clinic</h3></div>
+                <div class="dc-card-body">
+                    <a class="clinic-link" href="{% url 'doctor:therapy:therapy_sessions' %}">
+                        <i class="bi bi-droplet"></i> Therapy sessions due today
+                        <span class="dc-badge green ms-auto">{{ sessions_due }}</span>
+                    </a>
+                    {% if first_sessions %}
+                    <ul class="list-unstyled mt-2 mb-0">
+                        {% for name, therapy in first_sessions %}
+                        <li>{{ name }} <span class="text-muted">· {{ therapy }}</span></li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                    <a class="clinic-link border-top mt-3 pt-3" href="{% url 'medicine:low_stock' %}">
+                        <i class="bi bi-capsule"></i> Low-stock medicines
+                        <span class="dc-badge grey ms-auto">{{ low_stock_count }}</span>
+                    </a>
+                </div>
+            </section>
+        </div>
+    </div>
 </main>
 {% include "doctor/_appointment_dialog.html" %}
 <script src="{% static 'assets/js/doctor_dashboard.js' %}?v=3"></script>

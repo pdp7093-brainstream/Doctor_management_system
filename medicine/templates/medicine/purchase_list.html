@@ -106,9 +106,9 @@
                         <td data-label="Vendor Name">
                             <div class="dc-person">
                                 <div class="dc-avatar">
-                                    {{ purchase.vendor.name|first|upper }}
+                                    {{ purchase.vendor.name|default:"—"|first|upper }}
                                 </div>
-                                <span class="dc-name">{{ purchase.vendor.name }}</span>
+                                <span class="dc-name">{{ purchase.vendor.name|default:"—" }}</span>
                             </div>
                         </td>
 

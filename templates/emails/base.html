@@ -5,7 +5,9 @@
 <tr><td align="center">
   <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #DCEBDC;">
     <tr><td style="background:#015315;padding:18px 24px;color:#ffffff;">
-      {% if logo_url %}<img src="{{ logo_url }}" alt="" width="64">{% endif %}
+      {% if logo_url %}
+      <img src="{{ logo_url }}" width="72" height="72" alt="Hitshree Ayurveda" style="display:block;margin:0 auto;border-radius:50%">
+      {% endif %}
       <div style="font-size:20px;font-weight:bold;">{{ clinic.clinic_name }}</div>
       {% if clinic.tagline %}<div style="font-size:12px;opacity:.85;">{{ clinic.tagline }}</div>{% endif %}
     </td></tr>

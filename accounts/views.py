@@ -528,16 +528,7 @@ def dashboard(request):
         completed_visits=Count('id', filter=Q(status='completed')),
     )
 
-    # Next upcoming appointment (pending/confirmed; later today or a future date)
-    from django.utils import timezone
-    today = timezone.localdate()
-    now_time = timezone.localtime().time()
-    next_appointment = base_appointments.filter(
-        status__in=['pending', 'confirmed']
-    ).filter(
-        Q(appointment_date__gt=today) |
-        Q(appointment_date=today, time_slot__gte=now_time)
-    ).order_by('appointment_date', 'time_slot').first()
+    next_appointment = _next_appointment(base_appointments)
 
     total_appointments = base_appointments.count()
     paginator = Paginator(appointments, 10)
@@ -576,6 +567,23 @@ def dashboard(request):
     return render(request, 'pdashboard/dashboard.html', context)
 
 
+def _next_appointment(appointments):
+    # Next upcoming appointment (pending/confirmed; later today or a future date)
+    today = timezone.localdate()
+    now_time = timezone.localtime().time()
+    return appointments.filter(
+        status__in=['pending', 'confirmed']
+    ).filter(
+        Q(appointment_date__gt=today) |
+        Q(appointment_date=today, time_slot__gte=now_time)
+    ).order_by('appointment_date', 'time_slot').first()
+
+
+def _profile_age(dob, today):
+    if dob:
+        return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+
+
 @never_cache
 @login_required(login_url='login')
 def profile(request):
@@ -584,7 +592,14 @@ def profile(request):
     dob_min, dob_max = _patient_dob_bounds()
     profile_dob_error = request.session.pop('profile_dob_error', False)
     profile_dob_value = request.session.pop('profile_dob_value', '')
+    tab = request.GET.get('tab')
+    if tab not in ('family', 'documents', 'security'):
+        tab = 'overview'
+    today = timezone.localdate()
     family_members = FamilyMember.objects.filter(patient=patient)
+    if tab == 'family':
+        for member in family_members:
+            member.age_years = _profile_age(member.dob, today)
     lab_documents = LabDocument.objects.filter(
         visit__patient=patient
     ).select_related(
@@ -592,14 +607,9 @@ def profile(request):
         'visit__appointment__family_member',
         'visit__doctor__user',
     )
-    try:
-        uploaded_documents = list(
-            PatientUploadedDocument.objects.filter(
-                patient=patient
-            ).select_related('family_member', 'uploaded_by')
-        )
-    except (ProgrammingError, OperationalError):
-        uploaded_documents = []
+    uploaded_documents = PatientUploadedDocument.objects.filter(
+        patient=patient
+    ).select_related('family_member').order_by('family_member_id', '-uploaded_at')
 
     profile_fields = (
         patient.phone,
@@ -617,6 +627,17 @@ def profile(request):
     ]
     
     return render(request, 'pdashboard/profile.html', {
+        'tab': tab,
+        'patient': patient,
+        'patient_age': _profile_age(patient.dob, today),
+        'initials': ''.join(word[0] for word in (request.user.get_full_name() or request.user.username).split()[:2]).upper(),
+        'next_appointment': _next_appointment(Appointment.objects.filter(
+            patient=patient, is_archived=False
+        ).select_related('family_member')) if tab == 'overview' else None,
+        'document_types': PatientUploadedDocument.Type.choices,
+        'genders': FamilyMember.GENDER_CHOICES,
+        'blood_groups': FamilyMember.BLOOD_GROUP_CHOICES,
+        'relations': ('Wife', 'Husband', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'),
         'family_members': family_members,
         'lab_documents': lab_documents,
         'uploaded_documents': uploaded_documents,
@@ -630,8 +651,13 @@ def profile(request):
 
 @login_required
 def upload_profile_document(request):
+    documents_url = reverse('profile') + '?tab=documents'
+    document_type = request.POST.get('document_type', PatientUploadedDocument.Type.OTHER)
+    if document_type not in PatientUploadedDocument.Type.values:
+        messages.error(request, 'Select a valid document type.')
+        return redirect(documents_url)
     if request.method != 'POST':
-        return redirect('profile')
+        return redirect(documents_url)
 
     patient, _ = Patient.objects.get_or_create(user=request.user)
     uploaded_file = request.FILES.get('document')
@@ -639,12 +665,12 @@ def upload_profile_document(request):
 
     if not uploaded_file:
         messages.error(request, 'Please choose a document to upload.')
-        return redirect('profile')
+        return redirect(documents_url)
     try:
         original_name = validate_uploaded_document(uploaded_file)
     except ValidationError as exc:
         messages.error(request, '; '.join(exc.messages))
-        return redirect('profile')
+        return redirect(documents_url)
 
     family_member = None
     if family_member_id:
@@ -654,22 +680,23 @@ def upload_profile_document(request):
         ).first()
         if family_member is None:
             messages.error(request, 'Invalid family member selected.')
-            return redirect('profile')
+            return redirect(documents_url)
 
     try:
         PatientUploadedDocument.objects.create(
             patient=patient,
             family_member=family_member,
+            document_type=document_type,
             file=uploaded_file,
             original_name=original_name,
             uploaded_by=request.user,
         )
     except (ProgrammingError, OperationalError):
         messages.error(request, 'Document upload table is not ready yet. Please run migrations first.')
-        return redirect('profile')
+        return redirect(documents_url)
 
     messages.success(request, 'Document uploaded successfully.')
-    return redirect('profile')
+    return redirect(documents_url)
 
 
 @login_required
@@ -693,10 +720,9 @@ def delete_lab_document(request, hid):
         return JsonResponse({'success': False, 'error': 'LabDocument not found'}, status=404)
 
     is_doctor = hasattr(request.user, 'innermember') and request.user.innermember.role == 'doctor'
-    is_patient_owner = (doc.visit.patient.user == request.user)
     is_uploader = (doc.uploaded_by == request.user)
 
-    if not (is_doctor or is_patient_owner or is_uploader):
+    if not (is_doctor or is_uploader):
         return JsonResponse({'success': False, 'error': 'Permission denied'}, status=403)
 
     try:

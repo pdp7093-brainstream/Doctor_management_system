@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 from decimal import Decimal
 from medicine import doses
@@ -103,6 +103,25 @@ class Appointment(models.Model):
             ),
         ]
 
+    @classmethod
+    def visible_to_staff(cls, member):
+        appointments = cls.objects.filter(is_archived=False)
+        if member.role == 'doctor':
+            return appointments.filter(models.Q(doctor=member) | models.Q(doctor=None))
+        return appointments if member.role == 'biller' else appointments.none()
+
+    def save(self, *args, request_outcome=None, **kwargs):
+        fields = kwargs.get('update_fields')
+        if self._state.adding or (fields is not None and 'status' not in fields) or self.status == 'pending':
+            return super().save(*args, **kwargs)
+        # Only the first decision handles the request. Later visits must not overwrite it.
+        with transaction.atomic():
+            super().save(*args, **kwargs)
+            self.notifications.filter(kind='appointment_request', resolved_at=None).update(
+                resolved_at=timezone.now(),
+                outcome=request_outcome or f'{self.get_status_display()} by Clinic',
+            )
+
     @property
     def patient_cancel_action(self):
         """Shared policy for the patient buttons and the locked POST check."""
@@ -123,6 +142,29 @@ class Appointment(models.Model):
     def is_overdue(self):
         import datetime
         return self.appointment_date < datetime.date.today() and self.status in ('pending', 'confirmed')
+
+    @property
+    def cancellation_event(self):
+        # A request can be handled before its email is sent on transaction commit.
+        for event in self.emails.all():
+            if event.kind == 'appointment_rejected':
+                return 'Rejected', 'Clinic', event.created_at
+            if event.kind in ('appointment_cancelled', 'patient_cancelled_alert'):
+                who = 'Patient' if event.kind == 'patient_cancelled_alert' else 'Clinic'
+                return 'Cancelled', who, event.created_at
+        notice = self.notifications.filter(kind='appointment_request', resolved_at__isnull=False).first()
+        if notice and notice.outcome in ('Rejected by Clinic', 'Cancelled by Clinic', 'Cancelled by Patient'):
+            label, who = notice.outcome.split(' by ')
+            return label, who, notice.resolved_at
+        return 'Cancelled', '', None
+
+    @property
+    def staff_status(self):
+        if self.status == 'cancelled':
+            return self.cancellation_event[0]
+        if self.status == 'confirmed' and self.rx_state == 'in_progress':
+            return 'In Visit'
+        return self.get_status_display()
 
     @property
     def rx_state(self):
@@ -218,6 +260,12 @@ class LabDocument(models.Model):
 
 
 class PatientUploadedDocument(models.Model):
+    class Type(models.TextChoices):
+        LAB = 'lab', 'Lab report'
+        PRESCRIPTION = 'prescription', 'Old prescription'
+        OTHER = 'other', 'Other'
+
+    document_type = models.CharField(max_length=16, choices=Type.choices, default=Type.OTHER)
     patient = models.ForeignKey(Patient,on_delete=models.CASCADE,related_name='uploaded_documents')
     family_member = models.ForeignKey(FamilyMember,on_delete=models.SET_NULL,null=True,blank=True,related_name='uploaded_documents')
     file = models.FileField(upload_to=patient_uploaded_document_upload_path)

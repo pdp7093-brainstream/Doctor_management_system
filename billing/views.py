@@ -19,7 +19,6 @@ from django.contrib.auth.models import User
 from notifications.emails import appointment_email
 from accounts.models import Patient, FamilyMember
 from doctor.models import InnerMember
-from appointment.models import Prescription
 from clinic.models import ClinicSettings
 from doctor.mixins import BillingAccessMixin
 from django.utils import timezone

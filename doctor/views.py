@@ -29,7 +29,9 @@ from accounts.models import Patient
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, Count, F, Q
+from medicine.models import MedicineVariant
+from therapy.models import PrescriptionTherapy, TherapySession
 from django.core.paginator import Paginator
 from accounts.models import FamilyMember
 from accounts.emails import send_welcome_email
@@ -249,35 +251,72 @@ def logout_view(request):
     messages.success(request, 'You have been logged out.')
     return redirect('doctor:login')
 
+def _clinic_sessions_due(today):
+    courses = (
+        PrescriptionTherapy.objects.filter(status='active')
+        .exclude(session_records__date=today)
+        .annotate(done=Count('session_records', filter=Q(session_records__status=TherapySession.STATUS_DONE)))
+        .filter(done__lt=F('total_sessions'))
+        .select_related('prescription__visit__patient__user', 'prescription__visit__appointment__family_member', 'therapy')
+        .order_by('start_date', 'pk')
+    )
+    due = []
+    for course in courses:
+        visit = course.prescription.visit
+        appointment = visit.appointment
+        start = course.start_date or (appointment.appointment_date if appointment else timezone.localdate(visit.created_at))
+        days = (today - start).days
+        if days < 0:
+            continue
+        if course.frequency == course.FREQUENCY_ALTERNATE and days % 2:
+            continue
+        if course.frequency == course.FREQUENCY_WEEKLY and days % 7:
+            continue
+        # Twice weekly follows the start weekday and three days later.
+        if course.frequency == course.FREQUENCY_TWICE_WEEK and days % 7 not in (0, 3):
+            continue
+        user = visit.patient.user
+        name = appointment.family_member.name if appointment and appointment.family_member else user.get_full_name() or user.username
+        due.append((name, course.therapy.name))
+    return due
+
+
 @method_decorator([never_cache, role_required("doctor")], name="dispatch")
 class DashboardView(View):
     def get(self, request):
         today  = timezone.localdate()
         doctor = request.user.innermember
-        default_doctor = doctor or get_default_doctor()
-
-        today_appointments_qs = Appointment.objects.filter(
-            appointment_date=today,
-            is_archived=False,
-        ).filter(
-            Q(doctor=doctor) | Q(doctor__isnull=True),
-        ).exclude(status='cancelled').select_related(
+        appointments = Appointment.visible_to_staff(doctor)
+        today_appointments_qs = appointments.filter(appointment_date=today).exclude(status='cancelled').select_related(
             'patient__user', 'family_member', 'doctor__user', 'booked_by'
-        ).prefetch_related('visit_set').order_by('time_slot') if default_doctor else Appointment.objects.none()
+        ).prefetch_related('visit_set').order_by('time_slot')
 
         today_appointments = list(today_appointments_qs)
         rx_priority = {'in_progress': 0, 'pending': 1, 'done': 2, None: 3}
         today_appointments.sort(key=lambda appointment: (rx_priority[appointment.rx_state], appointment.time_slot))
         total_today = len(today_appointments)
         remaining_today = sum(appointment.rx_state != 'done' for appointment in today_appointments)
-        total_staff = InnerMember.objects.filter(role='biller').count()
+        upcoming = appointments.filter(
+            appointment_date__gt=today, appointment_date__lte=today + timedelta(days=7),
+            status__in=('pending', 'confirmed'),
+        ).select_related('patient__user', 'family_member').prefetch_related('visit_set').order_by(
+            'appointment_date', 'time_slot', 'pk'
+        )[:5]
+        sessions = _clinic_sessions_due(today)
 
         context = {
+            'today_columns': ('Patient', 'Relation', 'Booked By', 'Time', 'Status', 'Action'),
             'today_appointments'  : today_appointments,
             'total'               : total_today,
             'remaining_today'     : remaining_today,
             'rx_done_today'       : total_today - remaining_today,
-            'total_staff'         : total_staff,
+            'pending_requests': appointments.filter(status='pending').count(),
+            'upcoming': upcoming,
+            'sessions_due': len(sessions),
+            'first_sessions': sessions[:3],
+            'low_stock_count': MedicineVariant.objects.filter(
+                stock__lte=F('low_stock_alert'), medicine__is_active=True,
+            ).count(),
         }
         return render(request, 'doctor/dashboard.html', context)
 
@@ -1162,8 +1201,6 @@ def delete_family(request, hid):
 
 from .models import DoctorLeave
 from clinic.models import ClinicSettings
-from appointment.models import Appointment
-from django.db.models import Q
 
 @login_required(login_url='doctor:login')
 @role_required('doctor')
@@ -1504,78 +1541,64 @@ def bulk_delete_feedback(request):
         return JsonResponse({'success': False, 'error': 'An error occurred during deletion.'})
 
 @never_cache
-@role_required('doctor')
+@role_required(('doctor', 'biller'))
 def my_profile(request):
-    member = get_object_or_404(InnerMember, user=request.user)
-    
-    if request.method == 'POST':
-        if 'remove_profile_picture' in request.POST:
-            if member.profile_picture:
-                try:
-                    member.profile_picture.delete(save=False)
-                except Exception:
-                    logger.warning("Failed to delete profile picture file for member %s", member.pk)
-            member.profile_picture = None
-            member.save(update_fields=['profile_picture'])
-            messages.success(request, 'Profile picture removed successfully.')
+    from django.contrib.auth import update_session_auth_hash
+    from .forms import StaffProfileForm
+
+    member = request.user.innermember
+    updating = 'update_profile' in request.POST
+    form = StaffProfileForm(member, request.POST if updating else None, request.FILES if updating else None)
+    password_error = ''
+    if 'remove_profile_picture' in request.POST:
+        old_picture = member.profile_picture
+        member.profile_picture = None
+        member.save(update_fields=['profile_picture'])
+        if old_picture:
+            transaction.on_commit(lambda: old_picture.delete(save=False), robust=True)
+        messages.success(request, 'Profile picture removed successfully.')
+        return redirect('doctor:my_profile')
+
+    if updating and form.is_valid():
+        data = form.cleaned_data
+        old_picture = member.profile_picture
+        with transaction.atomic():
+            fields = ['first_name', 'last_name', 'username', 'email']
+            for field in fields:
+                setattr(request.user, field, data[field])
+            request.user.save(update_fields=fields)
+            member.phone = data['phone']
+            if data['profile_picture']:
+                member.profile_picture = data['profile_picture']
+            member.save(update_fields=['phone', 'profile_picture'] if data['profile_picture'] else ['phone'])
+            if old_picture and old_picture.name != member.profile_picture.name:
+                transaction.on_commit(lambda: old_picture.delete(save=False), robust=True)
+        messages.success(request, 'Profile updated successfully.')
+        return redirect('doctor:my_profile')
+
+    if 'change_password' in request.POST:
+        new_password = request.POST.get('new_password', '')
+        if not request.user.check_password(request.POST.get('current_password', '')):
+            password_error = 'Incorrect current password.'
+        elif new_password != request.POST.get('confirm_password', ''):
+            password_error = 'New passwords do not match.'
+        elif len(new_password) < 6:
+            password_error = 'Password must be at least 6 characters.'
+        else:
+            request.user.set_password(new_password)
+            request.user.save(update_fields=['password'])
+            update_session_auth_hash(request, request.user)
+            messages.success(request, 'Password changed successfully.')
             return redirect('doctor:my_profile')
 
-        if 'update_profile' in request.POST:
-            first_name = request.POST.get('first_name', '').strip()
-            last_name = request.POST.get('last_name', '').strip()
-            username = request.POST.get('username', '').strip()
-            email = request.POST.get('email', '').strip().lower()
-            phone = request.POST.get('phone', '').strip()
-            
-            # Check for unique username and email
-            if username and User.objects.filter(username=username).exclude(pk=request.user.pk).exists():
-                messages.error(request, 'Username already exists.')
-                return redirect('doctor:my_profile')
-                
-            if email and User.objects.filter(email__iexact=email).exclude(pk=request.user.pk).exists():
-                messages.error(request, 'Email already exists.')
-                return redirect('doctor:my_profile')
-            
-            request.user.username = username
-            request.user.email = email
-            request.user.first_name = first_name
-            request.user.last_name = last_name
-            request.user.save()
-            
-            member.phone = phone
-            old_picture = member.profile_picture
-            if 'profile_picture' in request.FILES:
-                if old_picture:
-                    try:
-                        old_picture.delete(save=False)
-                    except Exception:
-                        logger.warning("Failed to delete previous profile picture file for member %s", member.pk)
-                member.profile_picture = request.FILES['profile_picture']
-            member.save()
-            
-            messages.success(request, 'Profile updated successfully.')
-            return redirect('doctor:my_profile')
-            
-        elif 'change_password' in request.POST:
-            current_password = request.POST.get('current_password', '')
-            new_password = request.POST.get('new_password', '')
-            confirm_password = request.POST.get('confirm_password', '')
-            
-            if not request.user.check_password(current_password):
-                messages.error(request, 'Incorrect current password.')
-            elif new_password != confirm_password:
-                messages.error(request, 'New passwords do not match.')
-            elif len(new_password) < 6:
-                messages.error(request, 'Password must be at least 6 characters.')
-            else:
-                request.user.set_password(new_password)
-                request.user.save()
-                from django.contrib.auth import update_session_auth_hash
-                update_session_auth_hash(request, request.user)
-                messages.success(request, 'Password changed successfully.')
-            return redirect('doctor:my_profile')
-            
-    return render(request, 'doctor/my_profile.html', {'member': member})
+    return render(request, 'doctor/my_profile.html', {
+        'member': member, 'form': form, 'password_error': password_error,
+        'password_fields': (
+            ('current_password', 'Current password'),
+            ('new_password', 'New password'),
+            ('confirm_password', 'Confirm new password'),
+        ),
+    })
 
 
 @never_cache

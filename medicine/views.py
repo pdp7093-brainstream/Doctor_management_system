@@ -6,7 +6,9 @@ from django.http import HttpResponse, HttpResponseForbidden, JsonResponse, HttpR
 from django.db.models import Q, Exists, OuterRef, Subquery, Count, F, Max
 from .models import *
 from . import doses
-from .forms import DoseSettingsForm, PackValidationError, pack_values
+from .forms import DoseSettingsForm, PackValidationError, RestockForm, pack_values
+from .services.purchases import finish_receipt, receive_item
+from django.db import transaction
 from django.core.paginator import Paginator
 from django.db import models as db_models
 from django.contrib import messages
@@ -247,6 +249,7 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
         for key, value, label in chip_values:
             if value:
                 params = request.GET.copy()
+                params.pop("restock", None)
                 params.pop(key, None)
                 params.pop("page", None)
                 query = params.urlencode()
@@ -255,11 +258,13 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
                     "url": "?" + query if query else request.path,
                 })
         pagination_params = request.GET.copy()
+        pagination_params.pop("restock", None)
         pagination_params.pop("page", None)
         pagination_params.pop("stock_tab", None)
         stock_tab_urls = {}
         for tab_value in ("", "low", "out", "noprice"):
             tab_params = request.GET.copy()
+            tab_params.pop("restock", None)
             tab_params.pop("page", None)
             tab_params.pop("stock_tab", None)
             if tab_value:
@@ -296,6 +301,34 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
                 "pagination_query": pagination_params.urlencode(),
             },
         )
+
+
+class RestockView(LoginRequiredMixin, StaffRequiredMixin, View):
+    login_url = 'doctor:login'
+
+    def get(self, request, pk):
+        variant = get_object_or_404(MedicineVariant.objects.select_related('medicine'), pk=pk, medicine__is_active=True)
+        return render(request, 'medicine/_restock.html', {'variant': variant, 'form': RestockForm(variant)})
+
+    @transaction.atomic
+    def post(self, request, pk):
+        variant = get_object_or_404(MedicineVariant.objects.select_for_update(), pk=pk, medicine__is_active=True)
+        form = RestockForm(variant, request.POST)
+        if not form.is_valid():
+            return render(request, 'medicine/_restock.html', {'variant': variant, 'form': form}, status=400)
+        data = form.cleaned_data
+        purchase = Purchase.objects.create(vendor=data['vendor'])
+        # A quick receipt is counted in stock units, even for a partly opened strip.
+        item = PurchaseItem(
+            purchase=purchase, medicine_variant=variant, quantity_strips=data['quantity'],
+            unit_per_strip=1, batch_no=data['batch_no'],
+        )
+        amount = receive_item(item, data['quantity'], data['cost_price'],
+                              expiry_date=data['expiry_date'], loose_units=True)
+        finish_receipt(purchase, amount)
+        message = f'{variant.medicine.name} {variant.power} restocked: {variant.stock} → {variant.stock + item.total_units}'
+        messages.success(request, message)
+        return JsonResponse({'success': True, 'message': message})
 
 
 class AddMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
@@ -1182,13 +1215,14 @@ class ReceivePurchaseView(LoginRequiredMixin, StaffRequiredMixin, View):
 
         return render(request,"medicine/receive_purchase.html",context,)
 
+    @transaction.atomic
     def post(self, request, hid):
         try:
             pk = _hashid.decode_hash(hid)
         except Exception:
             return get_object_or_404(Purchase, id=0)
 
-        purchase = get_object_or_404(Purchase.objects.prefetch_related("items__medicine_variant"),pk=pk,)
+        purchase = get_object_or_404(Purchase.objects.select_for_update(), pk=pk)
 
         # Prevent duplicate receive
         if purchase.status == "received":
@@ -1203,95 +1237,17 @@ class ReceivePurchaseView(LoginRequiredMixin, StaffRequiredMixin, View):
         mfg_date_list = request.POST.getlist("mfg_date[]")
         exp_date_list = request.POST.getlist("exp_date[]")
 
-        from django.db import transaction
         grand_total = Decimal("0.00")
-
-        with transaction.atomic():
-            for (
-                item_id,
-                received_qty_str,
-                strip_price_str,
-                tax_str,
-                discount_str,
-                mfg_date_str,
-                exp_date_str,
-            ) in zip(item_ids,received_qty_list,strip_price_list,tax_list,discount_list,
-            mfg_date_list,exp_date_list,):
-
-                purchase_item = get_object_or_404(PurchaseItem,pk=item_id,purchase=purchase,)
-    
-                # Lock the variant to prevent race conditions when updating stock
-                variant = MedicineVariant.objects.select_for_update().get(pk=purchase_item.medicine_variant_id)
-    
-                # Convert values
-                received_qty = int(received_qty_str or 0)
-                strip_price = Decimal(strip_price_str or "0")
-                tax_percent = Decimal(tax_str or "0")
-                discount_amount = Decimal(discount_str or "0")
-    
-                # Total units
-                total_units = (
-                    received_qty *
-                    purchase_item.unit_per_strip
-                )
-    
-                # Price calculations
-                subtotal = (
-                    Decimal(received_qty) *
-                    strip_price
-                )
-    
-                tax_amount = (
-                    subtotal * tax_percent
-                ) / Decimal("100")
-    
-                final_amount = (
-                    subtotal +
-                    tax_amount -
-                    discount_amount
-                )
-    
-                effective_unit_cost = (
-                    final_amount / total_units
-                    if total_units > 0
-                    else Decimal("0")
-                )
-    
-                # Save receive details
-                purchase_item.received_quantity_strips = received_qty
-                purchase_item.strip_price = strip_price
-                purchase_item.tax_percent = tax_percent
-                purchase_item.discount_amount = discount_amount
-                purchase_item.total_units = total_units
-                purchase_item.final_amount = final_amount
-                purchase_item.effective_unit_cost = (
-                    effective_unit_cost
-                )
-                purchase_item.is_received = True
-                purchase_item.save()
-    
-                # Stock update
-                variant.stock += total_units
-    
-                # Initial costing
-                variant.cost_price = effective_unit_cost
-                variant.unit_per_strip = (
-                    purchase_item.unit_per_strip
-                )
-                
-                if mfg_date_str:
-                    variant.mfg_date = mfg_date_str
-                if exp_date_str:
-                    variant.exp_date = exp_date_str
-    
-                variant.save()
-    
-                grand_total += final_amount
-    
-            # Purchase update
-            purchase.total_amount = grand_total
-            purchase.status = "received"
-            purchase.save()
+        for item_id, qty, price, tax, discount, mfg, expiry in zip(
+            item_ids, received_qty_list, strip_price_list, tax_list, discount_list,
+            mfg_date_list, exp_date_list,
+        ):
+            item = get_object_or_404(PurchaseItem, pk=item_id, purchase=purchase)
+            grand_total += receive_item(
+                item, int(qty or 0), Decimal(price or '0'), Decimal(tax or '0'),
+                Decimal(discount or '0'), mfg, expiry,
+            )
+        finish_receipt(purchase, grand_total)
 
         messages.success(request,"Purchase received successfully.")
 

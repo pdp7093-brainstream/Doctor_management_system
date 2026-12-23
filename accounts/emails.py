@@ -25,13 +25,6 @@ def send_welcome_email(request, user, phone='', added_by_clinic=False):
             clinic = None
 
         clinic_name = getattr(clinic, 'clinic_name', None) or 'Clinic'
-        logo_url = ''
-        if clinic and clinic.logo:
-            try:
-                logo_url = request.build_absolute_uri(clinic.logo.url)
-            except (AttributeError, ValueError):
-                pass
-
         start_time = getattr(clinic, 'start_time', None)
         if isinstance(start_time, str):
             start_time = ClinicSettings._meta.get_field('start_time').to_python(start_time)
@@ -67,7 +60,6 @@ def send_welcome_email(request, user, phone='', added_by_clinic=False):
             'phone': phone or '',
             'clinic_name': clinic_name,
             'tagline': getattr(clinic, 'tagline', None) or '',
-            'logo_url': logo_url,
             'login_url': request.build_absolute_uri(reverse('login')),
             'booking_url': request.build_absolute_uri(reverse('appointment:appointment')),
             'set_password_url': set_password_url,

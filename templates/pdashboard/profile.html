@@ -1,960 +1,124 @@
 {% extends 'base_dashboard.html' %}
-{% load static %}
-{% load hashid_tags %}
-
-{% block charset %}UTF-8{% endblock %}
-{% block title %}Patient Profile Settings{% endblock %}
+{% load static hashid_tags %}
+{% block title %}My profile · {{ clinic.clinic_name }}{% endblock %}
 {% block fonts %}
-    <link href="https://fonts.googleapis.com" rel="preconnect">
-    <link href="https://fonts.gstatic.com" rel="preconnect" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Sanskrit&display=swap" rel="stylesheet">
+{{ block.super }}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&display=swap">
 {% endblock %}
-{% block vendor_css %}
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="{% static 'assets/bootstrap-icons/bootstrap-icons.css' %}">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-{% endblock %}
-{% block extra_css %}
-    <link rel="stylesheet" href="{% static 'assets/css/dashboard.css' %}?v=3">
-    <link rel="stylesheet" href="{% static 'assets/css/profile.css' %}?v=1">
-{% endblock %}
-{% block main_class %}profile-page-shell{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'assets/css/profile.css' %}?v=2">{% endblock %}
+{% block main_class %}pp{% endblock %}
 {% block after_footer %}{% endblock %}
-{% block vendor_js %}
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-{% endblock %}
 {% block content %}
-        <div class="container">
-          <section class="patient-hero">
-            <div class="row align-items-center g-3">
-                <div class="col-lg-8">
-                    <div class="patient-hero__eyebrow">
-                        <i class="fa-solid fa-circle-user"></i>
-                        Patient Portal
-                    </div>
-                    <span class="banner-shloka-dark">आरोग्यं परमं भाग्यम्</span>
-                    <h1 class="patient-hero__title">Welcome, {{ request.user.first_name|default:request.user.username }}</h1>
-                    <p class="patient-hero__subtext">
-                        Manage your personal details, family members and medical documents.
-                    </p>
-                </div>
-                <div class="col-lg-4">
-                    <div class="patient-actions">
-                        <a href="{% url 'appointment:appointment' %}" class="btn-book-appointment">
-                            <i class="fa-solid fa-calendar-plus"></i>
-                            Book Appointment
-                        </a>
-                    </div>
-                </div>
-            </div>
-        </section>
-        
-        <div class="main-content mb-5">
-
-            <div class="row g-4 align-items-start">
-                <div class="col-lg-6 profile-left-col d-flex flex-column gap-4">
-                    <!-- ── My Profile Card (redesigned) ── -->
-                    <div class="card profile-card mb-0">
-
-                        <!-- Cover strip -->
-                        <div class="pc-cover">
-                        </div>
-
-                        <!-- Avatar + name/email/chip -->
-                        <div class="pc-identity">
-                            {% if request.user.patient.profile_picture and request.user.patient.profile_picture.name != 'profile_pictures/default-avatar.png' %}
-                            <img src="{{ request.user.patient.profile_picture.url }}" alt="Avatar" class="pc-avatar">
-                            {% else %}
-                            <div class="pc-avatar pc-avatar-initials">
-                                {{ request.user.first_name|default:request.user.username|slice:":1"|upper }}
-                            </div>
-                            {% endif %}
-                            <button type="button" class="pc-camera-btn" id="changeProfilePhoto" aria-label="Change profile photo">
-                                <i class="fas fa-camera"></i>
-                            </button>
-                            <div class="pc-name">{{ request.user.get_full_name|default:request.user.username }}</div>
-                            <div class="pc-email">{{ request.user.email }}</div>
-                            <a id="openEditProfile" href="{% url 'profile-setting' %}" class="btn btn-primary btn-sm pc-primary-btn">
-                                <i class="fas fa-edit"></i> Edit profile
-                            </a>
-                        </div>
-
-                        {% if profile_completeness < 100 %}
-                        <!-- Profile completion -->
-                        <div class="pc-completion">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="pc-completion-title">Profile {{ profile_completeness }}% complete</span>
-                                <a href="{% url 'profile-setting' %}" class="btn btn-brand btn-sm">Complete profile</a>
-                            </div>
-                            <div class="pc-progress-track">
-                                <div class="pc-progress-fill" style="width: {{ profile_completeness }}%;"></div>
-                            </div>
-                            <p class="pc-missing-fields mb-0">Add {{ missing_profile_fields|join:", " }}</p>
-                        </div>
-                        {% endif %}
-
-                        <!-- 2-column info grid -->
-                        <div class="card-body pc-fields-body">
-                            <div class="pc-fields-grid">
-
-                                <!-- Phone -->
-                                <div class="pc-tile" role="link" tabindex="0" onclick="window.location.href='{% url 'profile-setting' %}?field=phone'" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='{% url 'profile-setting' %}?field=phone'}">
-                                    <div class="pc-tile-icon"><i class="fa-solid fa-phone"></i></div>
-                                    <div class="pc-tile-content">
-                                        <div class="pc-tile-label-row">
-                                            <span class="pc-tile-label">Phone</span>
-                                        </div>
-                                        <span class="pc-tile-value">
-                                            {% if request.user.patient.phone %}
-                                            <span>{{ request.user.patient.phone }}</span>
-                                            {% else %}
-                                            <span class="pc-not-added">Not added</span>
-                                            {% endif %}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <!-- Date of Birth -->
-                                <div class="pc-tile" role="link" tabindex="0" onclick="window.location.href='{% url 'profile-setting' %}?field=dob'" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='{% url 'profile-setting' %}?field=dob'}">
-                                    <div class="pc-tile-icon"><i class="fa-solid fa-cake-candles"></i></div>
-                                    <div class="pc-tile-content">
-                                        <span class="pc-tile-label">Date of Birth</span>
-                                        <span class="pc-tile-value">
-                                            {% if request.user.patient.dob %}{{ request.user.patient.dob|date:"d M Y" }}{% else %}<span class="pc-add-link">+ Add</span>{% endif %}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <!-- Gender -->
-                                <div class="pc-tile" role="link" tabindex="0" onclick="window.location.href='{% url 'profile-setting' %}?field=gender'" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='{% url 'profile-setting' %}?field=gender'}">
-                                    <div class="pc-tile-icon"><i class="fa-solid fa-venus-mars"></i></div>
-                                    <div class="pc-tile-content">
-                                        <span class="pc-tile-label">Gender</span>
-                                        <span class="pc-tile-value">
-                                            {% if request.user.patient.gender %}{{ request.user.patient.gender|capfirst }}{% else %}<span class="pc-add-link">+ Add</span>{% endif %}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <!-- Blood Group -->
-                                <div class="pc-tile" role="link" tabindex="0" onclick="window.location.href='{% url 'profile-setting' %}?field=bld_grop'" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='{% url 'profile-setting' %}?field=bld_grop'}">
-                                    <div class="pc-tile-icon"><i class="fa-solid fa-droplet"></i></div>
-                                    <div class="pc-tile-content">
-                                        <span class="pc-tile-label">Blood Group</span>
-                                        <span class="pc-tile-value">
-                                            {% if request.user.patient.bld_grop %}{{ request.user.patient.bld_grop }}{% else %}<span class="pc-add-link">+ Add</span>{% endif %}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <!-- Address – spans both columns -->
-                                <div class="pc-tile pc-tile--full" role="link" tabindex="0" onclick="window.location.href='{% url 'profile-setting' %}?field=address'" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.location.href='{% url 'profile-setting' %}?field=address'}">
-                                    <div class="pc-tile-icon"><i class="fa-solid fa-location-dot"></i></div>
-                                    <div class="pc-tile-content">
-                                        <span class="pc-tile-label">Address</span>
-                                        <span class="pc-tile-value">
-                                            {% if request.user.patient.address %}{{ request.user.patient.address }}{% else %}<span class="pc-add-link">+ Add</span>{% endif %}
-                                        </span>
-                                    </div>
-                                </div>
-
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="card account-security-card mb-0">
-                        <div class="card-header"><h4><i class="fas fa-shield-halved"></i> Account &amp; security</h4></div>
-                        <div class="card-body">
-                            <div class="security-email-label">Login email <span>Managed by you</span></div>
-                            <div class="security-email-value">{{ request.user.email|default:"Not added" }}</div>
-                            <div class="security-actions">
-                                <a href="{% url 'resetpass' %}" class="btn btn-primary btn-sm">Change password</a>
-                                <a href="{% url 'logout' %}" class="security-logout-btn">Log out</a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-lg-6 profile-right-col d-flex flex-column gap-4">
-                    <!-- ── Family Members Card ── -->
-                    <div class="card mb-0 w-100">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <h4><i class="fas fa-users"></i> Family Members</h4>
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="member-count" data-count="{{ family_members|length }}"
-                                    style="font-size:0.82rem;color:var(--muted);">
-                                    {{ family_members|length }} member{% if family_members|length != 1 %}s{% endif %}
-                                </span>
-                                <button type="button" class="btn btn-primary btn-sm" id="openAddMember">
-                                    <i class="fas fa-user-plus"></i> Add family member
-                                </button>
-                            </div>
-                        </div>
-                        <div class="card-body p-0" id="familyMembersBody">
-                            {% if family_members %}
-                            <div class="table-responsive">
-                                <table class="fm-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Name</th>
-                                            <th>Relation</th>
-                                            <th>Gender</th>
-                                            <th>DOB</th>
-                                            <th>Blood Group</th>
-                                            <th>Phone</th>
-                                            <th>Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {% for member in family_members %}
-                                        <tr class="profile-list-item{% if forloop.counter > 5 %} d-none{% endif %}" data-list-group="family-members">
-                                            <td><strong>{{ member.name }}</strong></td>
-                                            <td>{{ member.relation }}</td>
-                                            <td>{{ member.gender|capfirst|default:"—" }}</td>
-                                            <td>{{ member.dob|date:"d M Y"|default:"—" }}</td>
-                                            <td>{{ member.bld_grop|default:"—" }}</td>
-                                            <td>{{ member.phone|default:"—" }}</td>
-                                            <td>
-                                                <div class="d-inline-flex align-items-center gap-2">
-                                                    <button class="btn-icon btn-edit-fm" data-id="{{ member.id|hid }}"
-                                                        data-name="{{ member.name }}" data-relation="{{ member.relation }}"
-                                                        data-gender="{{ member.gender }}"
-                                                        data-dob="{% if member.dob %}{{ member.dob|date:'Y-m-d' }}{% endif %}"
-                                                        data-bldgrop="{{ member.bld_grop }}" data-phone="{{ member.phone }}"
-                                                        title="Edit">
-                                                        <i class="fas fa-edit"></i>
-                                                    </button>
-
-                                                    <button class="btn-icon btn-delete-fm"
-                                                        data-id="{{ member.id|hid }}" data-name="{{ member.name }}"
-                                                        title="Delete">
-                                                        <i class="fas fa-trash"></i>
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                                {% if family_members|length > 5 %}
-                                <button type="button" class="btn btn-sm profile-list-toggle" data-list-group="family-members" data-total="{{ family_members|length }}">Show all ({{ family_members|length }})</button>
-                                {% endif %}
-                            </div>
-                            {% else %}
-                            <div class="empty-fm d-flex flex-column align-items-center justify-content-center">
-                                <i class="fas fa-users"></i>
-                                No family members added yet. Add one while booking an appointment.
-                            </div>
-                            {% endif %}
-                        </div>
-                    </div>
-
-                    <!-- ── Upload Documents Card ── -->
-                    <div class="card mb-0 w-100">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <h4><i class="fas fa-upload"></i> Upload Documents</h4>
-                            <span style="font-size:0.82rem;color:var(--muted);">
-                                {{ uploaded_documents|length }} file{% if uploaded_documents|length != 1 %}s{% endif %}
-                            </span>
-                        </div>
-                        <div class="card-body">
-                            <form method="POST" action="{% url 'upload_profile_document' %}"
-                                enctype="multipart/form-data" class="mb-3">
-                                {% csrf_token %}
-                                <div class="profile-upload-form">
-                                    <div class="profile-upload-file">
-                                        <label class="form-label mb-1">Document File</label>
-                                        <input type="file" id="profileDocumentInput" name="document" class="form-control"
-                                            accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx" required>
-                                        <small class="upload-help">PDF, JPG, JPEG, PNG, GIF, WEBP, DOC or DOCX, up to 10 MB</small>
-                                        <small class="upload-file-name" id="profileDocumentName" aria-live="polite"></small>
-                                    </div>
-                                    <div class="profile-upload-actions">
-                                        <div class="profile-upload-select">
-                                            <label class="form-label mb-1">Whose Document?</label>
-                                            <select name="family_member_id" class="form-select">
-                                                <option value="">Main Patient (Me)</option>
-                                                {% for member in family_members %}
-                                                <option value="{{ member.id }}">{{ member.name }} ({{ member.relation }})
-                                                </option>
-                                                {% endfor %}
-                                            </select>
-                                        </div>
-                                        <div class="profile-upload-button">
-                                            <button type="submit" class="btn btn-primary">
-                                                <i class="fas fa-upload"></i> Upload
-                                            </button>
-                                        </div>
-                                    </div>
-                                </div>
-                            </form>
-
-                            {% if uploaded_documents %}
-                            <div>
-                                <div class="table-responsive">
-                                <table class="fm-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Document</th>
-                                            <th>Belongs To</th>
-                                            <th>Type</th>
-                                            <th>Uploaded</th>
-                                            <th>Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {% for document in uploaded_documents %}
-                                        <tr class="profile-list-item{% if forloop.counter > 5 %} d-none{% endif %}" data-list-group="uploaded-documents">
-                                            <td><strong>{{ document.original_name }}</strong></td>
-                                            <td>
-                                                {% if document.family_member %}
-                                                {{ document.family_member.name }}
-                                                {% else %}
-                                                {{ request.user.get_full_name|default:request.user.username }}
-                                                {% endif %}
-                                            </td>
-                                            <td>
-                                                {% if document.family_member %}
-                                                Family Member ({{ document.family_member.relation }})
-                                                {% else %}
-                                                Main Patient
-                                                {% endif %}
-                                            </td>
-                                            <td>{{ document.uploaded_at|date:"d M Y" }}</td>
-                                            <td style="vertical-align: middle; white-space: nowrap;">
-                                                <span class="d-flex align-items-center justify-content-end gap-2">
-                                                    <a href="{{ document.file.url }}" target="_blank"
-                                                    class="btn btn-primary btn-sm" title="View"
-                                                    style="width:36px; height:36px; display:inline-flex; align-items:center; justify-content:center; border-radius:6px; padding:0.35rem;">
-                                                        <i class="fas fa-eye"></i>
-                                                    </a>
-                                                    <button type="button"
-                                                            class="btn btn-outline-danger btn-sm delete-doc-btn"
-                                                            data-type="profile" data-id="{{ document.id|hid }}" title="Delete"
-                                                            style="width:36px; height:36px; display:inline-flex; align-items:center; justify-content:center; border-radius:6px; padding:0.35rem;">
-                                                        <i class="fas fa-trash"></i>
-                                                    </button>
-                                                </span>
-                                            </td>
-                                        </tr>
-                                        {% endfor %}
-                                    </tbody>
-                                </table>
-                                {% if uploaded_documents|length > 5 %}
-                                <button type="button" class="btn btn-sm profile-list-toggle" data-list-group="uploaded-documents" data-total="{{ uploaded_documents|length }}">Show all ({{ uploaded_documents|length }})</button>
-                                {% endif %}
-                                </div>
-                            </div>
-                            {% endif %}
-                        </div>
-                    </div>
-
-                    <!-- ── Lab Documents Card ── -->
-                    <div class="card mb-0 w-100">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <h4><i class="fas fa-file-medical"></i> Lab Documents</h4>
-                            <span style="font-size:0.82rem;color:var(--muted);">
-                                {{ lab_documents|length }} file{% if lab_documents|length != 1 %}s{% endif %}
-                            </span>
-                        </div>
-                        <div class="card-body p-0">
-                            {% if lab_documents %}
-                                <div class="lab-document-list">
-                                    {% for document in lab_documents %}
-                                    <div class="lab-document-row profile-list-item{% if forloop.counter > 5 %} d-none{% endif %}" data-list-group="lab-documents">
-                                        <span class="lab-document-icon"><i class="fas fa-file-medical"></i></span>
-                                        <div class="lab-document-info">
-                                            <strong>{{ document.original_name }}</strong>
-                                            <span>{{ document.uploaded_at|date:"d M Y" }}</span>
-                                        </div>
-                                        <div class="lab-document-actions">
-                                            <a href="{{ document.file.url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="View or download" aria-label="View or download {{ document.original_name }}">
-                                                <i class="fas fa-eye"></i><span class="d-none d-sm-inline"> View</span>
-                                            </a>
-                                            <button type="button" class="btn btn-outline-danger btn-sm delete-doc-btn" data-type="lab" data-id="{{ document.id|hid }}" title="Delete" aria-label="Delete {{ document.original_name }}">
-                                                <i class="fas fa-trash"></i>
-                                            </button>
-                                        </div>
-                                    </div>
-                                    {% endfor %}
-                                {% if lab_documents|length > 5 %}
-                                <button type="button" class="btn btn-sm profile-list-toggle" data-list-group="lab-documents" data-total="{{ lab_documents|length }}">Show all ({{ lab_documents|length }})</button>
-                                {% endif %}
-                                </div>
-                            {% else %}
-                            <div class="empty-fm d-flex flex-column align-items-center justify-content-center">
-                                <i class="fas fa-file-medical"></i>
-                                No lab documents uploaded yet.
-                            </div>
-                            {% endif %}
-                        </div>
-                    </div>
-                </div>
-            </div>
+<div class="pp-wrap">
+  <header class="pp-card pp-hero">
+    <div class="pp-face">
+      {% if patient.profile_picture and patient.profile_picture.name != 'profile_pictures/default-avatar.png' %}
+        <img src="{{ patient.profile_picture.url }}" alt="{{ user.get_full_name }}">
+      {% else %}{{ initials }}{% endif %}
+      <button class="pp-camera" data-open="personal" data-focus="profile_picture" aria-label="Change photo" title="Change photo"><i class="bi bi-camera"></i></button>
+    </div>
+    <div class="pp-identity">
+      <h1>{{ user.get_full_name|default:user.username }}</h1>
+      <div class="pp-actions">
+        <span class="pp-chip">Case No. {{ patient.case_no }}</span>
+        {% if patient.phone %}<span class="pp-chip"><i class="bi bi-telephone"></i>{{ patient.phone }}</span>{% endif %}
+        {% if user.email %}<span class="pp-chip"><i class="bi bi-envelope"></i>{{ user.email }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="pp-progress">
+      <div class="pp-ring">
+        <svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="36"/><circle cx="40" cy="40" r="36" pathLength="100" stroke-dasharray="{{ profile_completeness }} 100"/></svg>
+        Profile <strong>{{ profile_completeness }}%</strong>
+      </div>
+      {% if profile_completeness < 100 %}<button class="pp-btn" data-open="personal">Complete profile</button>{% endif %}
+    </div>
+  </header>
+  <nav class="pp-tabs" aria-label="Profile sections">
+    <a href="?tab=overview" {% if tab == 'overview' %}aria-current="page"{% endif %}>Overview</a>
+    <a href="?tab=family" {% if tab == 'family' %}aria-current="page"{% endif %}>Family</a>
+    <a href="?tab=documents" {% if tab == 'documents' %}aria-current="page"{% endif %}>Documents</a>
+    <a href="?tab=security" {% if tab == 'security' %}aria-current="page"{% endif %}>Security</a>
+  </nav>
+  {% if tab == 'overview' %}
+  <div class="pp-overview">
+    <div class="pp-card">
+      <div class="pp-bar"><h2>Personal details</h2><button class="pp-link" data-open="personal"><i class="bi bi-pencil"></i> Edit details</button></div>
+      <dl class="pp-grid">
+        <div><dt>Phone</dt><dd>{{ patient.phone|default:'—' }}</dd></div>
+        <div><dt>Date of birth</dt><dd>{{ patient.dob|date:'d M Y'|default:'—' }}{% if patient.dob %} · {{ patient_age }} yr{{ patient_age|pluralize }}{% endif %}</dd></div>
+        <div><dt>Gender</dt><dd>{{ patient.gender|default:'—'|capfirst }}</dd></div>
+        <div><dt>Blood group</dt><dd>{{ patient.bld_grop|default:'—' }}</dd></div>
+        <div class="pp-wide"><dt>Address</dt><dd>{{ patient.address|default:'—' }}</dd></div>
+      </dl>
+      {% if missing_profile_fields %}<div class="pp-note"><i class="bi bi-list-check"></i> Add {{ missing_profile_fields|join:', ' }}</div>{% endif %}
+    </div>
+    <aside class="pp-card pp-next">
+      <i class="bi bi-calendar2-week pp-symbol"></i>
+      <h2>Next appointment</h2>
+      {% if next_appointment %}
+        <p>{{ next_appointment.appointment_date|date:"D, d M Y" }} · {{ next_appointment.time_slot|time:"g:i A" }}</p>
+        {% if next_appointment.family_member %}<p>{{ next_appointment.family_member.name }}</p>{% endif %}
+        <div class="pp-actions"><span class="pp-chip pp-{{ next_appointment.status }}">{{ next_appointment.get_status_display }}</span>
+          <a href="{% url 'appointment:appointment_detail' next_appointment.id|hid %}">View <i class="bi bi-arrow-right"></i></a></div>
+      {% else %}
+        <p>No upcoming appointment</p>
+        <a class="pp-btn" href="{% url 'appointment:appointment' %}">Book now <i class="bi bi-arrow-right"></i></a>
+      {% endif %}
+    </aside>
+  </div>
+  {% elif tab == 'family' %}
+  <div class="pp-family">
+    {% for member in family_members %}
+      <article class="pp-card">
+        <div class="pp-bar"><h2>{{ member.name }}</h2><span class="pp-chip">{{ member.relation }}</span></div>
+        <p>{% if member.dob %}{{ member.age_years }} yr{{ member.age_years|pluralize }} · {{ member.dob|date:"d M Y" }}{% else %}Age —{% endif %}</p>
+        <div class="pp-actions">
+          <button class="pp-link" data-open="family" data-url="{% url 'update_family_member' member.id|hid %}"
+            data-name="{{ member.name }}" data-relation="{{ member.relation }}" data-dob="{{ member.dob|date:'Y-m-d' }}"
+            data-gender="{{ member.gender|default:'' }}" data-bld_grop="{{ member.bld_grop|default:'' }}" data-phone="{{ member.phone|default:'' }}">Edit</button>
+          <button class="pp-link pp-danger" data-delete="{% url 'delete_family_member' member.id|hid %}" data-label="{{ member.name }}">Delete</button>
         </div>
-        </div>
-        </div> <!-- Close container -->
-    
-<script>
-            // CSRF helper
-            function getCookie(name) {
-                let cookieValue = null;
-                if (document.cookie && document.cookie !== '') {
-                    const cookies = document.cookie.split(';');
-                    for (let i = 0; i < cookies.length; i++) {
-                        const cookie = cookies[i].trim();
-                        if (cookie.substring(0, name.length + 1) === (name + '=')) {
-                            cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
-                            break;
-                        }
-                    }
-                }
-                return cookieValue;
-            }
-
-            document.addEventListener('click', function (e) {
-                const btn = e.target.closest('.delete-doc-btn');
-                if (!btn) return;
-                const docType = btn.dataset.type;
-                const docId = btn.dataset.id;
-
-                const csrftoken = getCookie('csrftoken');
-                let url = '';
-                if (docType === 'lab') url = '/delete-lab-document/' + docId + '/';
-                else url = '/delete-profile-document/' + docId + '/';
-
-                const doDelete = () => {
-                    fetch(url, {
-                        method: 'POST',
-                        headers: {
-                            'X-CSRFToken': csrftoken,
-                            'Accept': 'application/json'
-                        }
-                    }).then(r => {
-                        if (!r.ok) return r.text().then(t => { throw new Error(t || 'Server error'); });
-                        return r.json();
-                    })
-                        .then(data => {
-                            if (data && data.success) {
-                                const row = btn.closest('tr, .lab-document-row, .profile-list-item');
-                                if (row) row.remove();
-                                if (window.refreshProfilePagination) window.refreshProfilePagination();
-                                (typeof Swal !== 'undefined') && Swal.fire({ icon: 'success', title: 'Deleted', timer: 1200, showConfirmButton: false });
-                            } else {
-                                (typeof Swal !== 'undefined') ? Swal.fire('Error', data.error || 'Failed to delete document', 'error') : alert(data.error || 'Failed to delete document');
-                            }
-                        }).catch(err => {
-                            console.error(err);
-                            const message = err && err.message ? err.message.replace(/\n/g, '') : 'Network error while deleting document';
-                            (typeof Swal !== 'undefined') ? Swal.fire('Error', message, 'error') : alert(message || 'Network error while deleting document');
-                        });
-                };
-
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({
-                        title: 'Delete document?',
-                        text: 'This action cannot be undone.',
-                        icon: 'warning',
-                        showCancelButton: true,
-                        confirmButtonText: 'Delete',
-                        confirmButtonColor: '#d33'
-                    }).then(result => {
-                        if (result.isConfirmed) doDelete();
-                    });
-                } else {
-                    if (confirm('Are you sure you want to delete this document? This action cannot be undone.')) doDelete();
-                }
-            });
-
-        </script>
-        <script>
-            document.addEventListener('click', function (event) {
-                const toggle = event.target.closest('.profile-list-toggle');
-                if (!toggle) return;
-
-                const group = toggle.dataset.listGroup;
-                const rows = document.querySelectorAll('.profile-list-item[data-list-group="' + group + '"]');
-                const hiddenRows = [...rows].slice(5);
-                const expanded = toggle.dataset.expanded === 'true';
-
-                hiddenRows.forEach(function (row) {
-                    row.classList.toggle('d-none', expanded);
-                });
-
-                toggle.dataset.expanded = String(!expanded);
-                toggle.textContent = expanded ? 'Show all (' + (toggle.dataset.total || rows.length) + ')' : 'Show less';
-            });
-        </script>
-
-        <!-- ══════════════════════════════════
-     Edit My Profile Modal
-══════════════════════════════════ -->
-        <div class="modal-overlay" id="editProfileModal">
-            <div class="modal-box">
-                <div class="modal-header">
-                    <h5><i class="fas fa-user-edit"></i> Edit My Profile</h5>
-                    <button type="button" class="btn-close" aria-label="Close" onclick="document.getElementById('closeEditProfile').click()"></button>
-                </div>
-
-                <form method="POST" action="{% url 'profile-setting' %}" enctype="multipart/form-data" id="profileForm">
-                    {% csrf_token %}
-                    <div class="modal-body">
-
-                    <!-- Avatar + Photo Upload -->
-                    <div class="modal-avatar-row">
-                        {% if request.user.patient.profile_picture and request.user.patient.profile_picture.name != 'profile_pictures/default-avatar.png' %}
-                        <img id="modalPreview" src="{{ request.user.patient.profile_picture.url }}" class="modal-avatar">
-                        <div class="modal-avatar-initials" id="modalInitials" style="display:none;">
-                            {{ request.user.first_name|default:request.user.username|slice:":1"|upper }}
-                        </div>
-                        {% else %}
-                        <img id="modalPreview" src="" class="modal-avatar" style="display:none;">
-                        <div class="modal-avatar-initials" id="modalInitials">
-                            {{ request.user.first_name|default:request.user.username|slice:":1"|upper }}
-                        </div>
-                        {% endif %}
-                        <div>
-                            <div class="d-flex align-items-center gap-2">
-                                <input type="file" id="modalPhotoUpload" name="profile_picture" accept="image/*"
-                                    style="display:none;">
-                                <label for="modalPhotoUpload" class="upload-label-sm mb-0">
-                                    <i class="fas fa-camera"></i> Change Photo
-                                </label>
-                                <button type="button" id="removePhotoBtn" class="btn btn-outline-danger btn-sm" style="border-radius: 6px; padding: 0.35rem 0.75rem; display: flex; align-items: center; gap: 0.35rem; font-size: 0.82rem; font-weight: 500;">
-                                    <i class="fas fa-trash"></i> Remove
-                                </button>
-                                <input type="hidden" name="remove_photo" id="removePhotoInput" value="false">
-                            </div>
-                            <div style="font-size:0.78rem;color:var(--muted);margin-top:4px;">JPG, PNG supported</div>
-                        </div>
-                    </div>
-
-                    <!-- Personal Info -->
-                    <div class="modal-section-label"><i class="fas fa-user"></i> Personal Information</div>
-
-                    <div class="modal-field">
-                        <label>Full Name</label>
-                        <input type="text" name="full_name" id="pName" value="{{ request.user.get_full_name|default:request.user.username }}" required>
-                    </div>
-                    <div class="modal-field">
-                        <label>Date of Birth</label>
-                        <input type="date" name="dob" id="pDob"
-                            min="{{ dob_min }}" max="{{ dob_max }}"
-                            value="{% if profile_dob_error %}{{ profile_dob_value }}{% elif request.user.patient.dob %}{{ request.user.patient.dob|date:'Y-m-d' }}{% endif %}"
-                            aria-describedby="profileDobError">
-                        <div class="modal-error" id="profileDobError" {% if not profile_dob_error %}style="display:none"{% endif %}>Please enter a valid date of birth</div>
-                    </div>
-                    <div class="modal-field">
-                        <label>Gender</label>
-                        <select name="gender" id="pGender">
-                            <option value="">Select Gender</option>
-                            <option value="male" {% if request.user.patient.gender == 'male' %}selected{% endif %}>Male
-                            </option>
-                            <option value="female" {% if request.user.patient.gender == 'female' %}selected{% endif %}>
-                                Female
-                            </option>
-                            <option value="other" {% if request.user.patient.gender == 'other' %}selected{% endif %}>Other
-                            </option>
-                        </select>
-                    </div>
-                    <div class="modal-field">
-                        <label>Blood Group</label>
-                        <select name="bld_grop" id="pBldGrop">
-                            <option value="">Select Blood Group</option>
-                            <option value="A+" {% if request.user.patient.bld_grop == 'A+' %}selected{% endif %}>A+
-                            </option>
-                            <option value="A-" {% if request.user.patient.bld_grop == 'A-' %}selected{% endif %}>A-
-                            </option>
-                            <option value="B+" {% if request.user.patient.bld_grop == 'B+' %}selected{% endif %}>B+
-                            </option>
-                            <option value="B-" {% if request.user.patient.bld_grop == 'B-' %}selected{% endif %}>B-
-                            </option>   
-                            <option value="O+" {% if request.user.patient.bld_grop ==   'O+' %}selected{% endif %}>O+
-                            </option>
-                            <option value="O-" {% if request.user.patient.bld_grop == 'O-' %}selected{% endif %}>O-
-                            </option>
-                            <option value="AB+" {% if request.user.patient.bld_grop == 'AB+' %}selected{% endif %}>AB+
-                            </option>
-                            <option value="AB-" {% if request.user.patient.bld_grop == 'AB-' %}selected{% endif %}>AB-
-                            </option>
-                        </select>
-                    </div>
-
-                    <!-- Contact Info -->
-                    <div class="modal-section-label"><i class="fas fa-address-book"></i> Contact Details</div>
-
-                    <div class="modal-field">
-                        <label>Phone</label>
-                        <input type="tel" name="phone" id="pPhone" value="{{ request.user.patient.phone }}"
-                            maxlength="10" pattern="[0-9]{10}" inputmode="numeric" title="Enter exactly 10 digits">
-                    </div>
-                    <div class="modal-field">
-                        <label>Email</label>
-                        <input type="email" id="pEmail" value="{{ request.user.email }}" readonly>
-                    </div>
-                    <div class="modal-field">
-                        <label>Address</label>
-                        <input type="text" name="address" id="pAddress"
-                            value="{{ request.user.patient.address|default:'' }}">
-                    </div>
-
-                    </div>
-                    <div class="modal-footer modal-actions">
-                        <button type="button" class="btn-close-modal" id="closeEditProfile">Cancel</button>
-                        <button type="submit" class="btn-save-modal">
-                            <i class="fas fa-save"></i> Save Changes
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-
-        <!-- ══════════════════════════════════
-     Add Family Member Modal
-══════════════════════════════════ -->
-        <div class="modal-overlay" id="addMemberModal">
-            <div class="modal-box">
-                <div class="modal-header">
-                    <h5><i class="fas fa-user-plus"></i> Add Family Member</h5>
-                    <button type="button" class="btn-close" aria-label="Close" onclick="document.getElementById('closeAddMember').click()"></button>
-                </div>
-
-                <div class="modal-body">
-                <div class="modal-field">
-                    <label>Full Name <span style="color: red;">*</span></label>
-                    <input type="text" id="memberName">
-                </div>
-                <div class="modal-field">
-                    <label>Relation <span style="color: red;">*</span></label>
-                    <select id="memberRelation">
-                        <option value="">Select Relation</option>
-                        <option value="Wife">Wife</option>
-                        <option value="Husband">Husband</option>
-                        <option value="Son">Son</option>
-                        <option value="Daughter">Daughter</option>
-                        <option value="Father">Father</option>
-                        <option value="Mother">Mother</option>
-                        <option value="Brother">Brother</option>
-                        <option value="Sister">Sister</option>
-                        <option value="Other">Other</option>
-                    </select>
-                </div>
-                <div class="modal-field">
-                    <label>Phone</label>
-                    <input type="tel" id="memberPhone" maxlength="15">
-                </div>
-                <div class="modal-field">
-                    <label>Gender</label>
-                    <select id="memberGender">
-                        <option value="">Select Gender</option>
-                        <option value="male">Male</option>
-                        <option value="female">Female</option>
-                        <option value="other">Other</option>
-                    </select>
-                </div>
-                <div class="modal-field">
-                    <label>Date of Birth</label>
-                    <input type="date" id="memberDob" min="{{ dob_min }}" max="{{ dob_max }}" aria-describedby="memberDobError">
-                    <div class="modal-error" id="memberDobError">Please enter a valid date of birth</div>
-                </div>
-                <div class="modal-field">
-                    <label>Blood Group</label>
-                    <select id="memberBloodGroup">
-                        <option value="">Select Blood Group</option>
-                        <option value="A+">A+</option>
-                        <option value="A-">A-</option>
-                        <option value="B+">B+</option>
-                        <option value="B-">B-</option>
-                        <option value="O+">O+</option>
-                        <option value="O-">O-</option>
-                        <option value="AB+">AB+</option>
-                        <option value="AB-">AB-</option>
-                    </select>
-                </div>
-
-                <div id="memberError" class="modal-error"></div>
-                </div>
-
-                <div class="modal-footer modal-actions">
-                    <button class="btn-close-modal" id="closeAddMember">Cancel</button>
-                    <button class="btn-save-modal" id="saveAddMember">Save Member</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- ══════════════════════════════════
-            Edit Family Member Modal
-        ══════════════════════════════════ -->
-        <div class="modal-overlay" id="editMemberModal">
-            <div class="modal-box">
-                <div class="modal-header">
-                    <h5><i class="fas fa-user-edit"></i> Edit Family Member</h5>
-                    <button type="button" class="btn-close" aria-label="Close" onclick="document.getElementById('closeEditModal').click()"></button>
-                </div>
-                <div class="modal-body">
-                <input type="hidden" id="editMemberId">
-
-                <div class="modal-field">
-                    <label>Full Name <span style="color: red;">*</span></label>
-                    <input type="text" id="editName">
-                </div>
-                <div class="modal-field">
-                    <label>Relation <span style="color: red;">*</span></label>
-                    <select id="editRelation">
-                        <option value="">Select Relation</option>
-                        <option value="Wife">Wife</option>
-                        <option value="Husband">Husband</option>
-                        <option value="Son">Son</option>
-                        <option value="Daughter">Daughter</option>
-                        <option value="Father">Father</option>
-                        <option value="Mother">Mother</option>
-                        <option value="Brother">Brother</option>
-                        <option value="Sister">Sister</option>
-                        <option value="Other">Other</option>
-                    </select>
-                </div>
-                <div class="modal-field">
-                    <label>Gender</label>
-                    <select id="editGender">
-                        <option value="">Select Gender</option>
-                        <option value="male">Male</option>
-                        <option value="female">Female</option>
-                        <option value="other">Other</option>
-                    </select>
-                </div>
-                <div class="modal-field">
-                    <label>Date of Birth</label>
-                    <input type="date" id="editDob" min="{{ dob_min }}" max="{{ dob_max }}" aria-describedby="editDobError">
-                    <div class="modal-error" id="editDobError">Please enter a valid date of birth</div>
-                </div>
-                <div class="modal-field">
-                    <label>Blood Group</label>
-                    <select id="editBldGrop">
-                        <option value="">Select Blood Group</option>
-                        <option value="A+">A+</option>
-                        <option value="A-">A-</option>
-                        <option value="B+">B+</option>
-                        <option value="B-">B-</option>
-                        <option value="O+">O+</option>
-                        <option value="O-">O-</option>
-                        <option value="AB+">AB+</option>
-                        <option value="AB-">AB-</option>
-                    </select>
-                </div>
-                <div class="modal-field">
-                    <label>Phone</label>
-                    <input type="tel" id="editPhone" maxlength="15">
-                </div>
-
-                <div class="modal-error" id="editError"></div>
-                </div>
-
-                <div class="modal-footer modal-actions">
-                    <button class="btn-close-modal" id="closeEditModal">Cancel</button>
-                    <button class="btn-save-modal" id="saveEditMember">Save Changes</button>
-                </div>
-            </div>
-        </div>
-
-        
-        <script src="{% static 'assets/js/dashboard.js' %}"></script>
-        <script src="{% static 'assets/js/profile-pagination.js' %}?v=1"></script>
-        <script>
-            const profilePhotoButton = document.getElementById('changeProfilePhoto');
-            const profilePhotoModal = document.getElementById('editProfileModal');
-            const profilePhotoInput = document.getElementById('modalPhotoUpload');
-            if (profilePhotoButton && profilePhotoModal && profilePhotoInput) {
-                profilePhotoButton.addEventListener('click', () => {
-                    profilePhotoModal.classList.add('active');
-                    profilePhotoInput.click();
-                });
-            }
-
-            const profileParams = new URLSearchParams(window.location.search);
-            if (profileParams.get('edit') === '1' && profilePhotoModal) {
-                profilePhotoModal.classList.add('active');
-                const focusTargets = {
-                    full_name: 'pName',
-                    phone: 'pPhone',
-                    dob: 'pDob',
-                    gender: 'pGender',
-                    bld_grop: 'pBldGrop',
-                    address: 'pAddress'
-                };
-                const focusTarget = document.getElementById(focusTargets[profileParams.get('field')] || 'pName');
-                if (focusTarget) focusTarget.focus();
-            }
-
-            const profileDocumentInput = document.getElementById('profileDocumentInput');
-            const profileDocumentName = document.getElementById('profileDocumentName');
-            if (profileDocumentInput && profileDocumentName) {
-                profileDocumentInput.addEventListener('change', () => {
-                    profileDocumentName.textContent = profileDocumentInput.files.length
-                        ? profileDocumentInput.files[0].name
-                        : '';
-                });
-            }
-        </script>
-        <!-- SweetAlert2 -->
-        
-
-        <script>
-            const addMemberModal = document.getElementById('addMemberModal');
-            const openAddMemberBtn = document.getElementById('openAddMember');
-            const closeAddMemberBtn = document.getElementById('closeAddMember');
-            const saveAddMemberBtn = document.getElementById('saveAddMember');
-            const addMemberError = document.getElementById('memberError');
-            const memberDobInput = document.getElementById('memberDob');
-            const memberDobError = document.getElementById('memberDobError');
-
-            memberDobInput.addEventListener('input', () => {
-                memberDobError.style.display = 'none';
-            });
-
-            function resetAddMemberForm() {
-                document.getElementById('memberName').value = '';
-                document.getElementById('memberRelation').value = '';
-                document.getElementById('memberPhone').value = '';
-                document.getElementById('memberGender').value = '';
-                document.getElementById('memberDob').value = '';
-                document.getElementById('memberBloodGroup').value = '';
-                memberDobError.style.display = 'none';
-                addMemberError.textContent = '';
-                addMemberError.style.display = 'none';
-                saveAddMemberBtn.disabled = false;
-                saveAddMemberBtn.textContent = 'Save Member';
-            }
-
-            if (openAddMemberBtn) {
-                openAddMemberBtn.addEventListener('click', () => {
-                    resetAddMemberForm();
-                    addMemberModal.classList.add('active');
-                });
-            }
-
-            if (closeAddMemberBtn) {
-                closeAddMemberBtn.addEventListener('click', () => addMemberModal.classList.remove('active'));
-            }
-
-            if (addMemberModal) {
-                addMemberModal.addEventListener('click', (e) => {
-                    if (e.target === addMemberModal) {
-                        addMemberModal.classList.remove('active');
-                    }
-                });
-            }
-
-            if (saveAddMemberBtn) {
-                saveAddMemberBtn.addEventListener('click', async (e) => {
-                    e.preventDefault();
-
-                    const name = document.getElementById('memberName').value.trim();
-                    const relation = document.getElementById('memberRelation').value;
-                    const phone = document.getElementById('memberPhone').value.trim();
-                    const gender = document.getElementById('memberGender').value;
-                    const dob = document.getElementById('memberDob').value;
-                    const bld_grop = document.getElementById('memberBloodGroup').value;
-
-                    if (!name || !relation) {
-                        addMemberError.textContent = 'Name and Relation are required.';
-                        addMemberError.style.display = 'block';
-                        return;
-                    }
-
-                    if (dob && (dob < memberDobInput.min || dob > memberDobInput.max)) {
-                        memberDobError.style.display = 'block';
-                        return;
-                    }
-
-                    addMemberError.style.display = 'none';
-                    saveAddMemberBtn.disabled = true;
-                    saveAddMemberBtn.textContent = 'Saving...';
-
-                    try {
-                        const response = await fetch('/add-family-member/', {
-                            method: 'POST',
-                            credentials: 'same-origin',
-                            headers: {
-                                'Content-Type': 'application/json',
-                                'X-CSRFToken': csrfToken,
-                                'X-Requested-With': 'XMLHttpRequest',
-                            },
-                            body: JSON.stringify({ name, relation, phone, gender, dob, bld_grop }),
-                        });
-
-                        const data = await response.json();
-
-                        if (data.success) {
-                            addMemberModal.classList.remove('active');
-                            Swal.fire({
-                                icon: 'success',
-                                title: 'Added!',
-                                text: 'Family member added successfully.',
-                                timer: 1400,
-                                showConfirmButton: false,
-                            }).then(() => {
-                                location.reload();
-                            });
-                        } else if (data.field === 'dob') {
-                            memberDobError.textContent = data.error;
-                            memberDobError.style.display = 'block';
-                        } else {
-                            addMemberError.textContent = data.error || 'Unable to add family member.';
-                            addMemberError.style.display = 'block';
-                        }
-                    } catch (error) {
-                        addMemberError.textContent = 'Network error. Please try again.';
-                        addMemberError.style.display = 'block';
-                    } finally {
-                        saveAddMemberBtn.disabled = false;
-                        saveAddMemberBtn.textContent = 'Save Member';
-                    }
-                });
-            }
-        </script>
-
-        <script>
-            const logoutBtn = document.getElementById('logoutBtn');
-
-            if (logoutBtn) {
-                logoutBtn.addEventListener('click', function (e) {
-                    e.preventDefault();
-
-                    Swal.fire({
-                        title: 'Logout Confirmation',
-                        text: 'Are you sure you want to logout from your account?',
-                        icon: 'warning',
-                        showCancelButton: true,
-                        confirmButtonText: 'Yes, Logout',
-                        cancelButtonText: 'Cancel',
-                        backdrop: 'rgba(0,0,0,0.45)',
-                    }).then((result) => {
-                        if (result.isConfirmed) {
-                            window.location.href = logoutBtn.href;
-                        }
-                    });
-                });
-            }
-        </script>
-
-        
-
-        {% if messages %}
-        <script>
-            document.addEventListener("DOMContentLoaded", function () {
-                {% for message in messages %}
-                Swal.fire({
-                    toast: true,
-                    position: 'top-end',
-                    icon: '{% if message.tags == "error" %}error{% elif message.tags == "warning" %}warning{% elif message.tags == "info" %}info{% else %}success{% endif %}',
-                    title: '{{ message|escapejs }}',
-                    showConfirmButton: false,
-                    timer: 3000,
-                    timerProgressBar: true,
-                });
-                {% endfor %}
-            });
-        </script>
-        {% endif %}
-
+      </article>
+    {% endfor %}
+    <button class="pp-card pp-add" data-open="family"><i class="bi bi-plus-circle"></i> Add family member</button>
+  </div>
+  {% include 'pdashboard/profile_form.html' with family=True %}
+  {% elif tab == 'documents' %}
+  <form class="pp-card pp-grid" method="post" enctype="multipart/form-data" action="{% url 'upload_profile_document' %}">
+    {% csrf_token %}
+    <h2 class="pp-wide">Upload a document</h2>
+    <label>Whose document?
+      <select name="family_member_id"><option value="">Me</option>{% for member in family_members %}<option value="{{ member.pk }}">{{ member.name }} ({{ member.relation }})</option>{% endfor %}</select>
+    </label>
+    <label>Document type
+      <select name="document_type" required>{% for value,label in document_types %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
+    </label>
+    <label class="pp-drop pp-wide">
+      <i class="bi bi-cloud-arrow-up"></i><strong>Drop a file here or browse</strong>
+      <small>PDF, JPG, PNG, GIF, WEBP, DOC or DOCX · Up to 10 MB</small>
+      <input type="file" name="document" required accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx">
+    </label>
+    <div class="pp-end pp-wide"><button class="pp-btn">Upload document</button></div>
+  </form>
+  {% regroup uploaded_documents by family_member_id as groups %}
+  {% for group in groups %}
+    <div class="pp-card pp-files">
+      <h2>{{ group.list.0.family_member.name|default:'My documents' }}</h2>
+      {% for doc in group.list %}{% include 'pdashboard/profile_document.html' %}{% endfor %}
+    </div>
+  {% empty %}<p class="pp-note">No documents uploaded yet.</p>{% endfor %}
+  <div class="pp-card pp-files">
+    <h2>From the clinic</h2>
+    {% for doc in lab_documents %}{% include 'pdashboard/profile_document.html' with readonly=True %}{% empty %}<p>No reports from the clinic yet.</p>{% endfor %}
+  </div>
+  {% else %}
+  <div class="pp-card">
+    <h2>Security</h2>
+    <dl><dt>Login email</dt><dd>{{ user.email|default:'—' }}</dd></dl>
+    <div class="pp-actions"><a class="pp-btn" href="{% url 'resetpass' %}">Change password</a><a class="pp-danger" href="{% url 'logout' %}">Log out</a></div>
+  </div>
+  {% endif %}
+  {% include 'pdashboard/profile_form.html' with family=False %}
+</div>
 {% endblock %}
+{% block extra_js %}<script src="{% static 'assets/js/patient-profile.js' %}?v=1" defer></script>{% endblock %}

@@ -1,11 +1,13 @@
 import logging
 from contextvars import ContextVar
-from urllib.parse import urlencode, urljoin
+from ipaddress import ip_address
+from urllib.parse import urlencode, urljoin, urlsplit
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.template.loader import render_to_string
+from django.templatetags.static import static
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
@@ -13,7 +15,8 @@ from django.utils.http import urlsafe_base64_encode
 from accounts.tokens import patient_invite_token_generator
 from clinic.models import ClinicSettings
 from doctor.hashid import encode_id
-from .models import EmailLog, Notification
+from .mail_backend import sender_headers
+from .models import EmailLog, EmailSettings, Notification
 from .services import notify, panel_users
 
 logger = logging.getLogger(__name__)
@@ -29,6 +32,28 @@ def site_origin(get_response):
         finally:
             _origin.reset(token)
     return middleware
+
+
+def _logo_url(clinic):
+    site = (getattr(settings, 'SITE_URL', '') or clinic.website or '').strip()
+    if not site:
+        return ''
+    if '://' not in site:
+        site = 'https://' + site
+    try:
+        parsed = urlsplit(site)
+        host = (parsed.hostname or '').rstrip('.')
+    except ValueError:
+        return ''
+    if parsed.scheme not in ('https', 'http') or not host:
+        return ''
+    try:
+        if not ip_address(host).is_global:
+            return ''
+    except ValueError:
+        if '.' not in host or host.endswith(('.localhost', '.local')):
+            return ''
+    return urljoin(site, static('assets/img/email-logo.png'))
 
 
 def send(kind, to, context, appointment=None, *, on_failure=None):
@@ -53,7 +78,6 @@ def send(kind, to, context, appointment=None, *, on_failure=None):
             appointments_url = urljoin(site, reverse('appointment:manage_appointments'))
             data = {
                 'clinic': clinic, 'site_url': site, 'address': address,
-                'logo_url': urljoin(site, clinic.logo.url) if clinic.logo else '',
                 'maps_url': 'https://www.google.com/maps/search/?' + urlencode({
                     'api': 1, 'query': address or clinic.clinic_name,
                 }),
@@ -76,9 +100,10 @@ def send(kind, to, context, appointment=None, *, on_failure=None):
             if recipient:
                 message = EmailMultiAlternatives(
                     subject, render_to_string(prefix + '.txt', data),
-                    settings.DEFAULT_FROM_EMAIL, [recipient],
+                    to=[recipient], **sender_headers(EmailSettings.current()),
                 )
                 if kind != 'reset_otp':
+                    data['logo_url'] = _logo_url(clinic)
                     message.attach_alternative(render_to_string(prefix + '.html', data), 'text/html')
                 if not message.send():
                     raise RuntimeError('Mail backend returned zero deliveries')
@@ -129,7 +154,8 @@ def appointment_email(appointment, kind):
         slot = f'{appointment.appointment_date:%d %b %Y} at {appointment.time_slot:%I:%M %p}'
         body = (f"{context['patient_name']} requested an appointment on {slot}." if booking else
                 f"{context['patient_name']} cancelled the appointment on {slot}. The slot is free.")
-        notify(event, panel_users(event), event.label, body, action + ('?status=pending' if booking else ''))
+        notify(event, panel_users(event), event.label, body, f'{action}?open={encode_id(appointment.pk)}',
+               appointment=appointment)
     send(kind, CLINIC if kind == 'patient_cancelled_alert' else user.email, context, appointment)
     if kind == 'booking_requested':
         send('new_request_alert', CLINIC, context, appointment)

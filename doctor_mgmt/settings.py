@@ -122,6 +122,8 @@ UNFOLD = {
             ]},
             {'title': 'Settings', 'collapsible': True, 'items': [
                 {'title': 'Clinic Settings', 'icon': 'settings', 'link': '/admin/clinic/clinicsettings/'},
+                {'title': 'Email settings', 'icon': 'settings', 'link': '/admin/notifications/emailsettings/',
+                 'permission': lambda request: request.user.is_superuser},
                 {'title': 'Email logs', 'icon': 'mail', 'link': '/admin/notifications/emaillog/'},
             ]},
         ],
@@ -222,7 +224,9 @@ AUTHENTICATION_BACKENDS = [
     'django.contrib.auth.backends.ModelBackend',
 ]
 
-EMAIL_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.smtp.EmailBackend')
+EMAIL_BACKEND = 'notifications.mail_backend.EmailBackend'
+EMAIL_SETTINGS_KEY = env('EMAIL_SETTINGS_KEY', default='')
+EMAIL_FALLBACK_BACKEND = env('EMAIL_BACKEND', default='django.core.mail.backends.smtp.EmailBackend')
 EMAIL_HOST = env('EMAIL_HOST', default='smtp.gmail.com')
 EMAIL_PORT = env.int('EMAIL_PORT', default=587)
 EMAIL_TIMEOUT = 10
@@ -235,7 +239,7 @@ PASSWORD_RESET_TIMEOUT = 3600  # 1 hour in seconds
 
 # In local development (DEBUG=True, no SMTP configured) print emails to console instead of sending.
 if DEBUG and not EMAIL_HOST_USER:
-    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+    EMAIL_FALLBACK_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.0/topics/i18n/

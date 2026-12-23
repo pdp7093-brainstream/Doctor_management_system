@@ -19,24 +19,16 @@
         <div class="notice-layout">
             <div class="notice-list">
                 {% for item in page_obj %}
-                <button type="button" class="notice-row" data-read="{% url 'notifications:read' item.pk %}" data-kind="{{ item.kind }}" aria-pressed="false">
+                <button type="button" class="notice-row{% if item.resolved_at %} opacity-75{% endif %}" data-read="{% url 'notifications:read' item.pk %}" data-kind="{{ item.kind }}" aria-pressed="false">
                     <i class="notice-icon bi"></i>
                     <span class="notice-copy">
                         <strong>{{ item.title }}</strong>
                         <span>{{ item.body|truncatechars:95 }}</span>
                         <time datetime="{{ item.created_at|date:'c' }}">{{ item.created_at|date:"j M, g:i A" }}</time>
+                        {% if item.handled_label %}<span class="notice-handled badge rounded-pill text-bg-light text-wrap text-start">{{ item.handled_label }}</span>{% endif %}
                     </span>
-                    {% if not item.read_at %}<span class="notice-dot" aria-label="Unread"></span>{% endif %}
+                    {% if not item.read_at and not item.resolved_at %}<span class="notice-dot" aria-label="Unread"></span>{% endif %}
                 </button>
-                <template>
-                    <div class="d-flex gap-2 align-items-center mb-3">
-                        {% if item.is_important %}<span class="badge text-bg-warning">Important</span>{% endif %}
-                        <time class="text-muted small">{{ item.created_at|date:"j F Y, g:i A" }}</time>
-                    </div>
-                    <h2 class="h5 fw-bold">{{ item.title }}</h2>
-                    <p class="my-3">{{ item.body }}</p>
-                    <a class="btn btn-success" href="{{ item.url }}">Open {{ item.action_label }} <i class="bi bi-arrow-right"></i></a>
-                </template>
                 {% endfor %}
             </div>
             <article id="noticeDetail" tabindex="-1" aria-live="polite">
@@ -59,4 +51,5 @@
         </div>
     </div></div>
 </div>
+{% include "doctor/_appointment_actions.html" %}
 {% endblock %}

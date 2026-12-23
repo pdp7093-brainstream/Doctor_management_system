@@ -44,6 +44,22 @@
         row.dataset.kind = kind;
     }
 
+    function updateCount(count) {
+        badge.textContent = count;
+        badge.hidden = !count;
+        bell.setAttribute('aria-label', 'Notifications, ' + count + ' unread');
+        document.title = count ? '(' + count + ') ' + title : title;
+    }
+
+    function showHandled(row, label) {
+        if (!label || row.querySelector('.notice-handled')) return;
+        row.classList.add('opacity-75');
+        const chip = document.createElement('span');
+        chip.className = 'notice-handled badge rounded-pill text-bg-light text-wrap text-start';
+        chip.textContent = label;
+        row.querySelector('.notice-copy').append(chip);
+    }
+
     async function refresh() {
         if (document.hidden) return;
         const current = ++generation;
@@ -52,10 +68,7 @@
             if (response.redirected || !response.ok) return;
             const {unread_count: count, items} = await response.json();
             if (generation !== current) return;
-            badge.textContent = count;
-            badge.hidden = !count;
-            bell.setAttribute('aria-label', 'Notifications, ' + count + ' unread');
-            document.title = count ? '(' + count + ') ' + title : title;
+            updateCount(count);
             const rows = items.map(item => {
                 const row = document.getElementById('bellItem').content.firstElementChild.cloneNode(true);
                 icon(row, item.kind);
@@ -64,6 +77,7 @@
                 row.querySelector('.notice-copy span').textContent = item.body;
                 row.querySelector('time').textContent = relativeTime(item.created_at);
                 row.querySelector('.notice-dot').hidden = !item.unread;
+                showHandled(row, item.handled);
                 return row;
             });
             list.replaceChildren(...rows);
@@ -89,6 +103,12 @@
         button.disabled = true;
         try {
             const result = await post(read || markAll || clearAll);
+            if (read) {
+                ++generation;
+                updateCount(result.unread_count);
+                button.querySelector('.notice-dot')?.remove();
+                showHandled(button, result.handled);
+            }
             if (read && center.contains(button)) {
                 location.assign(result.url);
                 return;
@@ -100,8 +120,7 @@
             if (read) {
                 const detail = document.getElementById('noticeDetail');
                 inbox.querySelectorAll('[aria-pressed]').forEach(row => row.setAttribute('aria-pressed', String(row === button)));
-                button.querySelector('.notice-dot')?.remove();
-                detail.replaceChildren(button.nextElementSibling.content.cloneNode(true));
+                detail.innerHTML = result.detail;
                 detail.focus({preventScroll: true});
                 detail.scrollIntoView({block: 'nearest'});
             }

@@ -383,7 +383,12 @@ class MedicineImporterTests(TestCase):
         incomplete = Medicine.objects.create(name='Sunth', short_name='SUNT')
 
         store_response = self.client.get(reverse('medicine:manage_medicine'))
-        self.assertContains(store_response, 'Add pack &amp; price')
+        edit_url = reverse('medicine:edit_medicine', args=[encode_id(incomplete.pk)])
+        self.assertContains(
+            store_response,
+            f'<a href="{edit_url}" class="add-variant-pill" title="Add a pack size and price">+ Add</a>',
+            count=2, html=True,
+        )
         self.assertContains(store_response, '<option value="incomplete">Incomplete</option>', html=True)
         self.assertNotContains(store_response, 'Incomplete (1)')
 
@@ -616,6 +621,66 @@ class PurchaseRowValidationTests(TestCase):
             unit_per_strip=10,
         )
         self.url = reverse("medicine:add_purchase")
+
+    def test_restock_receives_stock_units_and_resolves_both_roles(self):
+        from notifications.models import Notification
+
+        desk = User.objects.create_user('restock-desk')
+        InnerMember.objects.create(user=desk, role='biller')
+        self.variant.stock = 15
+        self.variant.save()
+        self.variant.stock = 0
+        self.variant.selling_price = 0
+        self.variant.save()
+        link = reverse('medicine:manage_medicine') + f'?restock={self.variant.pk}'
+        notices = Notification.objects.filter(kind='out_of_stock', url=link)
+        self.assertEqual(notices.unread().count(), 2)
+        self.client.force_login(desk)
+        self.assertContains(self.client.get(link), f'data-restock="{self.variant.pk}"')
+        url = reverse('medicine:restock', args=[self.variant.pk])
+        self.assertContains(self.client.get(url), 'Selling price is ₹0')
+        data = {'quantity': 20, 'cost_price': '12.50', 'batch_no': 'RX-42',
+                'expiry_date': '2030-12-31', 'expected_stock': 0}
+        response = self.client.post(url, data)
+        self.assertEqual(response.json()['message'], 'Validation Medicine 1 pack restocked: 0 → 20')
+        self.variant.refresh_from_db()
+        self.assertEqual(self.variant.stock, 20)
+        self.assertEqual(self.variant.unit_per_strip, 10)
+        self.assertIsNone(self.variant.low_stock_alert_sent_at)
+        self.assertEqual(notices.filter(resolved_at__isnull=False).count(), 2)
+        purchase = Purchase.objects.get(status='received', vendor=None)
+        self.assertEqual(purchase.total_amount, 250)
+        item = purchase.items.get()
+        self.assertEqual(item.total_units, 20)
+        self.assertEqual(item.batch_no, 'RX-42')
+        self.assertEqual(item.expiry_date.isoformat(), '2030-12-31')
+        self.assertEqual(self.client.post(url, data).status_code, 400)
+        self.assertEqual(Purchase.objects.count(), 1)
+
+    def test_restock_validation_and_optional_vendor(self):
+        url = reverse('medicine:restock', args=[self.variant.pk])
+        for quantity in ('', '0', '-2', '2.5'):
+            self.assertEqual(self.client.post(url, {'quantity': quantity}).status_code, 400)
+        self.assertFalse(Purchase.objects.exists())
+        self.client.post(url, {'quantity': 7, 'vendor': self.vendor.pk})
+        receipt = Purchase.objects.get()
+        self.assertEqual(receipt.vendor, self.vendor)
+        self.assertEqual(receipt.total_amount, 70)
+
+    def test_standard_receipt_still_converts_packs_once(self):
+        from doctor.hashid import encode_id
+        purchase = Purchase.objects.create(vendor=self.vendor)
+        item = purchase.items.create(medicine_variant=self.variant, quantity_strips=3, unit_per_strip=10)
+        url = reverse('medicine:receive_purchase', args=[encode_id(purchase.pk)])
+        data = {'item_id[]': item.pk, 'received_quantity_strips[]': 3, 'strip_price[]': 100,
+                'tax_percent[]': 10, 'discount_amount[]': 30, 'mfg_date[]': '', 'exp_date[]': ''}
+        for _ in range(2):
+            self.client.post(url, data)
+        purchase.refresh_from_db()
+        self.variant.refresh_from_db()
+        self.assertEqual(purchase.total_amount, 300)
+        self.assertEqual(self.variant.stock, 30)
+        self.assertEqual(self.variant.cost_price, 10)
 
     def _post_rows(self, variant_ids, quantities):
         row_count = len(variant_ids)

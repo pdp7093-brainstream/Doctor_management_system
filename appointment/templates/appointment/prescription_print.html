@@ -2,6 +2,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+    <link rel="icon" href="{% if clinic.logo %}{{ clinic.logo.url }}{% else %}{% static 'assets/img/ayurveda/hitshree-icon.png' %}{% endif %}">
     <meta charset="utf-8">
     <title>Prescription – {{ patient_name }}</title>
     <link rel="stylesheet" href="{% static 'assets/css/prescription_print.css' %}?v=10">

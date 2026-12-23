@@ -1,0 +1,18 @@
+#addTherapyModal .modal-dialog { --bs-modal-width: 560px; }
+#addTherapyModal .modal-content { border-radius: 16px !important; }
+#addTherapyModal .therapy-form { display: flex; flex-direction: column; min-height: 0; }
+#addTherapyModal .modal-footer { flex-shrink: 0; }
+.therapy-section + .therapy-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border-light); }
+.therapy-section h3 { margin: 0 0 8px; color: #015315; font: 700 21px/1.2 "Cormorant Garamond", serif; }
+.therapy-form .form-control, .therapy-form .input-group-text { font: 400 14px/1.5 Roboto, sans-serif; padding: 8px 12px; }
+.therapy-form .input-group-text { background: var(--bs-light); color: #015315; }
+.therapy-form .form-control:focus { border-color: #015315; box-shadow: 0 0 0 3px rgb(1 83 21 / 10%); }
+.therapy-billing { display: flex; margin: 0 0 12px; padding: 4px; background: var(--bs-light); border-radius: 14px; }
+.therapy-billing label { flex: 1; cursor: pointer; padding: 8px; margin: 0; text-align: center; border-radius: 12px; font-size: 14px; font-weight: 500; }
+.therapy-billing :checked + label { color: white; background: #015315; box-shadow: 0 2px 8px rgb(1 83 21 / 12%); }
+.therapy-billing :focus-visible + label { outline: 2px solid #015315; outline-offset: 2px; }
+#therapy-total { display: block; margin-top: 12px; color: #015315; font-size: 14px; font-weight: 600; }
+.therapy-options { display: flex; gap: 16px; align-items: center; font-size: 14px; flex-wrap: wrap; }
+.therapy-options > div:first-child { flex: 0 1 144px; }
+.therapy-options .form-check-input, .therapy-options .form-check-label { cursor: pointer; }
+.therapy-options .form-check-input:checked { background-color: #015315; border-color: #015315; }

@@ -1,340 +1,93 @@
 {% extends "doctor/main.html" %}
 {% load static %}
-
-{% block title %}My Profile - {{ request.user.get_full_name|default:request.user.username }}{% endblock %}
+{% block title %}My Profile - {{ staff_display_name }}{% endblock %}
 {% block page_title %}My Profile{% endblock %}
-
 {% block content %}
-<main class="main-content profile-page" id="mainContent">
-        <div class="page-head">
-            <div>
-                <h2 class="page-title">My Profile</h2>
-                <p class="page-subtitle">Your account details</p>
+<main class="main-content" id="mainContent">
+    <div class="page-head"><h2 class="page-title">My Profile</h2></div>
+    <div class="staff-profile-grid">
+        <aside class="dc-card staff-identity">
+            <div class="staff-portrait">
+                <div class="staff-photo">
+                    <img id="profile-preview" width="120" height="120" alt="Profile photo"
+                         {% if member.profile_picture %}src="{{ member.profile_picture.url }}"{% else %}hidden{% endif %}>
+                    <span id="profile-initials" {% if member.profile_picture %}hidden{% endif %}>{{ staff_display_name|first|upper }}{{ request.user.last_name|first|upper }}</span>
+                </div>
+                <button type="button" class="staff-camera" id="change-photo" aria-label="Change photo" title="Change photo">
+                    <i class="bi bi-camera-fill" aria-hidden="true"></i>
+                </button>
             </div>
-        </div>
+            {{ form.profile_picture }}
+            <div id="photo-error" class="small text-danger mb-2" role="alert">{{ form.profile_picture.errors }}</div>
+            <h3>{% if member.role == 'doctor' and staff_display_name|slice:":2"|lower != 'dr' %}Dr {% endif %}{{ staff_display_name }}</h3>
+            <span class="dc-badge green">{{ staff_role_label }}</span>
+            <div class="staff-contacts">
+                <div><i class="bi bi-envelope"></i>{{ request.user.email|default:"—" }}</div>
+                <div><i class="bi bi-telephone"></i>{{ member.phone|default:"—" }}</div>
+                <div><i class="bi bi-calendar3"></i>Member since {{ request.user.date_joined|date:"M Y" }}</div>
+            </div>
+            {% if member.profile_picture %}
+            <form method="post" class="mt-3" id="remove-photo">
+                {% csrf_token %}
+                <button class="btn btn-sm btn-link text-danger" name="remove_profile_picture" value="1">Remove photo</button>
+            </form>
+            {% endif %}
+        </aside>
 
-        <div class="row g-4 profile-layout">
-            <!-- Left Column: Avatar & Basic Info -->
-            <div class="col-xl-4 col-lg-5 profile-avatar-column">
-                <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100 profile-avatar-card">
-                    <div class="card-body text-center p-5">
-                        <div class="position-relative d-inline-block mb-0 profile-avatar-trigger" id="profileAvatarTrigger">
-                            {% if member.profile_picture %}
-                                <img src="{{ member.profile_picture.url }}" alt="Profile Picture" class="pp-avatar-image" data-avatar-image="profile">
-                            {% else %}
-                                <div class="pp-avatar-fallback" data-avatar-fallback="profile">
-                                    {{ request.user.get_full_name|default:request.user.username|slice:":1"|upper }}
+        <section class="dc-card">
+            <div class="staff-tabs nav" role="tablist" aria-label="Profile settings">
+                <button class="{% if not password_error %}active{% endif %}" id="personal-tab" data-bs-toggle="tab" data-bs-target="#personal" role="tab" aria-controls="personal" aria-selected="{% if password_error %}false{% else %}true{% endif %}">Personal details</button>
+                <button class="{% if password_error %}active{% endif %}" id="password-tab" data-bs-toggle="tab" data-bs-target="#password" role="tab" aria-controls="password" aria-selected="{% if password_error %}true{% else %}false{% endif %}">Change password</button>
+            </div>
+            <div class="tab-content">
+                <div class="tab-pane {% if not password_error %}active show{% endif %}" id="personal" role="tabpanel" aria-labelledby="personal-tab">
+                    <form method="post" enctype="multipart/form-data" id="personal-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="update_profile" value="1">
+                        <div class="staff-fields">
+                            {% for field in form %}
+                            {% if field.name != 'profile_picture' %}
+                            <div>
+                                <label for="{{ field.id_for_label }}" class="dc-label">{{ field.label }}</label>
+                                {{ field }}
+                                {% if field.help_text %}<div class="form-text" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+                                {{ field.errors }}
+                            </div>
+                            {% endif %}
+                            {% endfor %}
+                        </div>
+                        <div class="staff-actions"><button type="submit" class="btn-page btn-page-primary">Save changes</button></div>
+                    </form>
+                </div>
+                <div class="tab-pane {% if password_error %}active show{% endif %}" id="password" role="tabpanel" aria-labelledby="password-tab">
+                    <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="change_password" value="1">
+                        {% if password_error %}<p class="text-danger small" role="alert">{{ password_error }}</p>{% endif %}
+                        <div class="staff-password">
+                            {% for key, label in password_fields %}
+                            <div>
+                                <label class="dc-label" for="{{ key }}">{{ label }}</label>
+                                <div class="input-group">
+                                    <input type="password" id="{{ key }}" name="{{ key }}" class="form-control patient-input" required
+                                           {% if key == 'current_password' %}autocomplete="current-password"{% else %}autocomplete="new-password" minlength="6"{% endif %}
+                                           {% if key == 'new_password' %}aria-describedby="strength"{% endif %}>
+                                    <button type="button" class="btn" data-eye="{{ key }}" aria-label="Show {{ label|lower }}" aria-pressed="false">
+                                        <i class="bi bi-eye" aria-hidden="true"></i>
+                                    </button>
                                 </div>
-                            {% endif %}
+                                {% if key == 'new_password' %}<div class="form-text" id="strength" aria-live="polite">Use at least 6 characters. A longer, unique passphrase is stronger.</div>{% endif %}
+                            </div>
+                            {% endfor %}
                         </div>
-
-                        <div class="pp-photo-actions">
-                            <button type="button" class="pp-btn pp-change" id="profileChangePhoto">
-                                <i class="bi bi-camera"></i> Change
-                            </button>
-                            {% if member.profile_picture %}
-                            <form method="POST" action="{% url 'doctor:my_profile' %}" class="profile-remove-form">
-                                {% csrf_token %}
-                                <input type="hidden" name="remove_profile_picture" value="1">
-                                <button type="submit" class="pp-btn pp-remove">
-                                    <i class="bi bi-trash"></i> Remove
-                                </button>
-                            </form>
-                            {% endif %}
-                        </div>
-                        
-                        <h4 class="fw-bold mb-1">{{ request.user.get_full_name|default:request.user.username }}</h4>
-                        <p class="text-muted mb-3 profile-email">{{ request.user.email }}</p>
-                        
-                        <span class="badge rounded-pill pp-role-pill {% if member.role == 'doctor' %}pp-role-doctor{% else %}pp-role-staff{% endif %}">
-                            {{ member.get_role_display }}
-                        </span>
-                        
-                        {% if member.is_owner %}
-                        <div class="mt-3">
-                            <span class="badge pp-owner-pill"><i class="bi bi-star-fill me-1"></i> Clinic Owner</span>
-                        </div>
-                        {% endif %}
-                    </div>
+                        <div class="staff-actions"><button type="submit" class="btn-page btn-page-primary">Change password</button></div>
+                    </form>
                 </div>
             </div>
-
-            <!-- Right Column: Edit Forms -->
-            <div class="col-xl-8 col-lg-7 profile-edit-column">
-                <div class="card border-0 shadow-sm rounded-4 overflow-hidden h-100 profile-edit-card">
-                    <div class="card-header bg-white border-bottom-0 pt-4 pb-0 px-4">
-                        <ul class="nav nav-tabs card-header-tabs profile-tabs" id="profileTabs" role="tablist">
-                            <li class="nav-item" role="presentation">
-                                <button class="nav-link active fw-semibold text-primary" id="details-tab" data-bs-toggle="tab" data-bs-target="#details" type="button" role="tab" aria-controls="details" aria-selected="true">
-                                    Personal Details
-                                </button>
-                            </li>
-                            <li class="nav-item" role="presentation">
-                                <button class="nav-link fw-semibold text-muted" id="password-tab" data-bs-toggle="tab" data-bs-target="#password" type="button" role="tab" aria-controls="password" aria-selected="false">
-                                    Change Password
-                                </button>
-                            </li>
-                        </ul>
-                    </div>
-                    <div class="card-body p-4">
-                        <div class="tab-content" id="profileTabsContent">
-                            
-                            <!-- Personal Details Tab -->
-                            <div class="tab-pane fade show active" id="details" role="tabpanel" aria-labelledby="details-tab">
-                                <form method="POST" enctype="multipart/form-data" action="{% url 'doctor:my_profile' %}">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="update_profile" value="1">
-                                    <input type="file" hidden class="profile-upload-input" id="profile_picture" name="profile_picture" accept="image/*">
-                                    
-                                    <div class="row g-3 profile-details-fields">
-                                        <div class="col-6 profile-name-field">
-                                            <label for="first_name" class="form-label small fw-bold text-muted">First Name</label>
-                                            <input type="text" class="form-control" id="first_name" name="first_name" value="{{ request.user.first_name }}" required>
-                                        </div>
-                                        <div class="col-6 profile-name-field">
-                                            <label for="last_name" class="form-label small fw-bold text-muted">Last Name</label>
-                                            <input type="text" class="form-control" id="last_name" name="last_name" value="{{ request.user.last_name }}">
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label for="username" class="form-label small fw-bold text-muted">Username <span class="text-danger">*</span></label>
-                                            <input type="text" class="form-control" id="username" name="username" value="{{ request.user.username }}" required>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label for="email" class="form-label small fw-bold text-muted">Email Address</label>
-                                            <input type="email" class="form-control" id="email" name="email" value="{{ request.user.email }}">
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label for="phone" class="form-label small fw-bold text-muted">Phone Number</label>
-                                            <input type="text" class="form-control" id="phone" name="phone" value="{{ member.phone }}">
-                                        </div>
-                                    </div>
-                                    
-                                    <div class="mt-4 text-end profile-save-actions">
-                                        <button type="submit" class="btn btn-primary px-4 py-2 fw-semibold rounded-pill shadow-sm profile-save-btn">
-                                            <i class="bi bi-check2-circle me-1"></i> Save Changes
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
-
-                            <!-- Change Password Tab -->
-                            <div class="tab-pane fade" id="password" role="tabpanel" aria-labelledby="password-tab">
-                                <form method="POST" action="{% url 'doctor:my_profile' %}">
-                                    {% csrf_token %}
-                                    <input type="hidden" name="change_password" value="1">
-                                    
-                                    <div class="row g-3">
-                                        <div class="col-12">
-                                            <label for="current_password" class="form-label small fw-bold text-muted">Current Password <span class="text-danger">*</span></label>
-                                            <div class="input-group">
-                                                <input type="password" class="form-control" id="current_password" name="current_password" required>
-                                                <button class="btn btn-outline-secondary" type="button" data-toggle-password="current_password" aria-label="Toggle current password visibility">
-                                                    <i class="bi bi-eye"></i>
-                                                </button>
-                                            </div>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label for="new_password" class="form-label small fw-bold text-muted">New Password <span class="text-danger">*</span></label>
-                                            <div class="input-group">
-                                                <input type="password" class="form-control" id="new_password" name="new_password" required>
-                                                <button class="btn btn-outline-secondary" type="button" data-toggle-password="new_password" aria-label="Toggle new password visibility">
-                                                    <i class="bi bi-eye"></i>
-                                                </button>
-                                            </div>
-                                            <div class="form-text small">Minimum 6 characters required.</div>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label for="confirm_password" class="form-label small fw-bold text-muted">Confirm New Password <span class="text-danger">*</span></label>
-                                            <div class="input-group">
-                                                <input type="password" class="form-control" id="confirm_password" name="confirm_password" required>
-                                                <button class="btn btn-outline-secondary" type="button" data-toggle-password="confirm_password" aria-label="Toggle confirm password visibility">
-                                                    <i class="bi bi-eye"></i>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    
-                                    <div class="mt-4 text-end">
-                                        <button type="submit" class="btn btn-danger px-4 py-2 fw-semibold rounded-pill shadow-sm">
-                                            <i class="bi bi-shield-lock me-1"></i> Update Password
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
-                            
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+        </section>
+    </div>
 </main>
-
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        var avatarTrigger = document.getElementById('profileAvatarTrigger');
-        var headerAvatar = document.getElementById('headerProfileAvatar');
-        var avatarInput = document.getElementById('profile_picture');
-        var userInitials = document.body.dataset.userInitials || '';
-        var currentPassword = document.getElementById('current_password');
-        var newPassword = document.getElementById('new_password');
-        var confirmPassword = document.getElementById('confirm_password');
-
-        document.querySelectorAll('.profile-remove-form').forEach(function(form) {
-            form.addEventListener('submit', function(event) {
-                if (form.dataset.confirmed === 'true') return;
-                event.preventDefault();
-                function removePhoto() {
-                    form.dataset.confirmed = 'true';
-                    form.submit();
-                }
-                if (typeof Swal !== 'undefined') {
-                    Swal.fire({
-                        title: 'Remove profile photo?',
-                        text: 'Your profile photo will be removed.',
-                        icon: 'warning',
-                        showCancelButton: true,
-                        confirmButtonColor: '#d33',
-                        cancelButtonColor: '#6c757d',
-                        confirmButtonText: 'Yes, remove it'
-                    }).then(function(result) {
-                        if (result.isConfirmed) removePhoto();
-                    });
-                } else if (window.confirm('Are you sure you want to remove your profile photo?')) {
-                    removePhoto();
-                }
-            });
-        });
-
-        function renderAvatarMarkup(size, initials, isPreview) {
-            var previewClass = isPreview ? 'shadow-sm' : 'rounded-circle shadow-sm';
-            var border = isPreview ? '4px solid #fff' : '4px solid #fff';
-            var fontSize = size <= 50 ? '1rem' : '3rem';
-            var background = 'linear-gradient(135deg, #0b7a4c, #0d5f3a)';
-
-            return '<div class="rounded-circle d-flex align-items-center justify-content-center text-white ' + previewClass + ' fw-bold mx-auto" ' +
-                'style="width: ' + size + 'px; height: ' + size + 'px; background: ' + background + '; font-size: ' + fontSize + '; border: ' + border + ';">' +
-                initials +
-            '</div>';
-        }
-
-        function renderAvatarImage(src, size, isHeader) {
-            var border = isHeader ? 'none' : '4px solid #fff';
-            return '<img src="' + src + '" alt="Profile Picture" ' +
-                'style="width: ' + size + 'px; height: ' + size + 'px; object-fit: cover; border: ' + border + ';" ' +
-                'class="' + (isHeader ? '' : 'rounded-circle shadow-sm') + '">';
-        }
-
-        function updateAvatarPreview(src) {
-            if (avatarTrigger) {
-                avatarTrigger.innerHTML = renderAvatarImage(src, 150, false).replace('class="rounded-circle shadow-sm"', 'class="pp-avatar-image"');
-            }
-
-            if (headerAvatar) {
-                headerAvatar.innerHTML = renderAvatarImage(src, 40, true);
-            }
-        }
-
-        function resetAvatarPreview() {
-            if (avatarTrigger) {
-                avatarTrigger.innerHTML = '<div class="pp-avatar-fallback">' + userInitials + '</div>';
-            }
-
-            if (headerAvatar) {
-                headerAvatar.innerHTML = renderAvatarMarkup(40, userInitials, true);
-            }
-        }
-
-        var profileChangePhoto = document.getElementById('profileChangePhoto');
-        if (profileChangePhoto && avatarInput) {
-            profileChangePhoto.addEventListener('click', function() {
-                avatarInput.click();
-            });
-        }
-
-        if (avatarInput) {
-            avatarInput.addEventListener('change', function() {
-                var file = avatarInput.files && avatarInput.files[0];
-                if (!file) {
-                    return;
-                }
-
-                var reader = new FileReader();
-                reader.onload = function(e) {
-                    updateAvatarPreview(e.target.result);
-                };
-                reader.readAsDataURL(file);
-            });
-        }
-
-        function setPasswordState(input, isValid) {
-            input.classList.remove('is-valid', 'is-invalid');
-            if (input.value) {
-                input.classList.add(isValid ? 'is-valid' : 'is-invalid');
-            }
-        }
-
-        function validatePasswordMatch() {
-            if (!confirmPassword.value) {
-                confirmPassword.classList.remove('is-valid', 'is-invalid');
-                return;
-            }
-
-            var matches = newPassword.value === confirmPassword.value;
-            setPasswordState(confirmPassword, matches);
-        }
-
-        function togglePasswordVisibility(button) {
-            var targetId = button.getAttribute('data-toggle-password');
-            var input = document.getElementById(targetId);
-            var icon = button.querySelector('i');
-            var isHidden = input.type === 'password';
-
-            input.type = isHidden ? 'text' : 'password';
-            icon.classList.toggle('bi-eye', !isHidden);
-            icon.classList.toggle('bi-eye-slash', isHidden);
-        }
-
-        // Handle tab switching styling
-        var tabEls = document.querySelectorAll('button[data-bs-toggle="tab"]');
-        tabEls.forEach(function(tabEl) {
-            tabEl.addEventListener('show.bs.tab', function(event) {
-                // Remove active styling from all tabs
-                tabEls.forEach(function(t) {
-                    t.classList.remove('text-primary');
-                    t.classList.add('text-muted');
-                });
-                // Add active styling to current tab
-                event.target.classList.add('text-primary');
-                event.target.classList.remove('text-muted');
-            });
-        });
-
-        document.querySelectorAll('[data-toggle-password]').forEach(function(button) {
-            button.addEventListener('click', function() {
-                togglePasswordVisibility(button);
-            });
-        });
-
-        if (currentPassword) {
-            currentPassword.addEventListener('input', function() {
-                currentPassword.classList.remove('is-valid', 'is-invalid');
-            });
-        }
-
-        if (newPassword) {
-            newPassword.addEventListener('input', function() {
-                if (newPassword.value) {
-                    setPasswordState(newPassword, newPassword.value.length >= 6);
-                } else {
-                    newPassword.classList.remove('is-valid', 'is-invalid');
-                }
-                validatePasswordMatch();
-            });
-        }
-
-        if (confirmPassword) {
-            confirmPassword.addEventListener('input', validatePasswordMatch);
-        }
-    });
-</script>
+{% endblock %}
+{% block page_scripts %}
+<script src="{% static 'assets/js/staff-profile.js' %}?v=1" defer></script>
 {% endblock %}

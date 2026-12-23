@@ -1,0 +1,16 @@
+{% load static %}
+<div class="modal fade" id="confirmAppointmentModal" tabindex="-1" aria-labelledby="confirmAppointmentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="confirmAppointmentModalLabel">Confirm appointment</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body">Confirm this appointment?</div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" id="confirmAppointmentSubmit">Confirm</button></div>
+    </div></div>
+</div>
+<div class="modal fade" id="rejectAppointmentModal" tabindex="-1" aria-labelledby="rejectAppointmentModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="rejectAppointmentModalLabel">Reject appointment</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body"><label for="appointmentRejectReason" class="form-label">Reason (at least 5 characters)</label><textarea id="appointmentRejectReason" class="form-control" minlength="5" required rows="3"></textarea><div class="invalid-feedback">Enter a reason with at least 5 characters.</div></div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-danger" id="rejectAppointmentSubmit">Reject</button></div>
+    </div></div>
+</div>
+<script src="{% static 'assets/js/appointment-actions.js' %}?v=1" defer></script>

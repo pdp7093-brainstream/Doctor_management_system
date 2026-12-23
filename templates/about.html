@@ -31,7 +31,7 @@
     <div class="row align-items-center g-5">
       <div class="col-lg-5" data-aos="fade-right" data-aos-delay="100">
         <div class="dr-photo-wrap">
-          <img src="{% static 'assets/img/ayurveda/dr-mohit-agrawal.webp' %}"
+          <img src="{% if clinic.doctor_photo %}{{ clinic.doctor_photo.url }}{% else %}{% static 'assets/img/ayurveda/about-story.webp' %}{% endif %}"
                onerror="this.onerror=null;this.src='{% static 'assets/img/ayurveda/about-story.webp' %}';"
                alt="Dr. Mohit Agrawal, Ayurvedic physician and Nadi Vaidya" class="dr-photo img-fluid">
           <div class="dr-exp-badge"><strong>2011</strong><span>Practising since</span></div>

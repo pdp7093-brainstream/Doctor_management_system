@@ -1,0 +1,8 @@
+{% extends "admin/change_form.html" %}
+{% block after_field_sets %}
+    {{ block.super }}
+    <button type="submit" name="_send_test" value="1" class="bg-primary-600 text-white rounded-default px-3 py-2 font-medium">
+        Send test email
+    </button>
+    <p class="text-sm mt-2">Saves these settings and sends a test to {{ request.user.email|default:"your admin email" }}.</p>
+{% endblock %}

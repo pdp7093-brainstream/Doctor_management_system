@@ -862,3 +862,127 @@ input.form-control[type="file"]:hover::file-selector-button {
 .profile-page-shell .card:hover, .profile-page-shell .profile-card:hover {
   transform: translateY(-3px); box-shadow: 0 16px 36px rgba(20,40,26,.09) !important;
 }
+
+/* Patient profile */
+.pp {
+  --pine: var(--accent-color-hover, #015315);
+  --leaf: var(--accent-color, #117a15);
+  --mist: #eff7f1;
+  --line: #dce9df;
+  --muted: #60746a;
+  background: linear-gradient(160deg, #e9f4eb, #fafbf7 55%);
+  min-height: 100vh;
+  padding: 118px 20px 68px;
+  color: #193b2c;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.pp-wrap { max-width: 1080px; margin: auto; }
+.pp-wrap * { min-width: 0; }
+.pp-card {
+  background: white;
+  color: inherit;
+  padding: 28px;
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 24px #193b2c08;
+  border-radius: 20px;
+}
+.pp h1, .pp h2 { font: 700 26px/1.18 var(--heading-font); color: var(--pine); margin: 0; }
+.pp h1 { font-size: 28px; margin-bottom: 12px; }
+.pp p { margin: 14px 0; color: var(--muted); }
+.pp-hero, .pp-actions, .pp-bar, .pp-progress, .pp-end, .pp-file {
+  display: flex; align-items: center; gap: 18px;
+}
+.pp-hero { gap: 24px; padding: 32px; background: linear-gradient(105deg, white 60%, #f6fbf4); }
+.pp-identity, .pp-filename { flex: 1; }
+.pp-actions, .pp-file { flex-wrap: wrap; }
+.pp-identity .pp-actions { gap: 8px; }
+.pp-bar { justify-content: space-between; }
+.pp-end { justify-content: flex-end; }
+.pp-face {
+  position: relative; flex: none; width: 96px; height: 96px; background: var(--pine);
+  display: grid; place-items: center; border-radius: 50%; border: 4px solid white;
+  box-shadow: 0 0 0 1px var(--line), 0 6px 16px #01531520;
+  font: 700 36px var(--heading-font); color: white;
+}
+.pp-face img { width: 88px; height: 88px; object-fit: cover; border-radius: inherit; }
+.pp-camera {
+  position: absolute; bottom: -2px; right: -4px; border-radius: 50%; width: 34px; height: 34px;
+  background: white; color: var(--pine); border: 1px solid var(--line); font-size: 16px;
+  box-shadow: 0 3px 10px #193b2c24;
+}
+.pp-chip, .pp-btn, .pp-symbol {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border-radius: 40px; background: var(--mist); padding: 6px 12px; color: var(--pine);
+  max-width: 100%; font: 500 13px/1.45 var(--default-font);
+}
+.pp-btn { color: white; background: var(--pine); border: none; padding: 11px 20px; font-size: 14px; }
+.pp-btn:hover { background: var(--leaf); color: white; }
+.pp-link { background: none; border: none; color: var(--pine); padding: 5px 0; white-space: nowrap; }
+.pp-link:hover, .pp-actions a:hover { text-decoration: underline; }
+.pp-danger, .pp a.pp-danger { color: #a33636; }
+.pp-ring { position: relative; display: grid; align-content: center; text-align: center; width: 78px; height: 78px; font-size: 11px; color: var(--muted); }
+.pp-ring strong { font-size: 18px; color: var(--pine); line-height: 1.1; }
+.pp-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); fill: none; stroke: var(--line); stroke-width: 5; }
+.pp-ring circle:last-child { stroke: var(--leaf); }
+.pp-tabs { position: relative; display: flex; gap: 34px; overflow-x: auto; margin: 18px 0 24px; border-bottom: 1px solid #cddfd3; }
+.pp-tabs a { flex: none; padding: 14px 3px; color: var(--muted); font-weight: 500; border-bottom: 3px solid transparent; }
+.pp-tabs a:hover, .pp-tabs [aria-current] { color: var(--pine); border-color: var(--leaf); }
+.pp-overview, .pp-grid, .pp-family { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px 24px; }
+.pp-overview { grid-template-columns: 1.8fr 1fr; align-items: start; }
+.pp-family { grid-template-columns: repeat(auto-fit,minmax(min(100%,310px),1fr)); }
+.pp-wide { grid-column: 1/-1; }
+.pp dl { margin: 22px 0 0; }
+.pp dl > div { padding: 14px 0; border-top: 1px solid var(--line); }
+.pp dl.pp-grid { row-gap: 0; }
+.pp dt { color: var(--muted); font-size: 12px; font-weight: 400; margin-bottom: 4px; }
+.pp dd { font-weight: 500; }
+.pp-grid dd { margin: 0; }
+.pp-note { background: #f6f9f5; border-radius: 10px; margin: 12px 0 0; padding: 12px; font-size: 14px; color: var(--muted); }
+.pp-note i { margin-right: 6px; }
+.pp-symbol { font-size: 22px; width: 46px; height: 46px; }
+.pp-next .pp-symbol { margin-bottom: 20px; }
+.pp-next .pp-btn { background: var(--mist); color: var(--pine); }
+.pp-next .pp-btn:hover { background: var(--pine); color: white; }
+.pp-pending { background: #fff3db; color: #925300; }
+.pp-confirmed { background: #e9f3ff; color: #19588b; }
+.pp-add, .pp-drop { background: #f9fdf9; border: 1px dashed #84ac8e; text-align: center; color: var(--pine); min-height: 164px; }
+.pp-add i, .pp-drop i { display: block; font-size: 28px; margin-bottom: 8px; }
+.pp-drop { position: relative; padding: 24px; border-radius: 14px; }
+.pp-drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pp-drop:focus-within, .pp-drop:hover, .pp-add:hover { background: var(--mist); border-color: var(--leaf); }
+.pp-files { margin-top: 20px; }
+.pp-files h2 { margin-bottom: 14px; }
+.pp-file { padding: 16px 0; border-top: 1px solid var(--line); }
+.pp-file:last-child { padding-bottom: 0; }
+.pp small { display: block; color: var(--muted); margin-top: 5px; }
+.pp dialog { width: min(580px,94vw); margin: auto; max-height: 92dvh; }
+.pp dialog::backdrop { background: #0c291e70; }
+.pp label { font-size: 14px; font-weight: 500; }
+.pp input:not([type=checkbox],[name=document]), .pp select, .pp textarea {
+  display: block; width: 100%; margin-top: 6px; padding: 10px 12px;
+  border: 1px solid #bfd4c5; border-radius: 10px; background: white; color: inherit; font: inherit;
+}
+.pp :focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+@media (max-width: 900px) {
+  .pp-overview { grid-template-columns: 1fr; }
+  .pp-hero { flex-wrap: wrap; }
+  .pp-progress { width: 100%; justify-content: center; }
+}
+@media (max-width: 620px) {
+  .pp { padding: 94px 14px 44px; }
+  .pp-card { padding: 20px 16px; border-radius: 16px; }
+  .pp-hero { flex-direction: column; gap: 16px; text-align: center; }
+  .pp-identity .pp-actions { justify-content: center; }
+  .pp-tabs { gap: 22px; margin: 12px 0 18px; font-size: 14px; }
+  .pp-grid, .pp-family { grid-template-columns: 1fr; }
+  .pp-bar { gap: 8px; }
+  .pp h2 { font-size: 22px; }
+  .pp-link { font-size: 14px; }
+  .pp-file { gap: 12px; }
+  .pp-filename { flex-basis: calc(100% - 60px); }
+  .pp-ring { width: 66px; height: 66px; }
+  .pp-progress { gap: 12px; }
+  .pp-btn { padding: 10px 14px; }
+  .pp label { font-size: 16px; }
+}

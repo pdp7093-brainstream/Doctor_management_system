@@ -1,0 +1,12 @@
+{% load hashid_tags %}
+<div class="pp-file">
+  <i class="bi bi-file-earmark-medical pp-symbol"></i>
+  <div class="pp-filename"><strong>{{ doc.original_name }}</strong>
+    <small>{% if readonly %}{{ doc.visit.appointment.family_member.name|default:'Me' }} · {% endif %}{{ doc.uploaded_at|date:'d M Y' }}</small>
+  </div>
+  <span class="pp-chip">{% if readonly %}Lab report{% else %}{{ doc.get_document_type_display }}{% endif %}</span>
+  <div class="pp-actions">
+    <a target="_blank" rel="noopener" href="{{ doc.file.url }}">View</a>
+    {% if not readonly %}<button class="pp-link pp-danger" data-delete="{% url 'delete_profile_document' doc.pk|hid %}" data-label="{{ doc.original_name }}">Delete</button>{% endif %}
+  </div>
+</div>

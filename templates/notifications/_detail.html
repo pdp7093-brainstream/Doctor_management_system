@@ -1,0 +1,22 @@
+{% load hashid_tags %}
+<div class="d-flex gap-2 align-items-center mb-3">
+    {% if item.is_important %}<span class="badge text-bg-warning">Important</span>{% endif %}
+    <time class="text-muted small">{{ item.created_at|date:"d M Y · g:i A" }}</time>
+</div>
+<h2 class="h5 fw-bold">{{ item.title }}</h2>
+<p class="my-3">{{ item.body }}</p>
+{% if appointment %}
+    <div class="mb-3">
+        <span class="badge rounded-pill {% if status == 'Pending' %}badge-pending{% elif status == 'Confirmed' %}status-confirmed bg-primary-subtle text-primary{% elif status == 'In Visit' %}status-in-visit{% elif status == 'Completed' %}status-completed bg-success-subtle text-success{% else %}status-cancelled{% endif %}">{{ status }}</span>
+    </div>
+    {% if appointment.status == 'pending' and item.kind == 'appointment_request' %}
+        <button type="button" class="btn btn-success" data-confirm-appointment data-url="{% url 'appointment:confirm_appointment' appointment.pk|hid %}">Confirm</button>
+        <button type="button" class="btn btn-outline-danger" data-reject-appointment data-url="{% url 'appointment:reject_appointment' appointment.pk|hid %}">Reject</button>
+    {% else %}
+        <a class="btn btn-success" href="{{ item.url }}">View appointment</a>
+    {% endif %}
+{% elif item.appointment_id or '?open=' in item.url %}
+    <a class="btn btn-success" href="{{ item.url }}">View appointment</a>
+{% else %}
+    <a class="btn btn-success" href="{{ item.url }}">Open {{ item.action_label }} <i class="bi bi-arrow-right"></i></a>
+{% endif %}

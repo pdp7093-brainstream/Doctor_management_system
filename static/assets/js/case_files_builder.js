@@ -2,11 +2,9 @@
     const app = document.getElementById('caseFileBuilderApp');
     if (!app) return;
 
-    const visitsDataEl = document.getElementById('caseFileVisitsData');
     const pagesDataEl = document.getElementById('caseFilePagesData');
-    if (!visitsDataEl || !pagesDataEl) return;
-
-    const visitsById = JSON.parse(visitsDataEl.textContent || '{}');
+    let visits = [];
+    const visitsById = {};
     let pagesState = JSON.parse(pagesDataEl.textContent || '[]');
 
     const saveUrl = app.dataset.saveUrl;
@@ -37,35 +35,139 @@
     let savedIds = snapshot();
     let saving = false;
 
-    let filter = 'all';
-    const visitCards = [...visitListEl.querySelectorAll('.cf-visit-card')];
+    let filter;
+    let limit = 30;
+    const search = document.getElementById('cfSearch');
+    const groups = document.getElementById('cfGroups');
+    const more = document.getElementById('cfMore');
+    const rowTemplate = document.getElementById('cfRow');
+    const arrange = document.getElementById('cfArrange');
+    const arrangeIcon = arrange.querySelector('i');
     const filterButtons = app.querySelectorAll('[data-filter]');
     const saveBar = document.getElementById('cfSaveBar');
+    const expanded = new Map();
 
-    function updateFilters() {
-        const counts = {all: visitCards.length, current: 0, free: 0};
-        for (const card of visitCards) {
-            const group = card.classList.contains('is-selected') ? 'current'
-                : card.classList.contains('is-other-page') ? 'other' : 'free';
-            if (group !== 'other') counts[group]++;
-            card.hidden = filter !== 'all' && filter !== group;
-            if (card.hidden) card.querySelector('details').open = false;
+    function ownership() {
+        const owners = new Map();
+        // Unticked visits stay reserved until the removal is saved.
+        for (const [number, ids] of savedIds) for (const id of ids) owners.set(id, number);
+        for (const page of pagesState) for (const id of page.visit_ids) owners.set(id, page.page_number);
+        return owners;
+    }
+
+    function createCard(visit, owner) {
+        const {id, visit_no: number, medicines, diagnosis} = visit;
+        const card = rowTemplate.content.firstElementChild.cloneNode(true);
+        const current = getPageObj(activePageNumber).visit_ids.includes(id);
+        const other = owner != null && owner !== activePageNumber;
+        card.dataset.visitId = id;
+        card.dataset.visitNo = number;
+        card.classList.toggle('is-selected', current);
+        card.classList.toggle('is-other-page', other);
+        const check = card.querySelector('input');
+        check.value = id;
+        check.checked = current;
+        check.disabled = other;
+        check.setAttribute('aria-label', 'Include Visit ' + number);
+        card.querySelector('.cf-visit-title').textContent = visit.date_display.slice(0, 6) + ' · Visit ' + number;
+        card.querySelector('.cf-visit-meta').textContent = ' · ' + medicines.length + (medicines.length === 1 ? ' med' : ' meds');
+        card.querySelector('.cf-dx').textContent = ' · Dx: ' + (diagnosis || '—');
+        card.querySelector('label').title = [visit.date_display, diagnosis, ...medicines].filter(Boolean).join(' · ');
+        if (current || other) {
+            const badge = card.querySelector('.cf-visit-page-badge');
+            badge.hidden = false;
+            badge.textContent = 'Page ' + owner;
         }
+        card.querySelector('summary').setAttribute('aria-label', 'Actions for Visit ' + number);
+        const links = card.querySelectorAll('a');
+        links[0].href = visit.view_url;
+        links[1].href = visit.print_url;
+        const move = card.querySelector('.cf-move');
+        move.setAttribute('aria-label', 'Move Visit ' + number + ' to another page');
+        if (current) {
+            move.hidden = false;
+            const choices = pagesState.map(p => p.page_number).filter(n => n !== activePageNumber).sort((a,b) => a-b);
+            move.replaceChildren(new Option('Move to…', ''),
+                ...choices.map(n => new Option('Page ' + n, n)), new Option('New page', 'new'));
+        } else if (!other) {
+            fitObserver.observe(card);
+        }
+        return card;
+    }
+
+    function group(parent, key, count, open) {
+        const section = document.createElement('details');
+        section.className = 'cf-period';
+        const heading = document.createElement('summary');
+        heading.textContent = key + ' (' + count + ')';
+        section.append(heading);
+        section.open = search.value.trim() !== '' || (expanded.get(key) ?? open);
+        section.addEventListener('toggle', () => {
+            if (section.isConnected && !search.value.trim()) expanded.set(key, section.open);
+        });
+        parent.append(section);
+        return section;
+    }
+
+    function renderVisitCards() {
+        fitObserver.disconnect();
+        const owners = ownership();
+        const current = new Set(getPageObj(activePageNumber).visit_ids);
+        const counts = {all: visits.length, current: current.size, free: 0};
+        const query = search.value.trim().toLowerCase();
+        const matches = visits.filter(visit => {
+            const free = !owners.has(visit.id);
+            if (free) counts.free++;
+            const available = free || (owners.get(visit.id) === activePageNumber && !current.has(visit.id));
+            if (filter === 'free' && !available) return false;
+            if (filter === 'current' && !current.has(visit.id)) return false;
+            return !query || visit.search.includes(query);
+        });
+        arrange.disabled = !counts.free;
+        counts.free += (savedIds.get(activePageNumber) || []).filter(id => !current.has(id)).length;
         for (const button of filterButtons) {
             button.setAttribute('aria-pressed', button.dataset.filter === filter);
             button.querySelector('span').textContent = counts[button.dataset.filter];
         }
         const empty = document.getElementById('cfNoVisits');
-        empty.hidden = counts[filter] > 0;
-        empty.textContent = !counts.all ? 'No completed visits yet.' : filter === 'current'
-            ? 'No visits on this page yet.' : 'All visits are on a page.';
+        empty.hidden = matches.length > 0;
+        empty.textContent = !counts.all ? 'No completed visits yet.' : query ? 'No matching visits.'
+            : filter === 'current' ? 'No visits on this page yet.' : 'All visits are on a page.';
+        more.hidden = matches.length <= limit;
+
+        const totals = new Map();
+        for (const visit of matches) {
+            for (const key of [visit.month, visit.year]) totals.set(key, (totals.get(key) || 0) + 1);
+        }
+        const fragment = document.createDocumentFragment();
+        const sections = new Map();
+        for (const visit of matches.slice(0, limit)) {
+            const {year, month} = visit;
+            let parent = fragment;
+            if (year && year < app.dataset.year) {
+                if (!sections.has(year)) sections.set(year, group(fragment, year, totals.get(year), false));
+                parent = sections.get(year);
+            }
+            if (!sections.has(month)) sections.set(month, group(parent, month, totals.get(month), true));
+            sections.get(month).append(createCard(visit, owners.get(visit.id)));
+        }
+        groups.replaceChildren(fragment);
     }
 
+    function resetList() {
+        limit = 30;
+        renderVisitCards();
+        visitListEl.scrollTop = 0;
+    }
     filterButtons.forEach(button => button.addEventListener('click', () => {
         filter = button.dataset.filter;
-        updateFilters();
-        visitListEl.scrollTop = 0;
+        resetList();
     }));
+    search.addEventListener('input', resetList);
+    more.addEventListener('click', () => {
+        limit += 30;
+        renderVisitCards();
+    });
 
     function setChoice(selector, onChange) {
         const options = app.querySelectorAll(selector);
@@ -88,7 +190,7 @@
         const page = getPageObj(activePageNumber);
         page.visit_ids = [...(savedIds.get(activePageNumber) || [])];
         page.dirty = false;
-        measurePages();
+        switchToPage(activePageNumber);
     });
 
     // Keep the menu inside the scrolling timeline, even on its final row.
@@ -132,12 +234,6 @@
         return pagesState.find(p => Number(p.page_number) === Number(pageNumber));
     }
 
-    function getVisitOwnerPage(visitId) {
-        const idNum = Number(visitId);
-        const owner = pagesState.find(p => (p.visit_ids || []).map(Number).includes(idNum));
-        return owner ? Number(owner.page_number) : null;
-    }
-
     function sortVisitIdsOldestFirst(visitIds) {
         return [...visitIds]
             .map(Number)
@@ -157,8 +253,8 @@
         const dirty = pagesState.some(p => p.dirty);
         const overflow = pagesState.some(p => p.overflow);
         const warning = 'Move visits off overflowing pages before printing.';
-        printPage.disabled = !page?.print_url || page.dirty || page.overflow;
-        printAll.disabled = dirty || overflow || !pagesState.some(p => p.print_url);
+        printPage.disabled = saving || !page?.print_url || page.dirty || page.overflow;
+        printAll.disabled = saving || dirty || overflow || !pagesState.some(p => p.print_url);
         printPage.title = page?.overflow ? warning : page?.dirty ? 'Save changes before printing' : 'Print page';
         printAll.title = overflow ? warning : dirty ? 'Save changes before printing' : '';
         const count = Math.max(0, ...pagesState.filter(p => p.print_url || p.visit_ids.length).map(p => p.page_number));
@@ -192,42 +288,79 @@
         scaleBoxEl.style.height = `${Math.round(sheetHeight * scale)}px`;
     }
 
-    // Measuring both rectangles in the same scaled preview avoids rounding
-    // box heights and includes all inter-box margins.
-    function usedFraction() {
-        const first = bodyEl.querySelector('.cf-box');
-        if (!first) return 0;
-        const height = bodyEl.lastElementChild.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
-        return height / bodyEl.getBoundingClientRect().height;
+    // The live sheet contains only the active page. Reuse the same dimensions and
+    // typography for temporary fit checks, without redrawing the user's preview.
+    const boxes = new Map(Array.from(bodyEl.querySelectorAll('.cf-box'), box => [Number(box.dataset.visitId), box]));
+    const pending = new Map();
+    const probe = document.createElement('div');
+    probe.className = 'cf-a4-body cf-probe';
+    probe.setAttribute('aria-hidden', 'true');
+    sheetEl.append(probe);
+
+    async function fetchBoxes(ids) {
+        const response = await fetch(app.dataset.boxesUrl + '?ids=' + ids.join(','), {redirect: 'error'});
+        if (!response.ok) throw new Error('Cannot load visits. Reload the builder.');
+        const template = document.createElement('template');
+        template.innerHTML = await response.text();
+        for (const box of template.content.querySelectorAll('.cf-box')) {
+            boxes.set(Number(box.dataset.visitId), box);
+        }
+        if (!ids.every(id => boxes.has(id))) throw new Error('Visit details unavailable.');
     }
 
-    function measurePages() {
-        for (const page of pagesState) {
-            renderPreview(page.visit_ids);
-            page.overflow = usedFraction() > 1;
+    async function ensureBoxes(ids) {
+        const missing = [...new Set(ids)].filter(id => !boxes.has(id) && !pending.has(id));
+        for (let start = 0; start < missing.length; start += 30) {
+            const batch = missing.slice(start, start + 30);
+            const job = fetchBoxes(batch).finally(() => batch.forEach(id => pending.delete(id)));
+            batch.forEach(id => pending.set(id, job));
         }
-        switchToPage(activePageNumber);
+        await Promise.all(ids.map(id => pending.get(id)));
     }
+
+    function usedFraction(body = bodyEl) {
+        const first = body.querySelector('.cf-box');
+        if (!first) return 0;
+        const height = body.lastElementChild.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
+        return height / body.getBoundingClientRect().height;
+    }
+
+    function measure(ids) {
+        probe.replaceChildren(...ids.map(id => boxes.get(id).cloneNode(true)));
+        const fraction = usedFraction(probe);
+        probe.replaceChildren();
+        return fraction;
+    }
+
+    const fitObserver = new IntersectionObserver(async entries => {
+        const cards = entries.filter(entry => entry.isIntersecting).map(entry => entry.target);
+        if (!cards.length) return;
+        const current = getPageObj(activePageNumber).visit_ids;
+        try {
+            await ensureBoxes(cards.map(card => Number(card.dataset.visitId)));
+            for (const card of cards) {
+                if (!card.isConnected) continue;
+                const ids = [...current, Number(card.dataset.visitId)];
+                card.querySelector('.cf-wont-fit-hint').hidden = measure(ids) <= 1;
+                fitObserver.unobserve(card);
+            }
+        } catch {
+            // The add action retries a failed prefetch before changing the page.
+        }
+    });
 
     function renderPreview(visitIds) {
         const sortedIds = sortVisitIdsOldestFirst(visitIds);
-        bodyEl.replaceChildren();
+        bodyEl.replaceChildren(...sortedIds.map(id => boxes.get(id).cloneNode(true)));
         if (!sortedIds.length) {
             const empty = document.createElement('div');
             empty.className = 'cf-a4-empty';
-            const span = document.createElement('span');
-            span.textContent = 'Select visits to preview them on this A4 page.';
-            empty.appendChild(span);
-            bodyEl.appendChild(empty);
-            return;
+            empty.textContent = 'Select visits to preview them on this A4 page.';
+            bodyEl.append(empty);
         }
-        sortedIds.forEach(vid => {
-            const visit = visitsById[String(vid)];
-            if (visit) bodyEl.appendChild(document.getElementById(`cfBox${vid}`).content.cloneNode(true));
-        });
     }
 
-    function updateMeterAndFitHints() {
+    function updateMeter() {
         const fraction = usedFraction();
         const overflow = fraction > 1;
         const pct = Math.min(100, Math.round(fraction * 100));
@@ -259,86 +392,50 @@
         }
         if (meterProgress) meterProgress.setAttribute('aria-valuenow', String(pct));
 
-        if (!visitListEl) return;
-        const currentPage = getPageObj(activePageNumber);
-        const currentIds = new Set((currentPage ? currentPage.visit_ids : []).map(Number));
-
-        visitListEl.querySelectorAll('.cf-visit-card').forEach(card => {
-            const vid = Number(card.dataset.visitId);
-            const hintEl = card.querySelector('.cf-wont-fit-hint');
-            if (!hintEl) return;
-
-            const ownerPage = getVisitOwnerPage(vid);
-            if (currentIds.has(vid) || (ownerPage !== null && ownerPage !== activePageNumber)) {
-                hintEl.hidden = true;
-                return;
-            }
-
-            const visit = visitsById[String(vid)];
-            if (!visit) {
-                hintEl.hidden = true;
-                return;
-            }
-
-            // Temporarily test-render candidate visit in preview order to check exact overflow.
-            const testIds = [...currentIds, vid];
-            renderPreview(testIds);
-            const fits = usedFraction() <= 1;
-            hintEl.hidden = fits;
-        });
-
-        // Restore actual current page preview after probing.
-        renderPreview([...currentIds]);
+        getPageObj(activePageNumber).overflow = overflow;
     }
 
-    function renderVisitCards() {
-        if (!visitListEl) return;
-        visitListEl.querySelectorAll('.cf-visit-card').forEach(card => {
-            const vid = Number(card.dataset.visitId);
-            const ownerPage = getVisitOwnerPage(vid);
-            const checkbox = card.querySelector('.cf-visit-checkbox');
-            const badge = card.querySelector('.cf-visit-page-badge');
-
-            const isOnCurrent = ownerPage === activePageNumber;
-            // An unticked visit stays reserved until its removal is saved.
-            const reserved = pagesState.find(page => savedIds.get(page.page_number)?.includes(vid));
-            const otherNumber = ownerPage ?? reserved?.page_number;
-            const isOnOther = otherNumber != null && otherNumber !== activePageNumber;
-            const move = card.querySelector('.cf-move');
-            move.hidden = !isOnCurrent;
-            if (isOnCurrent) {
-                const choices = pagesState.map(p => p.page_number)
-                    .filter(n => n !== activePageNumber).sort((a, b) => a - b);
-                move.replaceChildren(new Option('Move to…', ''),
-                    ...choices.map(n => new Option(`Page ${n}`, n)), new Option('New page', 'new'));
-            }
-
-            card.classList.toggle('is-selected', isOnCurrent);
-            card.classList.toggle('is-other-page', isOnOther);
-            card.dataset.pageNumber = ownerPage !== null ? String(ownerPage) : '';
-
-            if (checkbox) {
-                checkbox.checked = isOnCurrent;
-                checkbox.disabled = isOnOther;
-            }
-            if (badge) {
-                if (isOnOther) {
-                    badge.textContent = `Page ${otherNumber}`;
-                    badge.hidden = false;
-                } else {
-                    badge.hidden = true;
-                }
-            }
-        });
-        updateFilters();
+    function renderNavigator(pages) {
+        const index = pages.findIndex(page => page.page_number === activePageNumber);
+        const nav = document.createElement('div');
+        nav.className = 'cf-navigator';
+        function arrow(text, target, label) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'cf-page-tab';
+            button.textContent = text;
+            button.setAttribute('aria-label', label);
+            button.disabled = !target;
+            if (target) button.dataset.pageNumber = target.page_number;
+            return button;
+        }
+        const picker = document.createElement('label');
+        picker.className = 'cf-picker';
+        picker.textContent = 'Page ' + activePageNumber + ' of ' + pages[pages.length - 1].page_number + ' ▾';
+        const select = document.createElement('select');
+        select.setAttribute('aria-label', 'Choose case file page');
+        for (const page of pages) {
+            const dot = page.overflow ? '🔴' : page.dirty || page.changed ? '🟠' : page.badge ? '🟢' : '⚪';
+            const status = page.overflow ? 'Overflow' : page.dirty ? 'Unsaved' : page.badge;
+            const count = page.visit_ids.length;
+            const option = new Option(`${dot} Page ${page.page_number} · ${count} visit${count === 1 ? '' : 's'}${status ? ' · ' + status : ''}`, page.page_number);
+            option.selected = page.page_number === activePageNumber;
+            select.add(option);
+        }
+        select.value = activePageNumber;
+        select.addEventListener('change', () => switchToPage(Number(select.value)));
+        picker.append(select);
+        nav.append(arrow('‹', pages[index - 1], 'Previous page'), picker, arrow('›', pages[index + 1], 'Next page'));
+        pageTabsEl.insertBefore(nav, newPageBtn);
     }
 
     function renderPageTabs() {
         updatePrintControls();
         if (!pageTabsEl || !newPageBtn) return;
-        pageTabsEl.querySelectorAll('.cf-page-tab:not(#cfNewPageBtn)').forEach(btn => btn.remove());
+        pageTabsEl.replaceChildren(newPageBtn);
 
         const sortedPages = [...pagesState].sort((a, b) => Number(a.page_number) - Number(b.page_number));
+        if (sortedPages.length > 6) return renderNavigator(sortedPages);
         sortedPages.forEach(p => {
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -369,14 +466,27 @@
         });
     }
 
-    function switchToPage(pageNumber) {
-        activePageNumber = Number(pageNumber);
+    async function switchToPage(pageNumber) {
+        const page = getPageObj(pageNumber);
+        if (!page || saving) return;
+        if (page.visit_ids.some(id => !boxes.has(id))) {
+            app.inert = true;
+            try {
+                await ensureBoxes(page.visit_ids);
+            } catch (error) {
+                showToast('error', error.message);
+                renderPageTabs();
+                return;
+            } finally {
+                app.inert = false;
+            }
+        }
+        activePageNumber = page.page_number;
         app.dataset.activePage = String(activePageNumber);
+        renderPreview(page.visit_ids);
+        updateMeter();
         renderPageTabs();
         renderVisitCards();
-        const pageObj = getPageObj(activePageNumber);
-        renderPreview(pageObj ? pageObj.visit_ids : []);
-        updateMeterAndFitHints();
     }
 
     if (pageTabsEl) {
@@ -397,7 +507,7 @@
     }
 
     if (visitListEl) {
-        visitListEl.addEventListener('change', event => {
+        visitListEl.addEventListener('change', async event => {
             if (event.target.matches('.cf-move')) {
                 const destination = event.target.value;
                 event.target.closest('details').open = false;
@@ -416,6 +526,18 @@
             }
 
             if (checkbox.checked) {
+                if (!boxes.has(vid)) {
+                    app.inert = true;
+                    try {
+                        await ensureBoxes([vid]);
+                    } catch (error) {
+                        checkbox.checked = false;
+                        showToast('error', error.message);
+                        return;
+                    } finally {
+                        app.inert = false;
+                    }
+                }
                 const nextIds = [...pageObj.visit_ids.map(Number), vid];
                 renderPreview(nextIds);
                 if (usedFraction() > 1) {
@@ -435,7 +557,7 @@
             pageObj.overflow = usedFraction() > 1;
             renderPageTabs();
             renderVisitCards();
-            updateMeterAndFitHints();
+            updateMeter();
         });
     }
 
@@ -465,7 +587,26 @@
         }
         if (!pagesState.length) pagesState.push({page_number: 1, visit_ids: []});
         activePageNumber = (getPageObj(source) || getPageObj(target) || pagesState[0]).page_number;
-        measurePages();
+        // The destination was checked before sending. Unchanged pages need no new layout.
+        const overflow = new Map(before.map(page => [page.page_number, page.overflow]));
+        for (const page of pagesState) {
+            page.overflow = page.page_number === target ? false : overflow.get(page.page_number);
+        }
+    }
+
+    async function saveRequest(payload) {
+        const response = await fetch(saveUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.error || 'Could not save page.');
+        return data;
     }
 
     async function persist(payload) {
@@ -474,45 +615,35 @@
         app.inert = true;
         savePageBtn.disabled = true;
         try {
-            const response = await fetch(saveUrl, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': csrfToken,
-                    'X-Requested-With': 'XMLHttpRequest',
-                },
-                body: JSON.stringify(payload),
-            });
-            const data = await response.json();
-            if (!response.ok || !data.success) {
-                showToast('error', data.error || 'Could not save page.');
-                return;
-            }
+            const data = await saveRequest(payload);
             mergeSavedPages(data, payload.move_visit_id);
             const message = payload.move_visit_id ? `Visit moved to Page ${data.active_page_number}.`
                 : data.deleted ? 'Empty page removed.' : `Page ${activePageNumber} saved.`;
             showToast('success', message);
-        } catch (_err) {
-            showToast('error', 'Network error while saving page.');
+        } catch (error) {
+            showToast('error', error.message);
         } finally {
             saving = false;
+            await switchToPage(activePageNumber);
             app.inert = false;
-            savePageBtn.disabled = getPageObj(activePageNumber).overflow;
         }
     }
 
-    function moveVisit(vid, destination) {
+    async function moveVisit(vid, destination) {
         const number = destination === 'new' ? nextPageNumber() : Number(destination);
         const ids = [...(savedIds.get(number) || []), vid];
-        renderPreview(ids);
-        const fraction = usedFraction();
         const target = getPageObj(number);
-        let fits = fraction <= 1;
-        if (fits && target?.dirty) {
-            renderPreview([...target.visit_ids, vid]);
-            fits = usedFraction() <= 1;
+        app.inert = true;
+        try {
+            await ensureBoxes([...ids, ...(target?.visit_ids || [])]);
+        } catch (error) {
+            showToast('error', error.message);
+            return;
+        } finally {
+            app.inert = false;
         }
-        renderPreview(getPageObj(activePageNumber).visit_ids);
+        const fraction = measure(ids);
+        const fits = fraction <= 1 && (!target?.dirty || measure([...target.visit_ids, vid]) <= 1);
         if (!fits) {
             showToast('error', `Not enough space on Page ${number}`);
             return;
@@ -527,14 +658,147 @@
         const page = getPageObj(activePageNumber);
         const fraction = usedFraction();
         if (fraction > 1) {
-            measurePages();
+            switchToPage(activePageNumber);
             return;
         }
         persist({page_number: activePageNumber, visit_ids: page.visit_ids, used_fraction: fraction});
     });
 
+    const confirmDialog = document.getElementById('cfArrangeDialog');
+    function unplaced() {
+        const owners = ownership();
+        return visits.filter(visit => !owners.has(visit.id)).reverse().map(visit => visit.id);
+    }
+
+    arrange.addEventListener('click', () => {
+        const count = unplaced().length;
+        if (!count || saving) return;
+        document.getElementById('cfArrangeText').textContent =
+            `Place ${count} unassigned visit${count === 1 ? '' : 's'} oldest first, starting on the last page? Each affected page will be saved. Existing pages stay in order.`;
+        confirmDialog.returnValue = '';
+        confirmDialog.showModal();
+    });
+    confirmDialog.addEventListener('close', () => {
+        if (confirmDialog.returnValue === 'arrange') autoArrange();
+    });
+
+    function report(message) {
+        const result = document.getElementById('cfArrangeResult');
+        result.textContent = message;
+        bootstrap.Toast.getOrCreateInstance(result, {delay: 6000}).show();
+    }
+
+    async function autoArrange() {
+        const free = unplaced();
+        if (saving || !free.length) return;
+        saving = app.inert = true;
+        updatePrintControls();
+        const placed = [];
+        const oversized = [];
+        let error = '';
+        try {
+            await document.fonts.ready;
+            let number = nextPageNumber() - 1;
+            let draft = getPageObj(number);
+            const original = savedIds.get(number) || [];
+            arrange.textContent = 'Measuring…';
+            await ensureBoxes([...original, ...free]);
+            const plan = [];
+            let ids = [...original];
+            let additions = [];
+            function finishPage() {
+                if (!additions.length) return;
+                plan.push({number, ids, additions, fraction: measure(ids)});
+            }
+            for (const id of free) {
+                // A manual edit must still fit after saving the automatic additions.
+                if (measure([...ids, id]) > 1 ||
+                    (draft?.dirty && measure([...draft.visit_ids, ...additions, id]) > 1)) {
+                    if (measure([id]) > 1) {
+                        oversized.push(visitsById[id].visit_no);
+                        continue;
+                    }
+                    finishPage();
+                    number++;
+                    ids = [];
+                    additions = [];
+                    draft = null;
+                }
+                ids.push(id);
+                additions.push(id);
+            }
+            finishPage();
+
+            for (const entry of plan) {
+                arrange.textContent = 'Saving page ' + entry.number + '…';
+                const data = await saveRequest({
+                    page_number: entry.number, visit_ids: entry.ids, used_fraction: entry.fraction,
+                    expected_ids: savedIds.get(entry.number) || [],
+                });
+                const saved = data.pages.find(page => page.page_number === entry.number);
+                const page = getPageObj(entry.number);
+                savedIds.set(entry.number, [...saved.visit_ids]);
+                if (page?.dirty) {
+                    // Keep unrelated manual edits in the draft, outside this transaction.
+                    const combined = sortVisitIdsOldestFirst([...page.visit_ids, ...entry.additions]);
+                    Object.assign(page, saved, {visit_ids: combined, dirty: true});
+                } else if (page) {
+                    Object.assign(page, saved);
+                } else {
+                    pagesState.push(saved);
+                }
+                placed.push(entry);
+            }
+        } catch (err) {
+            error = err.message || 'Could not finish arranging. Reload to check saved pages.';
+        } finally {
+            saving = app.inert = false;
+            arrange.replaceChildren(arrangeIcon, ' Auto-arrange');
+            updatePrintControls();
+        }
+        const count = placed.reduce((n, page) => n + page.additions.length, 0);
+        if (count) {
+            filter = 'current';
+            search.value = '';
+            limit = 30;
+            await switchToPage(placed[0].number);
+        } else {
+            renderVisitCards();
+        }
+        const range = placed.length > 1 ? 'pages ' + placed[0].number + '–' + placed.at(-1).number
+            : placed.length ? 'page ' + placed[0].number : '';
+        const summary = count ? `Placed ${count} visit${count === 1 ? '' : 's'} on ${range}` : 'No visits placed';
+        const skipped = oversized.length ? 'Too tall for one page: Visit ' + oversized.join(', ') : '';
+        report([summary, skipped, error].filter(Boolean).join('. '));
+    }
+
+    async function init() {
+        app.inert = true;
+        scalePreview();
+        try {
+            const response = await fetch(app.dataset.visitsUrl, {headers: {Accept: 'application/json'}});
+            if (!response.ok) throw new Error();
+            ({visits} = await response.json());
+            for (const visit of visits) {
+                visit.year = visit.date_iso.slice(0, 4);
+                visit.month = visit.date_display.slice(3) || 'Undated';
+                const numericDate = visit.date_iso.split('-').reverse().join('/');
+                visit.search = [visit.date_iso, numericDate, visit.date_display, visit.diagnosis, ...visit.medicines]
+                    .join(' ').toLowerCase();
+                visitsById[visit.id] = visit;
+            }
+            document.getElementById('cfVisitCount').textContent = visits.length + (visits.length === 1 ? ' visit' : ' visits');
+            filter = unplaced().length ? 'free' : 'current';
+            await document.fonts.ready;
+            await switchToPage(activePageNumber);
+        } catch {
+            document.getElementById('cfVisitCount').textContent = 'Visits unavailable';
+            document.getElementById('cfNoVisits').textContent = 'Could not load visits. Reload the builder to try again.';
+            return;
+        }
+        app.inert = false;
+    }
+
     window.addEventListener('resize', scalePreview);
-    scalePreview();
-    measurePages();
-    document.fonts.ready.then(measurePages);
+    init();
 })();

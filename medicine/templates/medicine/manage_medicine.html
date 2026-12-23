@@ -4,7 +4,7 @@
 {% block title %}Manage Medicines{% endblock %}
 {% block page_title %}Medicine Store{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'assets/css/medicine-filter.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'assets/css/medicine-filter.css' %}?v=2">
 {% endblock %}
 {% block content %}
 
@@ -290,7 +290,7 @@
                         <td class="col-num desktop-only">{% if medicines.start_index %}{{ medicines.start_index|add:forloop.counter0 }}{% else %}{{ forloop.counter }}{% endif %}</td>
                         <td class="desktop-only" data-label="Medicine Name"><span class="dc-name">{{ medicine.name }}</span>{% if not medicine.is_active %} <span class="medicine-inactive-pill">Inactive</span>{% endif %}</td>
                         <td class="dc-muted desktop-only" data-label="Short Name">{{ medicine.short_name|default:"—" }}</td>
-                        <td class="desktop-only" data-label="Type" onclick="event.stopPropagation();">{% if medicine.medicine_type_id %}<a class="dc-badge grey" href="{% querystring type=medicine.medicine_type_id page=None %}">{{ medicine.medicine_type.name }}</a>{% else %}<span class="dc-badge grey">—</span>{% endif %}</td>
+                        <td class="desktop-only" data-label="Type" onclick="event.stopPropagation();">{% if medicine.medicine_type_id %}<a class="dc-badge grey" href="{% querystring type=medicine.medicine_type_id page=None restock=None %}">{{ medicine.medicine_type.name }}</a>{% else %}<span class="dc-badge grey">—</span>{% endif %}</td>
                         <td class="desktop-only" data-label="Company">{% if medicine.company %}{{ medicine.company }}{% else %}<span class="dc-muted">—</span>{% endif %}</td>
                         <td class="desktop-only" data-label="Variants" onclick="event.stopPropagation();">
                             {% if medicine.variant_count %}
@@ -298,6 +298,7 @@
                                 {{ medicine.variant_count }} variant{{ medicine.variant_count|pluralize }}
                                 <i class="bi bi-chevron-down"></i>
                             </span>
+                            {% include "medicine/_restock_actions.html" %}
                             {% else %}
                             <a href="{% url 'medicine:edit_medicine' medicine.id|hid %}" class="add-variant-pill" title="Add a pack size and price">+ Add</a>
                             {% endif %}
@@ -319,7 +320,8 @@
                             <div class="medicine-mobile-card">
                                 <div class="medicine-mobile-main">
                                     <span class="medicine-mobile-name">{{ medicine.name }}</span>
-                                    {% if medicine.medicine_type_id %}<a class="dc-badge grey medicine-mobile-type" href="{% querystring type=medicine.medicine_type_id page=None %}" onclick="event.stopPropagation();">{{ medicine.medicine_type.name }}</a>{% else %}<span class="dc-badge grey medicine-mobile-type">—</span>{% endif %}
+                                    {% include "medicine/_restock_actions.html" %}
+                                    {% if medicine.medicine_type_id %}<a class="dc-badge grey medicine-mobile-type" href="{% querystring type=medicine.medicine_type_id page=None restock=None %}" onclick="event.stopPropagation();">{{ medicine.medicine_type.name }}</a>{% else %}<span class="dc-badge grey medicine-mobile-type">—</span>{% endif %}
                                 </div>
                                 <div class="action-btns medicine-mobile-actions" onclick="event.stopPropagation();">
                                     {% if not medicine.variant_count %}<a href="{% url 'medicine:edit_medicine' medicine.id|hid %}" class="add-variant-pill" title="Add a pack size and price">+ Add</a>{% endif %}
@@ -385,6 +387,10 @@
     </div>
 
 </main>
+<div class="modal" id="restockModal" tabindex="-1" aria-label="Restock" aria-hidden="true"
+     data-endpoint="{% url 'medicine:restock' 0 %}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"></div>
+</div>
 
 <script>
     // Toggle variant expanded row
@@ -431,5 +437,6 @@
 {% endblock %}
 
 {% block page_scripts %}
+<script src="{% static 'assets/js/medicine-restock.js' %}?v=1" defer></script>
 <script src="{% static 'assets/js/medicine-filter.js' %}?v=4" defer></script>
 {% endblock %}
