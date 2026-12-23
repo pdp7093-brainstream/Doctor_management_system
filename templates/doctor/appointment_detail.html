@@ -1,4 +1,6 @@
 {% extends "doctor/main.html" %}
+{% load static %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'assets/css/appointment-dose.css' %}?v=1">{% endblock %}
 {% block title %}Appointment Details{% endblock %}
 {% block page_title %}Appointment Details{% endblock %}
 {% block content %}

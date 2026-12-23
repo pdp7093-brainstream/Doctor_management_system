@@ -1,3 +1,4 @@
+{% load dose_tags %}
 <div class="container-fluid p-0">
     <div class="mb-4">
         <h6 class="fw-semibold mb-3">Appointment Info</h6>
@@ -230,7 +231,7 @@
                         <td>{% if item.medicine_variant %}{{ item.medicine_variant.medicine.name }}{% else %}—{% endif %}</td>
                         <td>{% if item.medicine_variant %}{{ item.medicine_variant.power }}{% else %}—{% endif %}</td>
                         <td>
-                            <span class="badge bg-light text-dark">{{ item.dose_parts.0 }} – {{ item.dose_parts.1 }} – {{ item.dose_parts.2 }} – {{ item.dose_parts.3 }}</span>
+                            <span class="badge bg-light text-dark" title="{{ item.dose_title }}">{{ item.dose_display|dose_fractions }}</span>
                             <div class="small text-muted" style="white-space:nowrap;">M · A · E · N</div>
                             <div class="small text-muted">{{ item.get_sevan_kaal_display }}{% if item.anupana %} · with {{ item.anupana }}{% endif %}</div>
                         </td>

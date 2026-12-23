@@ -3,6 +3,9 @@
 {% load hashid_tags %}
 {% block title %}Doctor Dashboard{% endblock %}
 {% block page_title %}Dashboard{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'assets/css/appointment-dose.css' %}?v=1">
+{% endblock %}
 {% block content %}
 
 
@@ -58,7 +61,7 @@
     </div>
 
     <!-- Today's Appointments Table -->
-    <div class="table-section">
+    <div class="table-section today-appointments">
         <h3 class="table-title">
             <i class="bi bi-calendar-event"></i> Today's Appointments — {{ rx_done_today }} of {{ total }} done
         </h3>
@@ -166,7 +169,7 @@
                                     <i class="bi bi-pencil-square"></i>
                                 </a>
                                 {% endif %}
-                                <a href="{% url 'appointment:appointment_detail' appointment.id|hid %}" class="btn-act btn-act-view" title="View appointment" aria-label="View appointment"><i class="bi bi-eye"></i></a>
+                                <a href="{% url 'appointment:appointment_detail_modal' appointment.id|hid %}" data-appointment-detail class="btn-act btn-act-view" title="View appointment" aria-label="View appointment"><i class="bi bi-eye"></i></a>
                             </div>
                         </td>
 
@@ -188,5 +191,6 @@
     </div>
 
 </main>
-<script src="{% static 'assets/js/doctor_dashboard.js' %}?v=2"></script>
+{% include "doctor/_appointment_dialog.html" %}
+<script src="{% static 'assets/js/doctor_dashboard.js' %}?v=3"></script>
 {% endblock %}

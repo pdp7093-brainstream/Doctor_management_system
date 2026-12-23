@@ -126,6 +126,145 @@ function showToast(message, type = 'info', duration = 3000) {
     closeBtn.addEventListener('click', () => clearTimeout(hideTimeout));
 }
 
+const doseConfigs = JSON.parse(document.getElementById('doseConfigs').textContent);
+const doseUnit = document.getElementById('modal_dose_unit');
+const packCount = document.getElementById('modal_quantity');
+const manualQty = document.getElementById('modal_manual');
+const slots = ['morning', 'afternoon', 'evening', 'night'];
+const doseFields = slots.map(name => document.getElementById('modal_' + name));
+let editingRow = null;
+
+const doseFormat = JSON.parse(document.getElementById('doseFormat').textContent);
+
+function fillPattern(pattern, values) {
+    return pattern.replace(/\{(\d+)\}/g, (_, index) => values[index]).trimEnd();
+}
+
+function doseText(value) {
+    const n = Number(value);
+    const suffix = doseFormat.fractions[n % 1];
+    return suffix ? (Math.floor(n) || '') + suffix : String(n);
+}
+
+// Reuse the template filter's markup for live edits and quick-dose chips.
+const doseFractions = new Map(Array.from(
+    document.getElementById('doseFractions').content.children,
+    span => [span.textContent, span]
+));
+
+function setDoseText(element, text) {
+    element.replaceChildren(...Array.from(text, char => doseFractions.get(char)?.cloneNode(true) || char));
+}
+
+// Saved rows already contain the server-rendered label and tooltip.
+function renderDoseSummary(row) {
+    const stack = row.querySelector('.dosage-stack');
+    const unit = row.querySelector('[name="dose_unit"]').value;
+    const values = slots.map(slot => Number(row.querySelector('[name="' + slot + '"]').value));
+    const label = document.createElement('strong');
+    stack.replaceChildren(label);
+    if (unit === 'apply') {
+        label.textContent = doseFormat.external;
+        return;
+    }
+    setDoseText(label, fillPattern(doseFormat.label, [...values.map(doseText), unit]));
+    label.title = doseFormat.times;
+    const factor = doseFormat.mlFactors[unit];
+    if (!factor) return;
+    const ml = values.map(value => Math.round(value * factor * 1e6));
+    const daily = ml.reduce((sum, value) => sum + value, 0);
+    label.title += '\n' + fillPattern(doseFormat.volumes, [...ml, daily].map(value => value / 1e6));
+}
+
+// Integer millionths match the precision accepted by the server.
+function scaled(value) {
+    const [whole, part = ''] = String(value).split('.');
+    return BigInt(whole + part.padEnd(6, '0'));
+}
+
+function refreshPacks() {
+    const cfg = doseConfigs[selectedVariantId];
+    if (!cfg) return;
+    const external = doseUnit.value === 'apply';
+    const factor = cfg.factors[doseUnit.value];
+    const automatic = Boolean(!external && !cfg.manual && factor && cfg.size);
+    const days = document.getElementById('modal_days').value;
+    doseFields.forEach(input => {
+        input.closest('.col-md-3').hidden = external;
+    });
+    manualQty.disabled = !automatic;
+    packCount.readOnly = automatic && !manualQty.checked;
+    if (packCount.readOnly) {
+        packCount.value = '';
+        if (doseFields.every(input => validDose(input.value)) && /^\d+$/.test(days)) {
+            const total = doseFields.reduce((sum, input) => sum + scaled(input.value), 0n);
+            const denominator = scaled(cfg.size) * 1000000n;
+            const numerator = total * BigInt(days) * scaled(factor);
+            if (numerator) packCount.value = String((numerator + denominator - 1n) / denominator);
+        }
+    }
+    const pack = cfg.size ? ' · ' + cfg.size + ' ' + cfg.pack + ' per pack' : ' · Pack size missing';
+    document.getElementById('quantityHint').textContent =
+        (packCount.readOnly ? 'Calculated' : 'Enter whole packs') + pack;
+}
+
+function validDose(value) {
+    return /^(?:\d{1,6}(?:\.\d{0,6})?|\.\d{1,6})$/.test(value);
+}
+
+function configureDose() {
+    const cfg = doseConfigs[selectedVariantId];
+    doseUnit.replaceChildren(...cfg.units.map(u => new Option(u, u)));
+    doseUnit.value = cfg.default || '';
+    packCount.value = '';
+    manualQty.checked = false;
+    doseFields.forEach(input => {
+        const chips = input.closest('.col-md-3').querySelector('.dose-steps');
+        chips.replaceChildren(...cfg.steps.map(step => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'btn btn-sm btn-outline-success px-2 py-1';
+            setDoseText(chip, doseText(step));
+            chip.addEventListener('click', () => {
+                input.value = input.value === step ? '0' : step;
+                refreshPacks();
+            });
+            return chip;
+        }));
+    });
+    refreshPacks();
+}
+
+doseUnit.addEventListener('change', () => {
+    packCount.value = '';
+    manualQty.checked = false;
+    refreshPacks();
+});
+manualQty.addEventListener('change', refreshPacks);
+[...doseFields, document.getElementById('modal_days')].forEach(input =>
+    input.addEventListener('input', refreshPacks)
+);
+
+function editDose(row) {
+    editingRow = row;
+    const read = name => row.querySelector('[name="' + name + '"]').value;
+    selectedVariantId = read('variant_id[]');
+    selectedMedicineName = row.querySelector('.medicine-title').textContent;
+    selectedMedicinePower = row.querySelector('.medicine-strength').textContent;
+    selectedMedicineType = row.querySelector('.medicine-meta span').textContent;
+    configureDose();
+    for (const name of [...slots, 'days', 'meal', 'anupana', 'medicine_notes']) {
+        document.getElementById('modal_' + name).value = read(name);
+    }
+    doseUnit.value = read('dose_unit') || doseConfigs[selectedVariantId].default;
+    manualQty.checked = Boolean(read('quantity'));
+    packCount.value = read('quantity');
+    document.getElementById('selectedMedicineName').textContent = [selectedMedicineName, selectedMedicinePower].join(' ').trim();
+    document.getElementById('selectedMedicineInfo').style.setProperty('display', 'flex', 'important');
+    refreshPacks();
+}
+
+
 // ===== Medicine Form Validation =====
 function validateMedicineForm() {
     // Check if medicine is selected
@@ -134,14 +273,18 @@ function validateMedicineForm() {
         return false;
     }
 
-    // Get timing values
-    const morning = parseInt(document.getElementById('modal_morning').value) || 0;
-    const afternoon = parseInt(document.getElementById('modal_afternoon').value) || 0;
-    const evening = parseInt(document.getElementById('modal_evening').value) || 0;
-    const night = parseInt(document.getElementById('modal_night').value) || 0;
+    if (!doseUnit.value || !packCount.value || !packCount.checkValidity() || Number(packCount.value) < 1) {
+        showToast('Select a unit and enter a positive whole quantity.', 'warning');
+        return false;
+    }
+    if (doseUnit.value !== 'apply' && !doseFields.every(input => validDose(input.value))) {
+        showToast('Enter a non-negative number in each dose slot.', 'warning');
+        return false;
+    }
+    const [morning, afternoon, evening, night] = doseFields.map(input => Number(input.value));
 
     // Check if at least one timing is selected
-    if (morning === 0 && afternoon === 0 && evening === 0 && night === 0) {
+    if (doseUnit.value !== 'apply' && morning === 0 && afternoon === 0 && evening === 0 && night === 0) {
         showToast('Please select at least one timing (Morning, Afternoon, Evening, or Night)', 'warning');
         return false;
     }
@@ -155,7 +298,7 @@ function validateMedicineForm() {
 
     // Check duration
     const days = parseInt(document.getElementById('modal_days').value) || 0;
-    if (days <= 0) {
+    if (days <= 0 || !document.getElementById('modal_days').checkValidity()) {
         showToast('Please enter a valid duration (greater than 0)', 'warning');
         return false;
     }
@@ -170,9 +313,14 @@ document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
         new bootstrap.Tooltip(el);
     });
-    document.getElementById('medicineModal').addEventListener('shown.bs.modal', () => {
+    document.getElementById('medicineModal').addEventListener('shown.bs.modal', event => {
         resetModalForm();
-        document.getElementById('modalSearchInput').focus();
+        if (event.relatedTarget?.hasAttribute('data-edit-dose')) {
+            editDose(event.relatedTarget.closest('tr'));
+            document.getElementById('saveDose').textContent = 'Save changes';
+        } else {
+            document.getElementById('modalSearchInput').focus();
+        }
     });
     document.getElementById('medicineModal').addEventListener('hidden.bs.modal', () => {
         resetModalForm();
@@ -234,6 +382,17 @@ function initDietAdviceEditor() {
 }
 
 function resetModalForm() {
+    editingRow = null;
+    document.getElementById('saveDose').textContent = 'Add to List';
+    doseUnit.replaceChildren();
+    packCount.value = '';
+    packCount.readOnly = false;
+    manualQty.checked = false;
+    document.getElementById('quantityHint').textContent = '';
+    doseFields.forEach(input => {
+        input.closest('.col-md-3').hidden = false;
+        input.closest('.col-md-3').querySelector('.dose-steps').replaceChildren();
+    });
     try {
         selectedVariantId = null;
         selectedMedicineName = '';
@@ -288,6 +447,7 @@ document.getElementById('modalSearchInput').addEventListener('input', function (
         fetch(`/medicine/search/?q=${encodeURIComponent(query)}&grouped=1`)
             .then(res => res.json())
             .then(data => {
+                data.medicines.forEach(med => med.variants.forEach(v => { doseConfigs[v.id] = v.dose; }));
                 if (!data.medicines.length) {
                     container.innerHTML = '<div class="text-center py-4 text-muted">No medicines found.</div>';
                     return;
@@ -304,7 +464,7 @@ document.getElementById('modalSearchInput').addEventListener('input', function (
                                 <div class="variant-grid" ${med.price_not_set ? 'aria-disabled="true"' : ''}>
                                     ${med.price_not_set ? '<div class="v-chip out-of-stock" aria-disabled="true"><span class="stock-dot"></span>Price not set</div>' : med.variants.map(v => `
                                         <div class="v-chip ${v.stock <= 0 ? 'out-of-stock' : ''}"
-                                             ${v.stock > 0 ? `data-variant-id="${escapeHtml(String(v.id))}" data-name="${escapeHtml(`${med.name || ''} ${v.power || ''}`.trim())}" data-type="${escapeHtml(med.type || '')}"` : ''}>
+                                             ${v.stock > 0 ? `data-variant-id="${escapeHtml(String(v.id))}" data-name="${escapeHtml(`${med.name || ''} ${v.power || ''}`.trim())}" data-medicine="${escapeAttr(med.name || '')}" data-power="${escapeAttr(v.power || '')}" data-type="${escapeHtml(med.type || '')}"` : ''}>
                                             <span class="stock-dot"></span>
                                             ${escapeHtml(v.power || '')} ${v.stock > 0 ? `<span class="ms-1 text-muted">(${escapeHtml(String(v.stock))})</span>` : '(OOS)'}
                                         </div>
@@ -320,8 +480,9 @@ function selectVariant(id, name, el) {
     document.querySelectorAll('.v-chip').forEach(c => c.classList.remove('selected'));
     el.classList.add('selected');
     selectedVariantId = id;
-    selectedMedicineName = name;
-    selectedMedicinePower = '';
+    configureDose();
+    selectedMedicineName = el.dataset.medicine || name;
+    selectedMedicinePower = el.dataset.power || '';
     selectedMedicineType = el.dataset.type || '';
     const info = document.getElementById('selectedMedicineInfo');
     document.getElementById('selectedMedicineName').textContent = name;
@@ -357,43 +518,45 @@ function saveMedicine(close) {
     }
 
     const days = document.getElementById('modal_days').value;
-    const m = document.getElementById('modal_morning').value;
-    const a = document.getElementById('modal_afternoon').value;
-    const e = document.getElementById('modal_evening').value;
-    const n = document.getElementById('modal_night').value;
+    const unit = doseUnit.value;
+    const [m, a, e, n] = doseFields.map(input => unit === 'apply' ? '0' : String(Number(input.value)));
+    const quantity = packCount.value;
+    const cfg = doseConfigs[selectedVariantId];
+    const qtyText = cfg.size ? (cfg.size === '1' ? quantity + ' ' + cfg.pack : quantity + ' × ' + cfg.size + ' ' + cfg.pack) : quantity;
     const meal = document.getElementById('modal_meal').value;
     const anupana = document.getElementById('modal_anupana').value.trim();
     const medicineNotes = document.getElementById('modal_medicine_notes').value.trim();
     const mealLabel = sevanKaalLabels[meal] || '';
 
-    // ✅ FIX: Default to true since toggle is removed
-    const shouldDeduct = true;
+    const shouldDeduct = editingRow ? editingRow.querySelector('.toggle-input').checked : true;
     const rowIndex = document.querySelectorAll('#medicineList > tr').length;
 
-    const totalQuantity = (Number(m) + Number(a) + Number(e) + Number(n)) * Number(days);
+
     const row = `
                 <tr class="prescription-row">
                     <td class="select-col" data-label="Select">
                         <input type="checkbox" class="form-check-input prescription-checkbox" onchange="updatePrescriptionBulkDeleteBtn()">
                     </td>
                     <td class="medicine-cell" data-label="Medicine">
-                        <div class="medicine-name"></div>
+                        <div class="medicine-name"><span class="medicine-title"></span> <span class="medicine-strength"></span></div>
                         <div class="medicine-meta"><span class="medicine-type"></span>${medicineNotes ? `<span class="medicine-notes" title="${escapeAttr(medicineNotes)}"><i class="bi bi-journal-text"></i> ${escapeHtml(medicineNotes)}</span>` : ''}</div>
                         <input type="hidden" name="variant_id[]" value="${selectedVariantId}">
                         <input type="hidden" name="item_id[]" value="">
                         <input type="hidden" name="medicine_notes" value="${escapeAttr(medicineNotes)}">
                     </td>
                     <td class="dosage-cell" data-label="Dosage">
-                        <div class="dosage-stack"><div class="dosage-pill"><span class="${Number(m) ? '' : 'dose-zero'}">${m}</span><span>–</span><span class="${Number(a) ? '' : 'dose-zero'}">${a}</span><span>–</span><span class="${Number(e) ? '' : 'dose-zero'}">${e}</span><span>–</span><span class="${Number(n) ? '' : 'dose-zero'}">${n}</span></div><div class="dosage-caption">M · A · E · N</div></div>
+                        <div class="dosage-stack"></div>
+                        <input type="hidden" name="dose_unit" value="${escapeAttr(unit)}">
+                        <input type="hidden" name="quantity" value="${packCount.readOnly ? '' : quantity}">
                         <input type="hidden" name="morning" value="${m}"><input type="hidden" name="afternoon" value="${a}"><input type="hidden" name="evening" value="${e}"><input type="hidden" name="night" value="${n}">
                     </td>
                     <td class="timing-cell" data-label="Timing">
-                        <span class="badge bg-info-subtle text-info text-nowrap">${escapeHtml(mealLabel)}</span>
+                        <span class="rx-timing" data-meal="${escapeAttr(meal)}">${escapeHtml(mealLabel || '—')}</span>
                         ${anupana ? `<span class="small text-muted d-inline-block">with ${escapeHtml(anupana)}</span>` : ''}
                         <input type="hidden" name="meal" value="${meal}">
                         <input type="hidden" name="anupana" value="${escapeAttr(anupana)}">
                     </td>
-                    <td class="duration-cell" data-label="Duration"><div>${days} days</div><div class="duration-total">${totalQuantity} units</div><input type="hidden" name="days" value="${days}"></td>
+                    <td class="duration-cell" data-label="Duration"><div>${days} ${Number(days) === 1 ? 'day' : 'days'}</div><div class="duration-total">Qty: ${escapeHtml(qtyText)}</div><input type="hidden" name="days" value="${days}"></td>
                     <td class="stock-cell" data-label="Stock">
                         <label class="toggle-switch">
                             <input 
@@ -409,7 +572,8 @@ function saveMedicine(close) {
                         <span class="stock-status will-deduct">Will deduct</span>
                     </td>
                     <td class="action-cell" data-label="Action">
-                        <div class="action-btns"><button type="button" class="btn-act btn-act-delete" title="Delete" aria-label="Delete" onclick="removeMedicineRow(this)">
+                        <div class="action-btns"><button type="button" class="btn-act" data-bs-toggle="modal" data-bs-target="#medicineModal" data-edit-dose aria-label="Edit dose"><i class="bi bi-pencil"></i></button>
+                        <button type="button" class="btn-act btn-act-delete" title="Delete" aria-label="Delete" onclick="removeMedicineRow(this)">
                             <i class="bi bi-trash"></i>
                         </button></div>
                     </td>
@@ -417,14 +581,21 @@ function saveMedicine(close) {
 
     document.getElementById('medicineList').insertAdjacentHTML('beforeend', row);
     const addedRow = document.getElementById('medicineList').lastElementChild;
-    addedRow.querySelector('.medicine-name').textContent = selectedMedicineName;
+    if (editingRow) {
+        addedRow.querySelector('[name="item_id[]"]').value = editingRow.querySelector('[name="item_id[]"]').value;
+        editingRow.replaceWith(addedRow);
+        reindexDeductRows();
+    }
+    renderDoseSummary(addedRow);
+    addedRow.querySelector('.medicine-title').textContent = selectedMedicineName;
+    addedRow.querySelector('.medicine-strength').textContent = selectedMedicinePower;
     addedRow.querySelector('.medicine-type').textContent = selectedMedicineType || '—';
     document.getElementById('emptyMessage').style.display = 'none';
     currentPage = Math.max(1, Math.ceil(document.getElementById('medicineList').children.length / rowsPerPage));
     updateCounts();
 
     // Show success toast
-    showToast(`${escapeHtml(selectedMedicineName)} added successfully!`, 'success', 2000);
+    showToast(`${escapeHtml([selectedMedicineName, selectedMedicinePower].join(" ").trim())} added successfully!`, 'success', 2000);
 
     if (close) {
         const modalEl = document.getElementById('medicineModal');
@@ -522,14 +693,10 @@ function updateCounts() {
     const listCount = document.getElementById('prescriptionListCount');
     if (listCount) listCount.textContent = `${totalRows} ${totalRows === 1 ? 'medicine' : 'medicines'}`;
     document.querySelectorAll('#medicineList > tr').forEach(row => {
-        const doses = ['morning', 'afternoon', 'evening', 'night'].map(name => Number(row.querySelector(`input[name="${name}"]`)?.value || 0));
-        const days = Number(row.querySelector('input[name="days"]')?.value || 0);
-        const total = row.querySelector('.duration-total');
-        if (total) total.textContent = `${doses.reduce((sum, dose) => sum + dose, 0) * days} units`;
         const toggle = row.querySelector('input[name="should_deduct[]"]');
         const status = row.querySelector('.stock-status');
         if (toggle && status && !status.classList.contains('is-deducted')) {
-            status.textContent = toggle.checked ? 'Will deduct' : 'Skipped';
+            status.textContent = toggle.checked ? 'Will deduct' : 'Skip';
             status.className = `stock-status ${toggle.checked ? 'will-deduct' : 'is-skipped'}`;
         }
     });

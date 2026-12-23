@@ -1,0 +1,17 @@
+<div class="col-6">
+    <label class="dc-label" for="default-sessions">Default sessions</label>
+    <input class="form-control patient-input" id="default-sessions" name="default_sessions"
+           type="number" min="1" value="{{ therapy.default_sessions|default:1 }}" required>
+</div>
+<div class="col-6">
+    <label class="dc-label" for="default-billing">Default billing type</label>
+    <select class="form-select" id="default-billing" name="default_billing_type">
+        <option value="per_session">Per session</option>
+        <option value="package" {% if therapy.default_billing_type == 'package' %}selected{% endif %}>Package</option>
+    </select>
+</div>
+<fieldset class="col-6" id="package-fields" {% if therapy.default_billing_type != 'package' %}hidden disabled{% endif %}>
+    <label class="dc-label" for="package-price">Package price</label>
+    <input class="form-control patient-input" id="package-price" name="package_price"
+           type="number" min="0" step="0.01" value="{{ therapy.package_price|default_if_none:'' }}">
+</fieldset>

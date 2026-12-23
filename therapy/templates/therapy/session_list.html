@@ -369,6 +369,13 @@
 <main class="main-content therapy-sessions" id="mainContent">
   <div class="page-head"><div><h2 class="page-title">Therapy Sessions</h2><p class="page-subtitle">Record each visit and follow therapy progress.</p></div></div>
   {% if messages %}<div class="therapy-toast" aria-live="polite">{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }} py-2 mb-2">{{ message }}</div>{% endfor %}</div>{% endif %}
+  <nav class="d-flex flex-wrap gap-2 mb-3" aria-label="Therapy status">
+    {% for status, count in status_counts.items %}
+      <a href="{% querystring status=status page=None %}"
+         class="btn btn-sm rounded-pill {% if selected_status == status %}btn-success{% else %}btn-outline-success{% endif %}"
+         {% if selected_status == status %}aria-current="page"{% endif %}>{{ status|capfirst }} ({{ count }})</a>
+    {% endfor %}
+  </nav>
   <div class="dc-card">
     <div class="dc-card-header justify-content-between">
       <h3 class="dc-card-title"><i class="bi bi-droplet-half"></i> Prescribed therapies</h3>
@@ -383,14 +390,7 @@
               <button type="button" class="btn-close btn-sm" id="closeFilterPanel" aria-label="Close"></button>
             </div>
 
-            <div class="mb-3">
-              <label class="form-label small fw-semibold text-muted mb-1" for="filterStatus">Status</label>
-              <select class="form-select form-select-sm" name="status" id="filterStatus" aria-label="Therapy status">
-                <option value="active" {% if request.GET.status|default:'active' == 'active' %}selected{% endif %}>Active</option>
-                <option value="completed" {% if request.GET.status == 'completed' %}selected{% endif %}>Completed</option>
-              </select>
-            </div>
-
+            <input type="hidden" name="status" id="filterStatus" value="{{ selected_status }}">
             <div class="mb-3">
               <label class="form-label small fw-semibold text-muted mb-1" for="filterTherapy">Therapy</label>
               <select class="form-select form-select-sm" name="therapy" id="filterTherapy" aria-label="Therapy">
@@ -565,7 +565,10 @@
     {% if not therapies %}
     <div class="dc-empty dashboard-list-empty-state">
       <i class="bi bi-droplet-half"></i>
-      <p class="dc-empty-text">No {{ selected_status }} therapies found.</p>
+      <p class="dc-empty-text">{% if selected_status == 'active' %}
+        No active therapies. <a href="{% querystring status='completed' page=None %}">See Completed ({{ status_counts.completed }})</a>.
+      {% elif selected_status == 'completed' %}No completed therapies.
+      {% else %}No therapies found.{% endif %}</p>
     </div>
     {% endif %}
   </div>

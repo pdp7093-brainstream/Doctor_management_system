@@ -1,5 +1,5 @@
 {% extends 'base_dashboard.html' %}
-{% load static %}
+{% load static dose_tags %}
 {% load hashid_tags %}
 
 {% block charset %}UTF-8{% endblock %}
@@ -15,7 +15,9 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 {% endblock %}
 {% block extra_css %}
+    <link rel="stylesheet" href="{% static 'assets/css/appointment-dose.css' %}?v=1">
     <link rel="stylesheet" href="{% static 'assets/css/dashboard.css' %}?v=3">
+    <link rel="stylesheet" href="{% static 'assets/css/patient-appointment.css' %}?v=2">
 {% endblock %}
 {% block main_class %}appointment-page-shell{% endblock %}
 {% block after_footer %}{% endblock %}
@@ -23,52 +25,55 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 {% endblock %}
 {% block content %}
-        <div class="page-header">
-            <h2><i class="fas fa-calendar-check"></i> Appointment Details</h2>
-            <a href="{% url 'dashboard' %}" class="btn-back">
-                <i class="fas fa-arrow-left"></i> Back to Dashboard
-            </a>
-        </div>
-
-        <!-- Top summary card -->
-        <div class="card">
-            <div class="summary-row">
-                <div class="summary-left">
-                    <div class="summary-date">{{ appointment.appointment_date|date:"d M Y" }}</div>
-                    <span class="slot-badge">{{ appointment.time_slot|time:"h:i A"|default:"—" }}</span>
-                    <div class="status-badge
-                        {% if appointment.status == 'completed' %}status-completed
-                        {% elif appointment.status == 'cancelled' %}status-cancelled
-                        {% elif appointment.status == 'confirmed' %}status-confirmed
-                        {% else %}status-pending{% endif %}">
-                        {% if appointment.status == 'completed' %}Completed
-                        {% elif appointment.status == 'cancelled' %}Cancelled
-                        {% elif appointment.status == 'confirmed' %}Upcoming
-                        {% else %}{{ appointment.status|capfirst }}{% endif %}
-                    </div>
-                    <div class="summary-doctor">
-                        {% if doctor and doctor.user %}Dr. {{ doctor.user.get_full_name|default:doctor.user.username }}{% else %}—{% endif %}
-                    </div>
-                </div>
-                <div class="summary-right">
-                    {% if appointment.created_at %}<div class="booked-on">Booked on {{ appointment.created_at|date:"d M Y" }}</div>{% endif %}
-                    {% if prescription and prescription_items or prescription and prescription_therapies %}
-                    <a href="{% url 'appointment:print_prescription' visit.id|hid %}" target="_blank" class="btn-print">
-                        <i class="fas fa-print"></i> Print
-                    </a>
-                    {% endif %}
-                </div>
+    <div class="patient-detail">
+        <a class="patient-back" href="{% url 'dashboard' %}"><i class="bi bi-arrow-left"></i> Back to Dashboard</a>
+        <h1>Appointment details</h1>
+        <section class="card patient-summary">
+            <div class="patient-slot">
+                <h2>{{ appointment.appointment_date|date:"D, d M Y" }} · {{ appointment.time_slot|time:"g:i A" }}</h2>
+                <span class="patient-status patient-status--{{ appointment.status }}">{{ appointment.get_status_display }}</span>
             </div>
-            {% if appointment.status == 'cancelled' and appointment.cancellation_reason %}
-            <div class="info-grid full mt-3">
-                <div class="info-box">
-                    <div class="label">Reason</div>
-                    <div class="value">{{ appointment.cancellation_reason }}</div>
-                </div>
-            </div>
+            <dl class="patient-facts">
+                <div><dt>For</dt><dd>{% if appointment.family_member %}{{ appointment.family_member.name }}{% else %}Self{% endif %}</dd></div>
+                <div><dt>Doctor</dt><dd>{% if doctor %}Dr. {{ doctor.user.get_full_name|default:doctor.user.username }}{% else %}To be assigned{% endif %}</dd></div>
+                <div><dt>Booked on</dt><dd>{{ booked_on|date:"d M Y"|default:"Not recorded" }}</dd></div>
+            </dl>
+            {% if patient_notes %}
+                <p><strong>Your notes</strong><br>{{ patient_notes|linebreaksbr }}</p>
             {% endif %}
-        </div>
-
+            <ol class="patient-timeline" aria-label="Appointment progress">
+                <li class="reached">Requested</li>
+                {% if appointment.status != 'cancelled' or was_confirmed %}
+                    <li{% if was_confirmed %} class="reached"{% endif %}>Confirmed</li>
+                {% endif %}
+                {% if appointment.status == 'cancelled' %}
+                    <li class="stopped">Cancelled</li>
+                {% elif appointment.status == 'missed' %}
+                    <li class="stopped">Missed</li>
+                {% else %}
+                    <li{% if appointment.status == 'completed' %} class="reached"{% endif %}>Completed</li>
+                {% endif %}
+            </ol>
+            {% if appointment.status == 'cancelled' %}
+                <p class="patient-reason"><strong>Cancellation reason:</strong> {{ appointment.cancellation_reason|default:"No reason provided" }}</p>
+            {% endif %}
+            <div class="patient-actions">
+                {% include "pdashboard/partials/cancel_action.html" %}
+                {% if appointment.status == 'completed' and prescription %}
+                    <a href="{% url 'appointment:print_prescription' visit.id|hid %}" class="btn btn-success">View Prescription</a>
+                {% elif appointment.status == 'cancelled' %}
+                    <a href="{% url 'appointment:appointment' %}" class="btn btn-success">Book again</a>
+                {% endif %}
+            </div>
+        </section>
+        <section class="card patient-clinic">
+            <div>
+                <h2>{{ clinic.clinic_name }}</h2>
+                {% if clinic_address %}<address>{{ clinic_address }}</address>{% endif %}
+                {% if clinic.phone %}<a href="tel:{{ clinic.phone }}"><i class="bi bi-telephone"></i> {{ clinic.phone }}</a>{% endif %}
+            </div>
+            <a class="btn btn-outline-success" href="https://www.google.com/maps/search/?api=1&amp;query={{ clinic_address|default:clinic.clinic_name|urlencode:'' }}" target="_blank" rel="noopener noreferrer"><i class="bi bi-geo-alt"></i> Open in Google Maps</a>
+        </section>
         <!-- Visit card -->
         {% if visit and visit.symptoms or visit.diagnosis or visit.notes %}
         <div class="card">
@@ -103,12 +108,7 @@
                         </div>
                         <div class="rx-days">{{ item.days }} days</div>
                     </div>
-                    <div class="dose-grid">
-                        <span><b>{{ item.dose_parts.0 }}</b><small>M</small></span>
-                        <span><b>{{ item.dose_parts.1 }}</b><small>A</small></span>
-                        <span><b>{{ item.dose_parts.2 }}</b><small>E</small></span>
-                        <span><b>{{ item.dose_parts.3 }}</b><small>N</small></span>
-                    </div>
+                    <strong title="{{ item.dose_title }}">{{ item.dose_display|dose_fractions }}</strong>
                     <div class="rx-meta">
                         {% if item.parsed_sevan_kaal_label %}<span class="sevan">{{ item.parsed_sevan_kaal_label }}</span>{% endif %}
                         {% if item.parsed_anupana %}<span class="anupana">with {{ item.parsed_anupana }}</span>{% endif %}
@@ -184,4 +184,6 @@
             </div>
         </div>
         {% endif %}
+    </div>
+    {% include "pdashboard/partials/cancel_dialog.html" %}
 {% endblock %}

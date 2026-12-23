@@ -3077,3 +3077,11 @@ body .btn-clear::before,body .btn-clear::after{display:none !important;content:n
         width: calc(100% - var(--sidebar-width));
     }
 }
+
+/* Keep dashboard data visible from the first paint. */
+#mainContent .table-section.today-appointments,
+#mainContent .dashboard-stats .dashboard-stat-item,
+#mainContent .dashboard-stats .stat-card {
+    opacity: 1;
+    animation: none;
+}

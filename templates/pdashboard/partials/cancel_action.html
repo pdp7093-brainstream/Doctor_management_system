@@ -1,0 +1,11 @@
+{% load hashid_tags %}
+{% with action=appointment.patient_cancel_action %}
+    {% if action == 'cancel' %}
+        <button type="button" class="btn btn-sm btn-outline-danger patient-cancel"
+                data-cancel-url="{% url 'appointment:cancel_appointment' appointment.id|hid %}"
+                data-slot="{{ appointment.appointment_date|date:'d M Y' }} at {{ appointment.time_slot|time:'g:i A' }} · {% if appointment.family_member %}{{ appointment.family_member.name }}{% else %}Self{% endif %}"
+                aria-haspopup="dialog">Cancel</button>
+    {% elif action == 'call' %}
+        <small class="cancel-call text-muted">To cancel now, call the clinic{% if clinic.phone %}: <a href="tel:{{ clinic.phone }}">{{ clinic.phone }}</a>{% endif %}</small>
+    {% endif %}
+{% endwith %}

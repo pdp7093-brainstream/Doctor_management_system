@@ -35,6 +35,7 @@
                                        value="{{ med_type.sort_order }}" min="0" step="1">
                                 <small class="dc-hint">Lower numbers appear first in dropdowns</small>
                             </div>
+                    {% include 'medicine/dose_fields.html' %}
                             <div class="col-12">
                                 <div class="dc-callout d-flex align-items-center gap-2">
                                     <input type="checkbox" class="form-check-input m-0" id="type-active" name="is_active"

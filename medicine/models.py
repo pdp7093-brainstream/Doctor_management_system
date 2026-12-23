@@ -1,8 +1,15 @@
 from django.db import models, transaction
 from django.utils import timezone
 from datetime import date
+from django.core.validators import MinValueValidator
+from decimal import Decimal
+from .doses import UNIT_CHOICES as DOSE_CHOICES, PACK_CHOICES
 
 class MedicineType(models.Model):
+    default_unit = models.CharField(max_length=8, choices=DOSE_CHOICES, blank=True)
+    allowed_units = models.JSONField(default=list, blank=True)
+    quick_steps = models.CharField(max_length=100, blank=True)
+    manual_quantity = models.BooleanField(default=False)
     name = models.CharField(max_length=50, unique=True)
     is_active = models.BooleanField(default=True)
     sort_order = models.PositiveIntegerField(default=0)
@@ -34,6 +41,9 @@ class Medicine(models.Model):
         return f"{self.name} ({self.short_name})"
 
 class MedicineVariant(models.Model):
+    pack_size = models.DecimalField(max_digits=12, decimal_places=6, null=True, blank=True,
+                                    validators=[MinValueValidator(Decimal('0.000001'))])
+    pack_unit = models.CharField(max_length=8, choices=PACK_CHOICES, blank=True)
     medicine = models.ForeignKey(
         Medicine,
         on_delete=models.CASCADE,

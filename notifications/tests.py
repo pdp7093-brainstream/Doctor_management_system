@@ -180,7 +180,7 @@ class NotificationTests(TestCase):
         self.client.force_login(User.objects.create_user('other'))
         response = self.post('appointment:cancel_appointment', {'cancellation_reason': 'cancel'},
                              encode_id(appointment.pk), json=True)
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 403)
         self.assertFalse(mail.outbox)
 
     def test_leave_cancellation(self):

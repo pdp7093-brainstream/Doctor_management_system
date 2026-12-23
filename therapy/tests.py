@@ -704,3 +704,42 @@ class TherapyTests(TestCase):
 
 
 
+
+    def test_session_tabs_and_role_links(self):
+        from doctor.models import InnerMember
+        self.make_prescribed_therapy(status='completed')
+        self.make_prescribed_therapy(billing_type='package')
+        url = reverse('doctor:therapy:therapy_sessions')
+        self.client.force_login(self.doctor_user)
+        response = self.client.get(url, {'billing_type': 'per_session', 'page': 2})
+        self.assertContains(response, 'Manage Therapies')
+        self.assertContains(response, 'No active therapies.')
+        self.assertContains(response, 'See Completed (1)')
+        self.assertContains(response, '?billing_type=per_session&amp;status=completed')
+        self.assertEqual(response.context['status_counts'], {'active': 0, 'completed': 1, 'all': 1})
+        biller = User.objects.create_user(username='tabs-biller')
+        InnerMember.objects.create(user=biller, role='biller', is_owner=False)
+        self.client.force_login(biller)
+        response = self.client.get(url, {'status': 'all'})
+        self.assertNotContains(response, 'Manage Therapies')
+        self.assertContains(response, 'Therapy Sessions')
+        self.assertContains(response, 'All (2)')
+        self.assertEqual(len(response.context['therapies']), 2)
+
+    def test_catalogue_defaults(self):
+        self.client.force_login(self.doctor_user)
+        url = reverse('doctor:therapy:therapy_list')
+        self.assertContains(self.client.get(url), 'name="default_sessions"')
+        data = dict(name='Test package', default_sessions=6, default_billing_type='package',
+                    package_price='4500', session_price='800', is_active='on')
+        self.client.post(url, data)
+        therapy = Therapy.objects.get(name=data['name'])
+        self.assertEqual(therapy.package_price, 4500)
+        self.assertContains(self.client.get(url), '6 sessions')
+        edit = reverse('doctor:therapy:therapy_edit', args=[therapy.pk])
+        self.assertContains(self.client.get(edit), 'value="package" selected')
+        self.client.post(edit, dict(data, default_sessions=4, default_billing_type='per_session'))
+        therapy.refresh_from_db()
+        self.assertEqual(therapy.default_sessions, 4)
+        self.assertEqual(therapy.default_billing_type, 'per_session')
+        self.assertContains(self.client.get(url), '/session')

@@ -208,9 +208,6 @@ class TherapySessionsView(LoginRequiredMixin, BillingAccessMixin, View):
             last_session_date=Max('session_records__date')
         )
 
-        if selected_status != 'all':
-            therapies = therapies.filter(status=selected_status)
-
         if search:
             therapies = therapies.filter(
                 Q(prescription__visit__patient__user__first_name__icontains=search)
@@ -228,6 +225,14 @@ class TherapySessionsView(LoginRequiredMixin, BillingAccessMixin, View):
 
         if selected_billing_type:
             therapies = therapies.filter(billing_type=selected_billing_type)
+
+        counts = therapies.aggregate(
+            active=Count('pk', distinct=True, filter=Q(status='active')),
+            completed=Count('pk', distinct=True, filter=Q(status='completed')),
+            all=Count('pk', distinct=True),
+        )
+        if selected_status != 'all':
+            therapies = therapies.filter(status=selected_status)
 
         therapies = list(therapies.order_by('-created_at').distinct())
 
@@ -271,6 +276,7 @@ class TherapySessionsView(LoginRequiredMixin, BillingAccessMixin, View):
             'therapies': page_obj,
             'page_obj': page_obj,
             'selected_status': selected_status,
+            'status_counts': counts,
             'search': search,
             'selected_therapy': selected_therapy,
             'selected_billing_type': selected_billing_type,

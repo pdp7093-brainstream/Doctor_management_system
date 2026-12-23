@@ -277,6 +277,63 @@ class CaseFileTests(TestCase):
         self.v2_other = make_completed_visit(self.patient2, date(2026, 1, 15), time(9, 30))
         self.CaseFilePage = CaseFilePage
 
+    def test_box_clinical_rows_and_prescribed_quantity_in_all_views(self):
+        from datetime import date
+        from doctor.hashid import encode_id
+
+        visit = self.v1_old
+        visit.symptoms = 'Pain & "stiffness"'
+        visit.diagnosis = 'Joint pain'
+        visit.next_visit_date = date(2026, 12, 28)
+        visit.save()
+        rx = visit.prescription
+        rx.pathya = 'Warm water'
+        rx.apathya = 'Cold drinks'
+        rx.vihar = 'Walk'
+        rx.save()
+        rx.items.update(quantity=2, pack_size=250, pack_unit='ml')
+        page = self.patient1.case_file_pages.create(page_number=1)
+        page.entries.create(visit=visit)
+        self.client.force_login(self.doctor_user)
+        hid = encode_id(self.patient1.pk)
+        for view, args in [('builder', [hid]), ('print_page', [hid, 1]), ('print_all', [hid])]:
+            with self.subTest(view=view):
+                response = self.client.get(reverse('case_files:' + view, args=args))
+                self.assertContains(response, 'title="Pain &amp; &quot;stiffness&quot;"')
+                self.assertContains(response, '<strong>Diagnosis:</strong> Joint pain')
+                self.assertContains(response, 'Take: Warm water · Avoid: Cold drinks · Lifestyle: Walk')
+                self.assertContains(response, '<strong>Next visit:</strong> 28 Dec 2026')
+                self.assertContains(response, '<td>2 × 250 ml</td>')
+
+    def test_box_optional_fields_and_mixed_quantities(self):
+        from django.template.loader import render_to_string
+        from doctor.case_file_views import _serialize_visit_for_case_file
+
+        visit = self.v1_old
+        item = visit.prescription.items.get()
+        visit.prescription.items.update(quantity=None)
+
+        def render_box():
+            return render_to_string('doctor/partials/case_file_box.html', {
+                'box': _serialize_visit_for_case_file(visit, 1),
+            })
+
+        html = render_box()
+        for element in ('cf-box-summary', 'cf-box-followup', '<th>Qty</th>'):
+            self.assertNotIn(element, html)
+        visit.symptoms = 'Cough'
+        item.pk = None
+        item.quantity = 14
+        item.pack_unit = 'tab'
+        item.pack_size = 1
+        type(item).objects.bulk_create([item])
+        html = render_box()
+        self.assertIn('<strong>Symptoms:</strong> Cough', html)
+        self.assertNotIn('Diagnosis:', html)
+        self.assertIn('<th>Qty</th>', html)
+        self.assertIn('<td>14 tab</td>', html)
+        self.assertIn('<td></td>', html)
+
     def test_biller_gets_403_on_case_files_and_doctor_gets_200(self):
         from doctor import hashid
 
@@ -415,3 +472,67 @@ class CaseFileTests(TestCase):
                                         content_type='application/json')
             self.assertEqual(response.json()['pages'][0]['badge'], expected)
             self.assertContains(self.client.get(reverse('case_files:builder', args=[hid])), expected)
+
+    def save_case_page(self, number, visits, **extra):
+        from doctor.hashid import encode_id
+
+        self.client.force_login(self.doctor_user)
+        return self.client.post(
+            reverse('case_files:save', args=[encode_id(self.patient1.pk)]),
+            {'page_number': number, 'visit_ids': [v.pk for v in visits], **extra},
+            content_type='application/json',
+        )
+
+    def test_remove_from_printed_page_preserves_retained_entry(self):
+        from django.utils import timezone
+
+        page = self.patient1.case_file_pages.create(page_number=1)
+        retained = page.entries.create(visit=self.v1_old)
+        page.entries.create(visit=self.v1_new)
+        page.last_printed_at = timezone.now()
+        page.save(update_fields=['last_printed_at'])
+        result = self.save_case_page(1, [self.v1_old])
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(page.entries.get().pk, retained.pk)
+        self.assertEqual(result.json()['pages'][0]['badge'], 'Changed since last print')
+        self.assertEqual(self.save_case_page(2, [self.v1_new]).status_code, 200)
+
+    def test_move_to_new_page_then_existing_page_keeps_numbers(self):
+        from django.utils import timezone
+
+        source = self.patient1.case_file_pages.create(page_number=1)
+        source.entries.create(visit=self.v1_old)
+        entry = source.entries.create(visit=self.v1_new)
+        source.last_printed_at = timezone.now()
+        source.save(update_fields=['last_printed_at'])
+        result = self.save_case_page('new', [self.v1_new], move_from=1, move_visit_id=self.v1_new.pk, used_fraction=0.5)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()['pages'][0]['badge'], 'Changed since last print')
+        entry.refresh_from_db()
+        self.assertEqual(entry.page.page_number, 2)
+        result = self.save_case_page(2, [self.v1_new, self.v1_old], move_from=1, move_visit_id=self.v1_old.pk, used_fraction=1)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(self.patient1.case_file_pages.get().page_number, 2)
+        self.assertEqual(entry.page.entries.count(), 2)
+
+    def test_conflict_names_other_page_without_removing_any_entries(self):
+        first = self.patient1.case_file_pages.create(page_number=1)
+        other = self.patient1.case_file_pages.create(page_number=3)
+        first.entries.create(visit=self.v1_old)
+        other.entries.create(visit=self.v1_new)
+        result = self.save_case_page(1, [self.v1_new])
+        self.assertEqual(result.status_code, 400)
+        self.assertIn('Page 3', result.json()['error'])
+        self.assertEqual(first.entries.get().visit_id, self.v1_old.pk)
+        self.assertEqual(other.entries.get().visit_id, self.v1_new.pk)
+
+    def test_overflow_blocks_save_and_move(self):
+        page = self.patient1.case_file_pages.create(page_number=1)
+        page.entries.create(visit=self.v1_old)
+        result = self.save_case_page(1, [self.v1_old, self.v1_new], used_fraction=1.1)
+        self.assertEqual(result.status_code, 400)
+        result = self.save_case_page('new', [self.v1_old], move_from=1, move_visit_id=self.v1_old.pk, used_fraction=1.01)
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(result.json()['error'], 'Not enough space on Page 2')
+        self.assertEqual(self.patient1.case_file_pages.count(), 1)
+        self.assertEqual(page.entries.get().visit_id, self.v1_old.pk)

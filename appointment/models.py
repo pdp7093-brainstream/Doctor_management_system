@@ -1,4 +1,10 @@
+from datetime import datetime, timedelta
+
+from django.conf import settings
 from django.db import models
+from django.utils import timezone
+from decimal import Decimal
+from medicine import doses
 from doctor.models import InnerMember
 from accounts.models import *
 from django.contrib.auth.models import User
@@ -15,7 +21,7 @@ def parse_dosage(dosage):
     """Return the four dose counts and meal timing from a stored dosage string."""
     try:
         parts = (dosage or '').split(' (', 1)
-        dose_parts = [int(part) for part in parts[0].split('-')]
+        dose_parts = [doses.amount(part) for part in parts[0].split('-')]
         meal = parts[1].replace(')', '') if len(parts) > 1 else 'after_food'
     except (TypeError, ValueError):
         dose_parts = []
@@ -47,6 +53,7 @@ class Appointment(models.Model):
 
     booked_by = models.ForeignKey(User,on_delete=models.SET_NULL,null=True,blank=True,related_name='booked_appointments')
 
+    created_at = models.DateTimeField(auto_now_add=True, null=True)
     appointment_date = models.DateField()
     time_slot = models.TimeField()
     # Consultation type: in-person / phone / video
@@ -95,6 +102,22 @@ class Appointment(models.Model):
                 name='unique_active_appointment_slot',
             ),
         ]
+
+    @property
+    def patient_cancel_action(self):
+        """Shared policy for the patient buttons and the locked POST check."""
+        if self.is_archived or self.status not in ('pending', 'confirmed'):
+            return None
+        start = timezone.make_aware(
+            datetime.combine(self.appointment_date, self.time_slot),
+            timezone.get_default_timezone(),
+        )
+        remaining = start - timezone.now()
+        if remaining <= timedelta(0):
+            return None
+        if remaining < timedelta(hours=settings.PATIENT_CANCEL_CUTOFF_HOURS):
+            return 'call'
+        return 'cancel'
 
     @property
     def is_overdue(self):
@@ -230,6 +253,12 @@ class PrescriptionItem(models.Model):
 
     medicine_variant = models.ForeignKey('medicine.MedicineVariant', on_delete=models.CASCADE, null=True, blank=True)
     dosage = models.CharField(max_length=100)
+    dose_unit = models.CharField(max_length=8, choices=doses.UNIT_CHOICES, blank=True)
+    quantity = models.PositiveIntegerField(null=True, blank=True)
+    quantity_override = models.BooleanField(default=False)
+    # Preserve the dispensing basis when the catalogue changes later.
+    pack_size = models.DecimalField(max_digits=12, decimal_places=6, null=True, blank=True)
+    pack_unit = models.CharField(max_length=8, choices=doses.PACK_CHOICES, blank=True)
     sevan_kaal = models.CharField(max_length=20, choices=SEVAN_KAAL_CHOICES, blank=True, default='')
     anupana = models.CharField(max_length=100, blank=True, default='')
     days = models.IntegerField()
@@ -246,7 +275,54 @@ class PrescriptionItem(models.Model):
 
     @property
     def dose_parts(self):
-        return parse_dosage(self.dosage)[:4]
+        return tuple(Decimal(n) for n in parse_dosage(self.dosage)[:4])
+
+    @property
+    def dose_display(self):
+        return doses.dose_label(self.dose_parts, self.dose_unit)
+
+    @property
+    def dose_title(self):
+        return doses.dose_title(self.dose_parts, self.dose_unit)
+
+    @property
+    def quantity_display(self):
+        return doses.quantity_label(self.quantity, self.pack_size, self.pack_unit)
+
+    @property
+    def dose_locked(self):
+        return self.was_deducted or bool(self.billed_on and self.quantity)
+
+    def set_quantity(self, unit='', override=None, *, require_quantity=True):
+        variant = self.medicine_variant
+        kind = variant.medicine.medicine_type
+        self.dose_unit = unit or (kind.default_unit if kind else '')
+        allowed = kind.allowed_units if kind and kind.allowed_units else doses.UNITS
+        if self.dose_unit not in allowed and (self.dose_unit or require_quantity):
+            raise ValueError('Choose an allowed dose unit.')
+        self.pack_size, self.pack_unit = variant.pack_size, variant.pack_unit
+        self.quantity_override = override not in (None, '')
+        if self.quantity_override:
+            if not str(override).isdigit():
+                raise ValueError('Enter a whole pack quantity.')
+            self.quantity = int(override)
+        else:
+            self.quantity = doses.pack_quantity(
+                self.dose_parts, self.days, self.dose_unit, self.pack_size, self.pack_unit,
+                manual=bool(kind and kind.manual_quantity),
+            )
+        if self.quantity is None and not require_quantity:
+            return
+        if not self.quantity or self.quantity > 2147483647:
+            raise ValueError('Enter a positive whole quantity in packs.')
+
+    def save(self, *args, **kwargs):
+        # Direct creation without a submitted prescription can leave quantity pending.
+        if self._state.adding and self.medicine_variant_id and self.quantity is None:
+            self.set_quantity(self.dose_unit, require_quantity=False)
+        elif self._state.adding and self.medicine_variant_id and not self.dose_unit:
+            self.set_quantity(override=self.quantity, require_quantity=False)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Prescription Item for {self.prescription.visit.patient.user.username} on {self.prescription.visit.appointment.appointment_date}"

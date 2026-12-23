@@ -340,3 +340,37 @@
 .cf-fields .cf-contact { --line: 85.6mm; }
 .cf-fields .cf-age { --line: 77.8mm; }
 .cf-fields .cf-weight { --line: 85.4mm; }
+
+.cf-box-summary,
+.cf-box-followup {
+    display: flex;
+    gap: 3mm;
+    padding: 1mm 2.5mm;
+    font-size: 8.5pt;
+    line-height: 1.25;
+}
+.cf-box-summary > span {
+    flex: 1 1 0;
+    min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    word-break: normal;
+    overflow-wrap: normal;
+    overflow: hidden;
+}
+.cf-box-followup {
+    border-top: 1px solid #EDF3ED;
+    white-space: nowrap;
+}
+.cf-box-advice {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cf-box-next {
+    flex: none;
+    margin-left: auto;
+}
+
+.frac { font-size: 1.25em; line-height: 1; vertical-align: -0.06em; }

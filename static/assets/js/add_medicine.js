@@ -109,6 +109,11 @@ addVariantBtn.addEventListener('click', function () {
 document.getElementById('addMedicineForm').addEventListener('submit', function (event) {
     if (!validateVariantPrices()) {
         event.preventDefault();
+        const firstInvalid = variantsContainer.querySelector('.is-invalid');
+        if (firstInvalid) {
+            firstInvalid.scrollIntoView({ block: 'center' });
+            firstInvalid.focus({ preventScroll: true });
+        }
         return;
     }
     variantsContainer.querySelectorAll('.variant-row').forEach(row => recalcStock(row));

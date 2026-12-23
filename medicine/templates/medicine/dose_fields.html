@@ -1,0 +1,16 @@
+<div class="col-12 mb-3">
+    <label class="dc-label" for="default-unit">Default dose unit</label>
+    <select class="form-select" name="default_unit" id="default-unit" required>
+        <option value="">Select unit</option>
+        {% for u in dose_units %}<option value="{{ u }}" {% if med_type.default_unit == u %}selected{% endif %}>{{ u }}</option>{% endfor %}
+    </select>
+    <fieldset class="mt-3">
+        <legend class="dc-label">Allowed units (default always included)</legend>
+        {% for u in dose_units %}
+        <label class="form-check form-check-inline"><input type="checkbox" name="allowed_units" value="{{ u }}" class="form-check-input" {% if u in med_type.allowed_units %}checked{% endif %}> {{ u }}</label>
+        {% endfor %}
+    </fieldset>
+    <label class="dc-label mt-2" for="quick-steps">Quick doses</label>
+    <input class="form-control" id="quick-steps" name="quick_steps" maxlength="100" placeholder="0.5,1,1.5,2" value="{{ med_type.quick_steps|default:'' }}">
+    <label class="form-check mt-3"><input type="checkbox" name="manual_quantity" class="form-check-input" {% if med_type.manual_quantity %}checked{% endif %}> Always enter quantity manually</label>
+</div>

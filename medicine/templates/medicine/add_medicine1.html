@@ -28,25 +28,27 @@
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="dc-label" for="medicine-name">Medicine Name <span class="dc-muted">*</span></label>
-                                <input id="medicine-name" type="text" name="name" class="form-control patient-input"
-                                    placeholder="e.g., Paracetamol" required>
+                                <input id="medicine-name" type="text" name="name" class="form-control patient-input{% if form_errors.name %} is-invalid{% endif %}"
+                                  value="{{ form_values.name }}" placeholder="e.g., Paracetamol" required>
+                                <div class="invalid-feedback">{{ form_errors.name }}</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="dc-label" for="medicine-short-name">Short Name <span class="dc-muted">*</span></label>
-                                <input id="medicine-short-name" type="text" name="short_name" class="form-control patient-input"
-                                    placeholder="e.g., PCM" required>
+                                <input id="medicine-short-name" type="text" name="short_name" class="form-control patient-input{% if form_errors.short_name %} is-invalid{% endif %}"
+                                  value="{{ form_values.short_name }}" placeholder="e.g., PCM" required>
+                                <div class="invalid-feedback">{{ form_errors.short_name }}</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="dc-label" for="medicine-type-trigger">Medicine Type <span class="dc-muted">*</span></label>
                                 <div class="med-type-dropdown-wrap position-relative">
                                     <button type="button" id="medicine-type-trigger"
-                                        class="form-select patient-input med-type-trigger d-flex align-items-center justify-content-between"
+                                        class="form-select patient-input med-type-trigger d-flex align-items-center justify-content-between{% if form_errors.medicine_type %} is-invalid{% endif %}"
                                         aria-haspopup="listbox" aria-expanded="false">
-                                        <span class="med-type-label text-muted">Select medicine type</span>
+                                        <span class="med-type-label{% if not form_values.medicine_type %} text-muted{% endif %}">{{ form_values.medicine_type_label|default:"Select medicine type" }}</span>
                                     </button>
                                     <input type="text" id="medicine-type" name="medicine_type" required
                                         style="position:absolute;left:20px;bottom:10px;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;margin:0;"
-                                        value="">
+                                        value="{{ form_values.medicine_type }}">
                                     <div class="med-type-menu">
                                         <div class="p-1 mb-2">
                                             <input type="text" class="form-control form-control-sm med-type-search"
@@ -54,7 +56,7 @@
                                         </div>
                                         <ul class="med-type-list" role="listbox">
                                             {% for type in medicine_types %}
-                                            <li class="med-type-item" role="option" data-value="{{ type.id }}">
+                                            <li class="med-type-item{% if form_values.medicine_type == type.id|stringformat:'s' %} selected{% endif %}" role="option" data-value="{{ type.id }}">
                                                 {{ type.name }}
                                             </li>
                                             {% endfor %}
@@ -62,20 +64,21 @@
                                         </ul>
                                     </div>
                                 </div>
+                                <div class="invalid-feedback{% if form_errors.medicine_type %} d-block{% endif %}">{{ form_errors.medicine_type }}</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="dc-label" for="medicine-company">Company</label>
                                 <input id="medicine-company" type="text" name="company" class="form-control patient-input"
-                                    placeholder="e.g., Sun Pharma">
+                                  value="{{ form_values.company }}" placeholder="e.g., Sun Pharma">
                             </div>
                             <div class="col-12">
                                 <label class="dc-label" for="medicine-desc">Description</label>
                                 <textarea id="medicine-desc" name="description" class="form-control patient-input" rows="2"
-                                    placeholder="Optional notes..."></textarea>
+                                    placeholder="Optional notes...">{{ form_values.description }}</textarea>
                             </div>
                             <div class="col-12">
                                 <div class="dc-callout d-flex align-items-center gap-2">
-                                    <input type="checkbox" class="form-check-input m-0" id="medicine-active" name="is_active" checked>
+                                    <input type="checkbox" class="form-check-input m-0" id="medicine-active" name="is_active" {% if form_values.is_active %}checked{% endif %}>
                                     <label class="dc-label mb-0" for="medicine-active">Active (available in store)</label>
                                 </div>
                             </div>
@@ -94,6 +97,7 @@
                         </div>
 
                         <div id="variantsContainer">
+                          {% for variant in variant_rows %}
                           <div class="variant-row vcard variant-card">
                             <div class="vcard-head">
                               <span class="vcard-badge"><i class="bi bi-box-seam"></i> Variant <span class="variant-no">1</span></span>
@@ -107,17 +111,19 @@
                               <div class="row g-3 v-grid v-grid-prices">
                                 <div class="v-field v-pack v-full col-12 col-lg-4">
                                   <label class="dc-label">Pack Size / Strength <span class="dc-muted">*</span></label>
-                                  <input type="text" name="power[]" class="form-control patient-input" placeholder="e.g., 100 gm, 450 ml, 60 tablets" data-mobile-placeholder="100 gm / 60 tab" data-desktop-placeholder="e.g., 100 gm, 450 ml, 60 tablets" required>
+                                  <input type="text" name="power[]" class="form-control patient-input{% if variant.errors.power %} is-invalid{% endif %}" value="{{ variant.power }}" placeholder="e.g., 100 gm, 450 ml, 60 tablets" data-mobile-placeholder="100 gm / 60 tab" data-desktop-placeholder="e.g., 100 gm, 450 ml, 60 tablets" required>
+                                  <div class="invalid-feedback">{{ variant.errors.power }}</div>
                                 </div>
                                 <div class="v-field v-cost col-6 col-lg-4">
                                   <label class="dc-label">Cost Price (₹) <span class="dc-muted">*</span></label>
-                                  <input type="number" name="cost_price[]" class="form-control patient-input" placeholder="0.00" min="0" step="0.01" required>
+                                  <input type="number" name="cost_price[]" class="form-control patient-input{% if variant.errors.cost_price %} is-invalid{% endif %}" value="{{ variant.cost_price }}" placeholder="0.00" min="0" step="0.01" required>
+                                  <div class="invalid-feedback">{{ variant.errors.cost_price }}</div>
                                 </div>
                                 <div class="v-field v-sell col-6 col-lg-4"><div class="v-sell-core">
                                   <label class="dc-label">Selling Price (₹) <span class="dc-muted">*</span></label>
-                                  <input type="number" name="selling_price[]" class="form-control patient-input" placeholder="0.00" min="0" step="0.01" required>
+                                  <input type="number" name="selling_price[]" class="form-control patient-input{% if variant.errors.selling_price %} is-invalid{% endif %}" value="{{ variant.selling_price }}" placeholder="0.00" min="0" step="0.01" required>
 
-                                  <div class="invalid-feedback price-validation-error"></div></div><div class="form-check mt-2"><label class="form-check-label small"><input class="form-check-input free-sample-checkbox" type="checkbox" name="free_sample[]" value="0"> Free / sample</label></div></div>
+                                  <div class="invalid-feedback price-validation-error">{{ variant.errors.selling_price }}</div></div><div class="form-check mt-2"><label class="form-check-label small"><input class="form-check-input free-sample-checkbox" type="checkbox" name="free_sample[]" value="{{ forloop.counter0 }}" {% if variant.free_sample %}checked{% endif %}> Free / sample</label></div></div>
                               </div>
                             </div>
 
@@ -127,35 +133,36 @@
                                 <div class="v-field v-unit col-6 col-lg-3">
                                   <label class="dc-label">Unit</label>
                                   <select name="unit[]" class="form-select patient-input">
-                                    {% for value, label in unit_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                                    {% for value, label in unit_choices %}<option value="{{ value }}" {% if variant.unit == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
                                   </select>
                                 </div>
                                 <div class="v-field v-packs col-6 col-lg-3">
                                   <label class="dc-label">Total Packs</label>
-                                  <input type="number" name="total_strips[]" class="form-control patient-input strip-input" placeholder="e.g., 20" data-mobile-placeholder="Optional" data-desktop-placeholder="e.g., 20" min="0">
-                                  <input type="hidden" name="stock[]" class="stock-hidden" value="0">
+                                  <input type="number" name="total_strips[]" class="form-control patient-input strip-input" value="{{ variant.total_strips }}" placeholder="e.g., 20" data-mobile-placeholder="Optional" data-desktop-placeholder="e.g., 20" min="0">
+                                  <input type="hidden" name="stock[]" class="stock-hidden" value="{{ variant.stock }}">
                                 </div>
                                 <div class="v-field v-per-pack col-6 col-lg-3">
                                   <label class="dc-label">Units per Pack</label>
-                                  <input type="number" name="unit_per_strip[]" class="form-control patient-input ups-input" placeholder="Blank for bottle / jar" data-mobile-placeholder="Optional" data-desktop-placeholder="Blank for bottle / jar" min="1">
+                                  <input type="number" name="unit_per_strip[]" class="form-control patient-input ups-input" value="{{ variant.unit_per_strip }}" placeholder="Blank for bottle / jar" data-mobile-placeholder="Optional" data-desktop-placeholder="Blank for bottle / jar" min="1">
                                 </div>
                                 <div class="v-field v-low-stock col-6 col-lg-3">
                                   <label class="dc-label">Low Stock Alert</label>
-                                  <input type="number" name="low_stock_alert[]" class="form-control patient-input" value="10" min="0">
+                                  <input type="number" name="low_stock_alert[]" class="form-control patient-input" value="{{ variant.low_stock_alert }}" min="0">
                                 </div>
                               </div>
                             </div>
 
                             <div class="vcard-group">
+                              {% include 'medicine/pack_fields.html' %}
                               <div class="vcard-group-title">Dates</div>
                               <div class="row g-3 align-items-end v-grid v-grid-dates">
                                 <div class="v-field v-mfg col-6 col-lg-4">
                                   <label class="dc-label">Mfg Date</label>
-                                  <input type="date" name="mfg_date[]" class="form-control patient-input">
+                                  <input type="date" name="mfg_date[]" class="form-control patient-input" value="{{ variant.mfg_date }}">
                                 </div>
                                 <div class="v-field v-exp col-6 col-lg-4">
                                   <label class="dc-label">Exp Date</label>
-                                  <input type="date" name="exp_date[]" class="form-control patient-input">
+                                  <input type="date" name="exp_date[]" class="form-control patient-input" value="{{ variant.exp_date }}">
                                 </div>
                                 <div class="col-12 col-lg-4 v-field v-full v-total-preview">
                                   <div class="stock-preview" style="display:none;">
@@ -166,6 +173,7 @@
                               </div>
                             </div>
                           </div>
+                          {% endfor %}
                         </div>
 
                         <template id="variantTemplate">
@@ -222,6 +230,7 @@
                             </div>
 
                             <div class="vcard-group">
+                              {% include 'medicine/pack_fields.html' %}
                               <div class="vcard-group-title">Dates</div>
                               <div class="row g-3 align-items-end v-grid v-grid-dates">
                                 <div class="v-field v-mfg col-6 col-lg-4">
@@ -247,7 +256,7 @@
 
                 <div class="dc-form-footer medicine-bottom-actions">
                     <a href="{% url 'medicine:manage_medicine' %}" class="btn-ghost">Cancel</a>
-                    <button type="submit" class="btn btn-primary">Save Medicine</button>
+                    <button type="submit" form="addMedicineForm" class="btn btn-primary">Save Medicine</button>
                 </div>
             </form>
         </div>
@@ -362,6 +371,23 @@
   #variantsContainer .vcard .vcard-group:last-child .row { --bs-gutter-y:12px; }
   #variantsContainer .vcard .vcard-group:last-child .col-12.col-lg-4 { display:none; }
 }
+#mainContent:has(#addMedicineForm) .medicine-bottom-actions {
+  position: relative;
+  z-index: 0;
+}
+#mainContent:has(#addMedicineForm) .medicine-bottom-actions > button[type="submit"] {
+  display: inline-flex !important;
+}
+@media (max-width: 767.98px) {
+  #mainContent:has(#addMedicineForm) .medicine-bottom-actions {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  #mainContent:has(#addMedicineForm) .medicine-bottom-actions > a,
+  #mainContent:has(#addMedicineForm) .medicine-bottom-actions > button {
+    width: 100%;
+  }
+}
 </style>
 {% endblock %}
 
@@ -388,5 +414,12 @@
     const variants = document.getElementById('variantsContainer');
     if (variants) new MutationObserver(() => applyPlaceholders(variants)).observe(variants, { childList: true, subtree: true });
   })();
+</script>
+<script>
+  const firstInvalidMedicineField = document.querySelector('#addMedicineForm .is-invalid');
+  if (firstInvalidMedicineField) {
+    firstInvalidMedicineField.scrollIntoView({ block: 'center' });
+    firstInvalidMedicineField.focus({ preventScroll: true });
+  }
 </script>
 {% endblock %}

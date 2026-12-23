@@ -135,6 +135,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function syncPanel(panel) {
+    if (panel.closest('[data-filter-popover]')) return;
     withoutObserver(panel, function () {
       if (!mq.matches) {
         if (
@@ -226,6 +227,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   document.querySelectorAll('.medicine-filter-panel, .therapy-filter-panel, [data-filter-collapse]').forEach(function (panel) {
+    if (panel.closest('[data-filter-popover]')) return;
     preparePanel(panel);
     if (!panel.hasAttribute('data-filter-collapse')) {
       panel.classList.add('filter-panel');
@@ -239,10 +241,11 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   if (mq.addEventListener) mq.addEventListener('change', function () {
-    document.querySelectorAll('.filter-panel').forEach(syncPanel);
+    document.querySelectorAll('.filter-panel:not([data-filter-popover])').forEach(syncPanel);
   });
 
-  document.querySelectorAll('[data-filter-collapse]').forEach(function (card) {
+  document.querySelectorAll('[data-filter-collapse]:not([data-filter-popover])').forEach(function (card) {
+    if (card.closest('[data-filter-popover]')) return;
     var head = card.querySelector(':scope > .card-header, :scope > .dc-card-header');
     var body = card.querySelector(':scope > .card-body, :scope > .dc-card-body');
     if (!head || !body) return;
@@ -309,7 +312,8 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 });
 document.addEventListener('hide.bs.modal', function () {
-  if (document.activeElement && typeof document.activeElement.blur === 'function') {
-    document.activeElement.blur();
+  const active = document.activeElement;
+  if (active && !active.closest('[data-filter-popover]') && typeof active.blur === 'function') {
+    active.blur();
   }
 });

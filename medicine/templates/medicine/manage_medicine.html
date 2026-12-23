@@ -3,6 +3,9 @@
 {% load static %}
 {% block title %}Manage Medicines{% endblock %}
 {% block page_title %}Medicine Store{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'assets/css/medicine-filter.css' %}?v=1">
+{% endblock %}
 {% block content %}
 
 <style>
@@ -129,6 +132,34 @@
             width: 100%;
         }
     }
+    @media (max-width: 767.98px) {
+        .medicine-filter-container {
+            flex: 0 0 100%;
+            width: 100%;
+        }
+        .medicine-filter-container form {
+            display: grid;
+            grid-template-columns: 1fr;
+            width: 100%;
+        }
+        .medicine-filter-container #filterToggleBtn { justify-self: end; }
+        .medicine-filter-container .medicine-filter-panel {
+            grid-column: 1;
+            box-sizing: border-box;
+        }
+    }
+    @media (max-width: 767.98px) {
+        .medicine-manage-page .medicine-filter-container .medicine-filter-panel {
+            width: 100% !important;
+            left: auto !important;
+            right: 0 !important;
+        }
+    }
+    .medicine-filter-container { position: relative; }
+    #filterPanel { position: absolute; top: calc(100% + 8px); right: 0; width: 320px;
+      max-height: 70vh; overflow-y: auto; z-index: 1050;
+      animation: none !important; transition: none !important; }
+    @media (max-width: 767.98px) { #filterPanel { position: static; width: 100% !important; } }
 
 </style>
 
@@ -166,19 +197,28 @@
             <div class="medicine-filter-container">
                 <form method="get" id="medicineFilterForm" class="m-0">
                     <input type="hidden" name="search" id="medicineSearchParam" value="{{ search }}">
+                    {% if selected_stock_tab %}<input type="hidden" name="stock_tab" value="{{ selected_stock_tab }}">{% endif %}
                     <button class="btn-page btn-page-outline" type="button" id="filterToggleBtn" aria-expanded="false" aria-controls="filterPanel">
                         <i class="bi bi-funnel"></i> Filter{% if active_filter_count %} ({{ active_filter_count }}){% endif %}
                     </button>
-                    <div id="filterPanel" class="medicine-filter-panel d-none" role="region" aria-label="Filter medicines">
+                    <div id="filterPanel" data-filter-popover class="medicine-filter-panel d-none" role="region" aria-label="Filter medicines">
                         <div class="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
                             <span class="fw-bold" style="color:#013A0F;font-size:0.95rem;"><i class="bi bi-sliders me-1"></i> Filter Medicines</span>
                             <button type="button" class="btn-close btn-sm" id="closeFilterPanel" aria-label="Close"></button>
                         </div>
                         <div class="mb-3">
                             <label class="form-label small fw-semibold text-muted mb-1" for="filterType">Type</label>
+                            <div id="typePicker" class="position-relative" hidden>
+                                <input id="typeSearch" class="form-select form-select-sm" type="text"
+                                       role="combobox" autocomplete="off" aria-autocomplete="list"
+                                       aria-expanded="false" aria-controls="typeOptions" placeholder="Search types…">
+                                <div id="typeOptions" class="position-absolute bg-white w-100 shadow-sm z-3 border rounded mt-1 overflow-auto" role="listbox"
+                                     aria-label="Medicine types" hidden></div>
+                                <small id="typeEmpty" class="text-muted" role="status" hidden>No matching types</small>
+                            </div>
                             <select class="form-select form-select-sm" name="type" id="filterType">
                                 <option value="">All types</option>
-                                {% for type in medicine_types %}<option value="{{ type.id }}" {% if selected_type == type.id|stringformat:"s" %}selected{% endif %}>{{ type.name }}</option>{% endfor %}
+                                {% for type in medicine_types %}<option value="{{ type.id }}" {% if selected_type == type.id|stringformat:"s" %}selected{% endif %}>{{ type.name }} ({{ type.medicine_count }})</option>{% endfor %}
                             </select>
                         </div>
                         <div class="mb-3">
@@ -193,6 +233,7 @@
                             <select class="form-select form-select-sm" name="pack" id="filterPack">
                                 <option value="">All</option>
                                 <option value="complete" {% if selected_pack == 'complete' %}selected{% endif %}>Complete</option>
+                                <option value="missing" {% if selected_pack == 'missing' %}selected{% endif %}>Missing pack size</option>
                                 <option value="incomplete" {% if selected_pack == 'incomplete' %}selected{% endif %}>Incomplete</option>
                             </select>
                         </div>
@@ -249,7 +290,7 @@
                         <td class="col-num desktop-only">{% if medicines.start_index %}{{ medicines.start_index|add:forloop.counter0 }}{% else %}{{ forloop.counter }}{% endif %}</td>
                         <td class="desktop-only" data-label="Medicine Name"><span class="dc-name">{{ medicine.name }}</span>{% if not medicine.is_active %} <span class="medicine-inactive-pill">Inactive</span>{% endif %}</td>
                         <td class="dc-muted desktop-only" data-label="Short Name">{{ medicine.short_name|default:"—" }}</td>
-                        <td class="desktop-only" data-label="Type"><span class="dc-badge grey">{{ medicine.medicine_type.name|default:"—" }}</span></td>
+                        <td class="desktop-only" data-label="Type" onclick="event.stopPropagation();">{% if medicine.medicine_type_id %}<a class="dc-badge grey" href="{% querystring type=medicine.medicine_type_id page=None %}">{{ medicine.medicine_type.name }}</a>{% else %}<span class="dc-badge grey">—</span>{% endif %}</td>
                         <td class="desktop-only" data-label="Company">{% if medicine.company %}{{ medicine.company }}{% else %}<span class="dc-muted">—</span>{% endif %}</td>
                         <td class="desktop-only" data-label="Variants" onclick="event.stopPropagation();">
                             {% if medicine.variant_count %}
@@ -278,7 +319,7 @@
                             <div class="medicine-mobile-card">
                                 <div class="medicine-mobile-main">
                                     <span class="medicine-mobile-name">{{ medicine.name }}</span>
-                                    <span class="dc-badge grey medicine-mobile-type">{{ medicine.medicine_type.name|default:"—" }}</span>
+                                    {% if medicine.medicine_type_id %}<a class="dc-badge grey medicine-mobile-type" href="{% querystring type=medicine.medicine_type_id page=None %}" onclick="event.stopPropagation();">{{ medicine.medicine_type.name }}</a>{% else %}<span class="dc-badge grey medicine-mobile-type">—</span>{% endif %}
                                 </div>
                                 <div class="action-btns medicine-mobile-actions" onclick="event.stopPropagation();">
                                     {% if not medicine.variant_count %}<a href="{% url 'medicine:edit_medicine' medicine.id|hid %}" class="add-variant-pill" title="Add a pack size and price">+ Add</a>{% endif %}
@@ -301,6 +342,7 @@
                                 <div class="d-flex flex-wrap gap-2">
                                     {% for v in medicine.variants.all %}
                                     <div class="variant-chip">
+                                        <small>{% if v.pack_size and v.pack_unit %}{{ v.pack_size|floatformat:"-6" }} {{ v.pack_unit }}{% else %}Missing pack size{% endif %}</small>
                                         <div class="variant-chip-label"><i class="bi bi-capsule me-1"></i>{{ v.power }}</div>
                                         <div class="variant-chip-stock">
                                             Stock:
@@ -353,54 +395,6 @@
         if (mainRow) mainRow.classList.toggle('is-open', open);
     }
 
-    // Search across the full filtered medicine list.
-    const searchInput = document.getElementById('searchInput');
-    const searchParam = document.getElementById('medicineSearchParam');
-    let medicineSearchTimer;
-    searchInput.addEventListener('input', () => {
-        searchParam.value = searchInput.value;
-        clearTimeout(medicineSearchTimer);
-        medicineSearchTimer = setTimeout(() => {
-            const params = new URLSearchParams(window.location.search);
-            const value = searchInput.value.trim();
-            if (value) params.set('search', value); else params.delete('search');
-            params.delete('page');
-            window.location.search = params.toString();
-        }, 350);
-    });
-
-    const filterToggleBtn = document.getElementById('filterToggleBtn');
-    const filterPanel = document.getElementById('filterPanel');
-    const closeFilterPanelBtn = document.getElementById('closeFilterPanel');
-    const filterForm = document.getElementById('medicineFilterForm');
-    const filterResetBtn = document.getElementById('filterResetBtn');
-
-    function closeFilterPanel() {
-        filterPanel.classList.add('d-none');
-        filterToggleBtn.setAttribute('aria-expanded', 'false');
-    }
-
-    filterToggleBtn.addEventListener('click', event => {
-        event.stopPropagation();
-        const isOpen = filterToggleBtn.getAttribute('aria-expanded') === 'true';
-        filterPanel.classList.toggle('d-none', isOpen);
-        filterToggleBtn.setAttribute('aria-expanded', String(!isOpen));
-    });
-    closeFilterPanelBtn.addEventListener('click', closeFilterPanel);
-    filterPanel.addEventListener('click', event => event.stopPropagation());
-    document.addEventListener('click', event => {
-        if (!filterPanel.classList.contains('d-none') && !filterPanel.contains(event.target) && !filterToggleBtn.contains(event.target)) {
-            closeFilterPanel();
-        }
-    });
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape' && !filterPanel.classList.contains('d-none')) closeFilterPanel();
-    });
-    filterResetBtn.addEventListener('click', () => {
-        filterForm.querySelectorAll('select').forEach(select => { select.value = ''; });
-        filterForm.requestSubmit();
-    });
-
     // SweetAlert delete
     document.querySelectorAll('.deleteMedicineBtn').forEach(button => {
         button.addEventListener('click', function () {
@@ -434,4 +428,8 @@
     });
 </script>
 
+{% endblock %}
+
+{% block page_scripts %}
+<script src="{% static 'assets/js/medicine-filter.js' %}?v=4" defer></script>
 {% endblock %}

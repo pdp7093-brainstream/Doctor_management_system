@@ -283,3 +283,5 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 WHITENOISE_MANIFEST_STRICT = False
+
+PATIENT_CANCEL_CUTOFF_HOURS = 1

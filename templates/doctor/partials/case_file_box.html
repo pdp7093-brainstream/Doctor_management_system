@@ -1,8 +1,15 @@
+{% load dose_tags %}
 <article class="cf-box" data-visit-id="{{ box.id }}">
     <header class="cf-box-head">
         <span>{{ box.date_display }} &middot; Visit {{ box.visit_no }}</span>
         <span>{{ box.medicine_count }} med{{ box.medicine_count|pluralize }}</span>
     </header>
+    {% if box.symptoms or box.diagnosis %}
+    <div class="cf-box-summary">
+        {% if box.symptoms %}<span title="{{ box.symptoms }}"><strong>Symptoms:</strong> {{ box.symptoms }}</span>{% endif %}
+        {% if box.diagnosis %}<span title="{{ box.diagnosis }}"><strong>Diagnosis:</strong> {{ box.diagnosis }}</span>{% endif %}
+    </div>
+    {% endif %}
     {% if box.medicines %}
     <table class="cf-box-table">
         <thead>
@@ -12,6 +19,7 @@
                 <th>Dose M-A-E-N</th>
                 <th>Timing / Anupan</th>
                 <th>Duration</th>
+                {% if box.has_quantity %}<th>Qty</th>{% endif %}
             </tr>
         </thead>
         <tbody>
@@ -24,13 +32,20 @@
                     <span class="cf-box-med-type">({{ med.type_strength }})</span>
                     {% endif %}
                 </td>
-                <td>{{ med.dose }}</td>
+                <td{% if preview and med.dose_title %} title="{{ med.dose_title }}"{% endif %}>{{ med.dose|dose_fractions }}</td>
                 <td>{{ med.timing_anupan }}</td>
                 <td>{{ med.duration }}</td>
+                {% if box.has_quantity %}<td>{{ med.quantity }}</td>{% endif %}
             </tr>
             {% endfor %}
         </tbody>
     </table>
+    {% endif %}
+    {% if box.advice or box.next_visit %}
+    <div class="cf-box-followup">
+        {% if box.advice %}<span class="cf-box-advice" title="{{ box.advice }}"><strong>Advice:</strong> {{ box.advice }}</span>{% endif %}
+        {% if box.next_visit %}<span class="cf-box-next"><strong>Next visit:</strong> {{ box.next_visit }}</span>{% endif %}
+    </div>
     {% endif %}
     {% if box.therapy_line %}
     <div class="cf-box-therapy"><strong>Therapy:</strong> {{ box.therapy_line }}</div>

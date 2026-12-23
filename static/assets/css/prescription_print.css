@@ -493,3 +493,5 @@ body.rx .rx-page > :is(.rx-name, .rx-contact, .rx-age, .rx-weight) {
 body.rx .rx-page > :is(.rx-name, .rx-contact, .rx-age, .rx-weight) {
     transform: translateY(.309em);
 }
+
+.frac { font-size: 1.25em; line-height: 1; vertical-align: -0.06em; }

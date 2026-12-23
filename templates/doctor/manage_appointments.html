@@ -2,8 +2,11 @@
 {% load hashid_tags %}
 {% block title %}Manage Appointments{% endblock %}
 {% block page_title %}Appointments{% endblock %}
-{% block content %}
+{% block extra_css %}
 {% load static %}
+<link rel="stylesheet" href="{% static 'assets/css/appointment-dose.css' %}?v=1">
+{% endblock %}
+{% block content %}
 
 <style>
     .patient-filter-chip {
@@ -276,7 +279,7 @@
                                     <button type="button" class="btn-act btn-act-view appointment-confirm-btn" data-confirm-appointment data-url="{% url 'appointment:confirm_appointment' appointment.id|hid %}" title="Confirm" aria-label="Confirm"><i class="bi bi-check-lg"></i><span class="mobile-action-label" style="display:none;">Confirm</span></button>
                                     <button type="button" class="btn-act btn-act-delete appointment-reject-btn" data-reject-appointment data-url="{% url 'appointment:reject_appointment' appointment.id|hid %}" title="Reject" aria-label="Reject"><i class="bi bi-x-lg"></i><span class="mobile-action-label" style="display:none;">Reject</span></button>
                                     {% endif %}
-                                    <a href="{% url 'appointment:appointment_detail' appointment.id|hid %}" class="btn-act btn-act-view" title="View appointment" aria-label="View appointment"><i class="bi bi-eye"></i><span class="mobile-action-label" style="display:none;">View</span></a>
+                                    <a href="{% url 'appointment:appointment_detail_modal' appointment.id|hid %}" data-appointment-detail class="btn-act btn-act-view" title="View appointment" aria-label="View appointment"><i class="bi bi-eye"></i><span class="mobile-action-label" style="display:none;">View</span></a>
                                     {% if not is_biller %}
                                     {% if appointment.status == 'confirmed' and appointment.rx_state == 'pending' %}
                                     <a href="{% url 'appointment:start_visit' appointment.id|hid %}"
@@ -350,6 +353,7 @@
     </div>
 
 </main>
+{% include "doctor/_appointment_dialog.html" %}
 <div class="modal fade" id="confirmAppointmentModal" tabindex="-1" aria-labelledby="confirmAppointmentModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
         <div class="modal-header"><h5 class="modal-title" id="confirmAppointmentModalLabel">Confirm appointment</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>

@@ -1,0 +1,19 @@
+#typeOptions {
+    max-height: min(11rem, 28vh);
+    overscroll-behavior: contain;
+}
+#typeOptions [role="option"] {
+    padding: .45rem .65rem;
+    font-size: .875rem;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+#typeOptions [aria-selected="true"] {
+    color: #015315;
+    font-weight: 600;
+}
+#typeOptions [role="option"]:hover,
+#typeOptions .type-highlight {
+    background: #e6f3e9;
+    color: #015315;
+}

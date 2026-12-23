@@ -693,3 +693,244 @@ textarea.form-control {
     }
     .therapy-prescription-table tbody tr.therapy-prescription-row > td:last-child { justify-content: end; }
 }
+
+/* Visit tables share the same row rhythm and controls. */
+.prescription-table-wrap, .therapy-table-wrap {
+    container-type: inline-size;
+    overflow: visible;
+}
+.main-content :is(.prescription-table, .therapy-prescription-table) thead th {
+    font-size: 11px;
+    letter-spacing: .04em;
+    vertical-align: middle;
+}
+:is(.prescription-table, .therapy-prescription-table) :is(th, td) {
+    padding: 12px;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+:is(.prescription-table, .therapy-prescription-table) tbody tr > td {
+    background-color: transparent;
+}
+.prescription-table .prescription-row:nth-child(even),
+.therapy-prescription-table .therapy-prescription-row:nth-child(4n+3) { background: #f8fbfa; }
+:is(.prescription-table, .therapy-prescription-table) tbody tr:hover { background: #eff8f1; }
+.main-content :is(.prescription-table, .therapy-prescription-table) td:last-child .btn-act,
+.main-content .therapy-prescription-table .therapy-notes-toggle {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    flex: none;
+}
+.prescription-table .action-btns { display: inline-flex; gap: 6px; align-items: center; }
+.prescription-table .btn-act:disabled { opacity: .45; pointer-events: none; }
+.prescription-table .medicine-name {
+    white-space: normal;
+    overflow: visible;
+    font-size: 14px;
+    line-height: 1.45;
+}
+.prescription-table .medicine-strength, .rx-timing, .prescription-table .stock-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: #eef2f4;
+    color: #536273;
+    font-size: 11px;
+    line-height: 1.35;
+    font-weight: 600;
+}
+.medicine-strength:empty { display: none; }
+.prescription-table .medicine-meta, .prescription-table .dosage-stack small,
+.prescription-table .timing-cell .small, .prescription-table .duration-total {
+    color: #64736d !important;
+    font-size: 12px;
+    margin-top: 3px;
+    white-space: normal;
+    line-height: 1.4;
+}
+.prescription-table .dosage-stack { display: block; }
+.dosage-stack strong { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.dosage-stack small { display: block; }
+.rx-timing[data-meal="before_food"] { background: #fff1cf; color: #895105; }
+.rx-timing[data-meal="empty_stomach"] { background: #e4efff; color: #205695; }
+.rx-timing[data-meal="after_food"], .prescription-table .stock-status.is-deducted {
+    background: #e2f5e9;
+    color: #116536;
+}
+.prescription-table .duration-cell { font-size: 14px; }
+.prescription-table .stock-cell, .prescription-table .stock-heading { text-align: center; }
+.prescription-table .toggle-switch { display: block; margin: 0 auto 5px; }
+.prescription-table .stock-status {
+    width: 84px;
+    height: 22px;
+    padding: 0;
+    gap: 3px;
+    margin: 0;
+}
+.prescription-table .stock-status.will-deduct { background: transparent; color: #126435; border-color: #69ac83; }
+.therapy-prescription-table .therapy-billing-select { min-width: 0; }
+
+@media (min-width: 992px) {
+    /* Reserve 36px for selection and at least 94px for the action pair. */
+    .prescription-table { --rx-basis: min(100%, (100% - 130px) / .88); }
+    .prescription-table :is(th, td).select-col { width: 36px; padding-inline: 8px; }
+    .prescription-table th:nth-child(2) { width: calc(var(--rx-basis) * .26); }
+    .prescription-table th:nth-child(3) { width: calc(var(--rx-basis) * .22); }
+    .prescription-table th:nth-child(4) { width: calc(var(--rx-basis) * .16); }
+    .prescription-table th:nth-child(5), .prescription-table th:nth-child(6) { width: calc(var(--rx-basis) * .12); }
+    .prescription-table th:nth-child(7), .prescription-table td.action-cell {
+        width: auto;
+        min-width: 94px;
+        max-width: none;
+        text-align: right;
+    }
+    .therapy-prescription-table :is(th, td) { padding-inline: 5px; }
+    .therapy-prescription-table th:nth-child(1) { width: auto; }
+    .therapy-prescription-table th:nth-child(5) { width: 10%; }
+    .therapy-prescription-table th:nth-child(7) { width: 120px; }
+    .therapy-prescription-table th:nth-child(8) { width: 52px; }
+    .therapy-prescription-table th:nth-child(10) { width: 64px; }
+    @container (max-width: 1010px) {
+        .prescription-table :is(th, td):not(.action-cell, :last-child) { padding-inline: 5px; }
+        .main-content .therapy-prescription-table thead th { font-size: 10px; letter-spacing: 0; }
+    }
+}
+@media (max-width: 991.98px) {
+    :is(.prescription-table, .therapy-prescription-table),
+    :is(.prescription-table, .therapy-prescription-table) tbody { display: block; width: 100%; }
+    :is(.prescription-table, .therapy-prescription-table) thead { display: none; }
+    .prescription-table tbody tr.prescription-row,
+    .therapy-prescription-table tbody tr.therapy-prescription-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin: 12px;
+        padding: 12px;
+        border: 1px solid #dfe9e2;
+        border-radius: 12px;
+    }
+    .prescription-table tbody tr.prescription-row > td,
+    .therapy-prescription-table tbody tr.therapy-prescription-row > td {
+        display: block;
+        min-width: 0;
+        max-width: none;
+        width: auto;
+        height: auto;
+        padding: 0;
+        border: 0;
+        text-align: left !important;
+    }
+    :is(.prescription-table, .therapy-prescription-table) tbody tr > td[data-label]::before {
+        display: block;
+        content: attr(data-label);
+        color: #64736d;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: .05em;
+        text-transform: uppercase;
+        margin-bottom: 3px;
+    }
+    .prescription-table tbody tr.prescription-row > .select-col { grid-column: 2; grid-row: 1; justify-self: end; }
+    .prescription-table tbody tr.prescription-row > .medicine-cell { grid-column: 1 / -1; grid-row: 1; margin-right: 34px; }
+    .prescription-table tbody tr.prescription-row > .select-col::before,
+    .prescription-table tbody tr.prescription-row > .medicine-cell::before,
+    .prescription-table tbody tr.prescription-row > .action-cell::before { display: none; }
+    .prescription-table .toggle-switch { margin-left: 18px; }
+    .prescription-table tbody tr.prescription-row > .action-cell { grid-column: 2; align-self: center; justify-self: end; }
+    .therapy-prescription-table tbody tr.therapy-prescription-row > td:first-child { grid-column: 1 / -1; }
+    .therapy-prescription-table tbody tr.therapy-notes-editor-row,
+    .therapy-prescription-table tbody tr.therapy-notes-editor-row > td { display: block; }
+}
+@media (max-width: 520px) {
+    .prescription-table tbody tr.prescription-row > .dosage-cell { grid-column: 1 / -1; }
+}
+
+/* Use the actual card width for fixed-layout columns, including beside the sidebar. */
+@media (min-width: 992px) {
+    .prescription-table { --rx-basis: min(100cqw, (100cqw - 130px) / .88); }
+    .prescription-table :is(th, td) { padding-block: 12px; }
+    .therapy-prescription-table :is(th, td) { padding-block: 12px; }
+    .therapy-prescription-table .form-select { background-position: right 4px center; background-size: 12px; padding-right: 17px; }
+    @container (max-width: 830px) {
+        .prescription-table th:nth-child(2) { width: calc(100cqw - 130px - 145px - 112px - 92px - 94px); }
+        .prescription-table th:nth-child(3) { width: 145px; }
+        .prescription-table th:nth-child(4) { width: 112px; }
+        .prescription-table th:nth-child(5) { width: 92px; }
+        .prescription-table th:nth-child(6) { width: 94px; }
+        .therapy-prescription-table th:nth-child(3) { width: 54px; }
+        .therapy-prescription-table th:nth-child(4) { width: 10%; }
+        .therapy-prescription-table th:nth-child(5) { width: 9%; }
+        .therapy-prescription-table th:nth-child(6) { width: 11%; }
+        .therapy-prescription-table th:nth-child(7) { width: 105px; }
+        .therapy-prescription-table th:nth-child(8) { width: 44px; }
+        .therapy-prescription-table th:nth-child(9) { width: 61px; }
+        .therapy-prescription-table th:nth-child(10) { width: 52px; }
+        .therapy-prescription-table :is(th, td) { padding-inline: 3px; }
+        .therapy-prescription-table .form-select { font-size: 11px; padding-left: 2px; }
+    }
+}
+@media (max-width: 575.98px) {
+    #medicineList tr.prescription-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    #medicineList tr.prescription-row > td {
+        display: block !important;
+        width: auto !important;
+    }
+    #medicineList tr.prescription-row > td.dosage-cell { grid-column: 1 / -1; }
+    #medicineList tr.prescription-row > td.duration-cell > div {
+        display: block !important;
+        white-space: normal;
+    }
+    #medicineList td.duration-cell .duration-total { font-size: 12px; }
+    #medicineList tr.prescription-row > td.action-cell {
+        grid-column: 2 !important;
+        border: 0 !important;
+        padding: 0 !important;
+    }
+}
+
+/* Let hint text expand the price field and keep stock controls in one column. */
+@media (max-width: 991.98px) {
+    #therapyList .therapy-price-option { height: auto; }
+    #medicineList tr.prescription-row > td.stock-cell > .toggle-switch {
+        margin: 0 0 5px 18px !important;
+        justify-self: start;
+    }
+    #medicineList tr.prescription-row > td.duration-cell > div { text-align: left; }
+    #medicineList tr.prescription-row > td.stock-cell > .stock-status { justify-self: start; }
+}
+@media (min-width: 992px) {
+    @container (max-width: 830px) {
+        .therapy-prescription-table th:nth-child(2) { width: 91px; }
+        .therapy-prescription-table th:nth-child(3) { width: 61px; }
+        .therapy-prescription-table th:nth-child(9) { width: 66px; }
+        .therapy-prescription-table th:nth-child(10) { width: 48px; }
+        .therapy-prescription-table th:nth-child(5) { width: 8%; }
+        .prescription-table th:nth-child(2) { width: auto; }
+        .prescription-table th:nth-child(7) { width: 86px; }
+        .prescription-table td.action-cell { padding-inline: 8px; }
+    }
+}
+
+@media (min-width: 992px) {
+    .main-content :is(.prescription-table, .therapy-prescription-table) tbody tr > td {
+        padding-block: 12px;
+    }
+}
+
+.frac { font-size: 1.25em; line-height: 1; vertical-align: -0.06em; }
+.dosage-stack strong {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: normal;
+    white-space: nowrap;
+}
+@media (min-width: 992px) {
+    @container (max-width: 830px) {
+        .prescription-table th:nth-child(3) { width: 162px; }
+    }
+}

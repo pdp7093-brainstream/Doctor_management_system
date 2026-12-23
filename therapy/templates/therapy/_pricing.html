@@ -1,0 +1,9 @@
+{% load billing_tags %}
+{{ therapy.default_sessions }} session{{ therapy.default_sessions|pluralize }} ·
+{% if therapy.default_billing_type == 'package' %}
+    Package {% if therapy.package_price %}{{ therapy.package_price|money }}{% else %}price not set{% endif %}
+{% elif therapy.session_price %}
+    {{ therapy.session_price|money }}/session
+{% else %}
+    Price not set
+{% endif %}

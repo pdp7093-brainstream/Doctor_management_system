@@ -28,6 +28,7 @@ from django.apps import apps
 
 
 from doctor.models import InnerMember
+from doctor.hashid import encode_id
 
 
 class MedicineTypeTests(TestCase):
@@ -437,6 +438,166 @@ class MedicineImporterTests(TestCase):
                 [medicine.pk for medicine in stock_response.context['medicines'].object_list],
                 [expected.pk],
             )
+
+    def test_manage_medicine_searches_type_and_company_with_tabs_and_type_filter(self):
+        self._login_import_user()
+        med_type, _ = MedicineType.objects.get_or_create(name='Liquid Kadha')
+        medicine = Medicine.objects.create(
+            name='Ayurvedic Decoction', short_name='AYU-DEC', medicine_type=med_type,
+            company='Herbal Co',
+        )
+        for power, stock in (('500 ml', 5), ('1 L', 0)):
+            MedicineVariant.objects.create(
+                medicine=medicine, power=power, cost_price=10, selling_price=15,
+                stock=stock, low_stock_alert=10,
+            )
+
+        url = reverse('medicine:manage_medicine')
+        type_search = self.client.get(url, {'search': 'Liquid Kadha'})
+        self.assertEqual(
+            [item.pk for item in type_search.context['medicines'].object_list],
+            [medicine.pk],
+        )
+        self.assertEqual(type_search.context['medicine_types'].get(pk=med_type.pk).medicine_count, 1)
+
+        company_search = self.client.get(url, {'search': 'herbal'})
+        self.assertEqual(
+            [item.pk for item in company_search.context['medicines'].object_list],
+            [medicine.pk],
+        )
+
+        combined = self.client.get(url, {
+            'search': 'Liquid Kadha', 'type': str(med_type.pk), 'company': 'Herbal Co',
+            'stock_tab': 'low', 'page': 1,
+        })
+        self.assertEqual(
+            [item.pk for item in combined.context['medicines'].object_list],
+            [medicine.pk],
+        )
+        content = combined.content.decode()
+        self.assertIn('name="stock_tab" value="low"', content)
+        self.assertIn('Search: Liquid Kadha', content)
+        self.assertIn('Tab: Low stock', content)
+        self.assertContains(combined, f'<option value="{med_type.pk}" selected>Liquid Kadha (1)</option>', html=True)
+        self.assertContains(combined, '<option value="Herbal Co" selected>Herbal Co</option>', html=True)
+        self.assertIn(f'type={med_type.pk}', content)
+        self.assertIn(f'type={med_type.pk}', combined.context['stock_tab_urls']['all'])
+        self.assertContains(
+            combined,
+            f'<a class="dc-badge grey" href="?search=Liquid+Kadha&amp;type={med_type.pk}&amp;company=Herbal+Co&amp;stock_tab=low">Liquid Kadha</a>',
+            html=True,
+        )
+        chips = {chip['label']: chip['url'] for chip in combined.context['filter_chips']}
+        self.assertNotIn('search=', chips['Search: Liquid Kadha'])
+        self.assertIn(f'type={med_type.pk}', chips['Search: Liquid Kadha'])
+        self.assertNotIn('stock_tab=', chips['Tab: Low stock'])
+
+    def _variant_medicine_post(self, medicine_type, name='Demo Medicine', short_name='DEMO-MED'):
+        return {
+            'name': name,
+            'short_name': short_name,
+            'medicine_type': str(medicine_type.pk),
+            'company': 'Demo Pharma',
+            'description': 'Entered notes',
+            'is_active': 'on',
+            'power[]': ['250 ml bottle', '10 tablets'],
+            'cost_price[]': ['5', '1'],
+            'selling_price[]': ['10', '2'],
+            'unit[]': ['bottle', 'tablet'],
+            'total_strips[]': ['20', '20'],
+            'stock[]': ['20', '200'],
+            'unit_per_strip[]': ['', '10'],
+            'low_stock_alert[]': ['10', '10'],
+            'mfg_date[]': ['', ''],
+            'exp_date[]': ['', ''],
+            'pack_size[]': ['250', '10'],
+            'pack_unit[]': ['ml', 'tab'],
+        }
+
+    def test_add_medicine_saves_bottle_and_tablet_variants(self):
+        self._login_import_user()
+        med_type = MedicineType.objects.get(name='Bhasma')
+        response = self.client.post(
+            reverse('medicine:add_medicine'),
+            self._variant_medicine_post(med_type),
+        )
+
+        self.assertRedirects(response, reverse('medicine:manage_medicine'))
+        medicine = Medicine.objects.get(short_name='DEMO-MED')
+        bottle, tablet = medicine.variants.order_by('pk')
+        self.assertEqual((str(bottle.pack_size), bottle.pack_unit, bottle.unit, bottle.stock), ('250.000000', 'ml', 'bottle', 20))
+        self.assertEqual((str(tablet.pack_size), tablet.pack_unit, tablet.unit, tablet.unit_per_strip, tablet.stock), ('10.000000', 'tab', 'tablet', 10, 200))
+
+    def test_add_validation_keeps_medicine_and_all_variant_values(self):
+        self._login_import_user()
+        med_type = MedicineType.objects.get(name='Bhasma')
+        data = self._variant_medicine_post(med_type)
+        data['pack_size[]'] = ['0', '10']
+
+        response = self.client.post(reverse('medicine:add_medicine'), data)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Enter a positive pack size.')
+        self.assertContains(response, 'class="invalid-feedback">Enter a positive pack size.</div>', html=False)
+        self.assertEqual(response.context['form_values']['name'], 'Demo Medicine')
+        self.assertEqual(response.context['form_values']['company'], 'Demo Pharma')
+        self.assertEqual(len(response.context['variant_rows']), 2)
+        self.assertEqual(response.context['variant_rows'][0]['pack_size'], '0')
+        self.assertEqual(response.context['variant_rows'][0]['pack_unit'], 'ml')
+        self.assertEqual(response.context['variant_rows'][1]['power'], '10 tablets')
+        self.assertEqual(response.context['variant_rows'][1]['unit_per_strip'], '10')
+        self.assertFalse(Medicine.objects.filter(short_name='DEMO-MED').exists())
+
+    def test_edit_validation_keeps_existing_and_new_variant_values(self):
+        self._login_import_user()
+        med_type = MedicineType.objects.get(name='Bhasma')
+        medicine = Medicine.objects.create(
+            name='Original Medicine', short_name='ORIGINAL-MED', medicine_type=med_type,
+            company='Original Co',
+        )
+        original_variant = MedicineVariant.objects.create(
+            medicine=medicine, power='Original pack', cost_price=4, selling_price=8,
+            unit='bottle', stock=20, pack_size=100, pack_unit='ml',
+        )
+        edit_url = reverse('medicine:edit_medicine', kwargs={'hid': encode_id(medicine.pk)})
+        initial_response = self.client.get(edit_url)
+        self.assertEqual(initial_response.context['form_values']['medicine_type'], str(med_type.pk))
+        data = self._variant_medicine_post(med_type, name='Edited Medicine', short_name='EDITED-MED')
+        data['variant_id[]'] = [str(original_variant.pk), '']
+        data['pack_size[]'] = ['0', '10']
+
+        response = self.client.post(
+            edit_url,
+            data,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Enter a positive pack size.')
+        self.assertEqual(response.context['form_values']['name'], 'Edited Medicine')
+        self.assertEqual(response.context['form_values']['medicine_type'], str(med_type.pk))
+        self.assertEqual(response.context['form_values']['company'], 'Demo Pharma')
+        self.assertEqual(len(response.context['variant_rows']), 2)
+        self.assertEqual(response.context['variant_rows'][0]['pk'], str(original_variant.pk))
+        self.assertEqual(response.context['variant_rows'][0]['pack_size'], '0')
+        self.assertEqual(response.context['variant_rows'][1]['power'], '10 tablets')
+        self.assertEqual(response.context['variant_rows'][1]['pack_unit'], 'tab')
+        self.assertEqual(response.context['variant_rows'][1]['unit_per_strip'], '10')
+        self.assertIn('pack_size', response.context['variant_rows'][0]['errors'])
+        medicine.refresh_from_db()
+        original_variant.refresh_from_db()
+        self.assertEqual(medicine.name, 'Original Medicine')
+        self.assertEqual(original_variant.pack_size, 100)
+
+        data['pack_size[]'] = ['250', '10']
+        saved_response = self.client.post(
+            reverse('medicine:edit_medicine', kwargs={'hid': encode_id(medicine.pk)}),
+            data,
+        )
+        self.assertRedirects(saved_response, reverse('medicine:manage_medicine'))
+        original_variant.refresh_from_db()
+        new_variant = medicine.variants.exclude(pk=original_variant.pk).get()
+        self.assertEqual((str(original_variant.pack_size), original_variant.pack_unit), ('250.000000', 'ml'))
+        self.assertEqual((str(new_variant.pack_size), new_variant.pack_unit), ('10.000000', 'tab'))
 
 
 class PurchaseRowValidationTests(TestCase):

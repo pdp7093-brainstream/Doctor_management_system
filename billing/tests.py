@@ -49,11 +49,13 @@ class BillingFlowTests(TestCase):
             power='10 mg',
             cost_price=Decimal('1.00'),
             selling_price=Decimal(price),
+            pack_size=1, pack_unit='tab',
         )
         return PrescriptionItem.objects.create(
             prescription=self.prescription,
             medicine_variant=variant,
             dosage=dosage,
+            dose_unit='tab',
             days=days,
         )
 

@@ -23,6 +23,7 @@ from django.utils.dateparse import parse_date
 
 from notifications.emails import appointment_email
 from medicine.models import *
+from medicine import doses as dose_utils
 from .models import *
 from therapy.models import (
     BILLING_TYPE_CHOICES,
@@ -408,73 +409,57 @@ def get_slots(request):
     filtered_slots = [slot.strftime("%I:%M %p") for slot in get_available_slots(selected_date, doctor)]
     return JsonResponse({'slots': filtered_slots})
 
-# Cancel Appointment (User Side)
 @login_required
+@require_POST
+@transaction.atomic
 def cancel_appointment(request, hid):
-    if request.method != 'POST':
-        return JsonResponse({'success': False, 'error': 'POST required.'}, status=405)
-    reason = ""
-    if request.method == 'POST':
-        try:
-            payload = json.loads(request.body or "{}")
-        except json.JSONDecodeError:
-            payload = {}
-        reason = (payload.get('cancellation_reason') or "").strip()
-
-        if not reason:
-            return JsonResponse({
-                'success': False,
-                'error': 'Cancellation reason is required.'
-            }, status=400)
-
-    appointment_id = resolve_hid(hid)
-
     member = InnerMember.objects.filter(user=request.user, role__in=('doctor', 'biller')).first()
-    appointments = Appointment.objects.filter(is_archived=False)
-    if member is None:
-        appointments = appointments.filter(patient__user=request.user)
-    elif member.role == 'doctor':
+    appointments = Appointment.objects.select_for_update().filter(is_archived=False)
+    if member and member.role == 'doctor':
         appointments = appointments.filter(Q(doctor=member) | Q(doctor__isnull=True))
-    appointment = get_object_or_404(appointments, id=appointment_id)
+    appointment = get_object_or_404(appointments, pk=resolve_hid(hid))
+    if not member and appointment.patient.user_id != request.user.pk:
+        return JsonResponse({'success': False, 'error': 'Not your appointment.'}, status=403)
 
-    # Patient self-service cancellation retains the 24-hour deadline.
-    appointment_datetime = datetime.combine(appointment.appointment_date, appointment.time_slot)
-    if timezone.is_naive(appointment_datetime):
-        appointment_datetime = timezone.make_aware(appointment_datetime)
-    
-    if member is None and (appointment_datetime - timezone.now()) < timedelta(hours=24):
-        if request.method == 'POST':
-            return JsonResponse({
-                'success': False,
-                'error': 'Cancellations are only allowed up to 24 hours before the appointment time.'
-            }, status=400)
-        messages.error(request, 'Cancellations are only allowed up to 24 hours before the appointment time.')
-        return redirect('dashboard')
+    try:
+        payload = json.loads(request.body or '{}') if request.content_type == 'application/json' else request.POST
+    except ValueError:
+        return JsonResponse({'success': False, 'error': 'Invalid request.'}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({'success': False, 'error': 'Invalid request.'}, status=400)
 
-    if appointment.status in ('pending', 'confirmed'):
-        appointment.status = 'cancelled'
-        appointment.cancellation_reason = reason
-        appointment.save(update_fields=['status', 'cancellation_reason'])
-        appointment_email(appointment, 'appointment_cancelled' if member else 'patient_cancelled_alert')
-        if request.method == 'POST':
-            return JsonResponse({
-                'success': True,
-                'status': appointment.get_status_display(),
-                'status_raw': appointment.status,
-                'appointment_date': appointment.appointment_date.isoformat(),
-                'time_slot': appointment.time_slot.strftime("%I:%M %p"),
-            })
-        messages.success(request, 'Appointment cancelled successfully.')
+    reason = payload.get('cancellation_reason')
+    if reason is None:
+        reason = ''
+    if not isinstance(reason, str):
+        return JsonResponse({'success': False, 'error': 'Invalid reason.'}, status=400)
+    reason = reason.strip()
+    if reason == 'Other' and not member:
+        detail = payload.get('other_reason', '')
+        if not isinstance(detail, str):
+            return JsonResponse({'success': False, 'error': 'Invalid reason.'}, status=400)
+        reason = detail.strip() or 'Other'
 
-    else:
-        if request.method == 'POST':
-            return JsonResponse({
-                'success': False,
-                'error': 'This appointment cannot be cancelled.'
-            }, status=400)
-        messages.error(request, 'This appointment cannot be cancelled.')
+    if member and not reason:
+        return JsonResponse({'success': False, 'error': 'Cancellation reason is required.'}, status=400)
+    if appointment.status not in ('pending', 'confirmed'):
+        return JsonResponse({'success': False, 'error': 'This appointment cannot be cancelled.'}, status=400)
+    if not member and appointment.patient_cancel_action != 'cancel':
+        phone = ClinicSettings.get().phone
+        error = 'Online cancellation is closed. Please call the clinic' + (f': {phone}' if phone else '.')
+        return JsonResponse({'success': False, 'error': error}, status=400)
 
-    return redirect('dashboard')
+    appointment.status = 'cancelled'
+    appointment.cancellation_reason = reason
+    appointment.save(update_fields=['status', 'cancellation_reason'])
+    appointment_email(appointment, 'appointment_cancelled' if member else 'patient_cancelled_alert')
+    return JsonResponse({
+        'success': True,
+        'status': appointment.get_status_display(),
+        'status_raw': appointment.status,
+        'appointment_date': appointment.appointment_date.isoformat(),
+        'time_slot': appointment.time_slot.strftime('%I:%M %p'),
+    })
 
 
 # Delete Appointment (Doctor Side)
@@ -612,7 +597,10 @@ def appointment_detail_modal(request, hid):
             ).all()
             prescription_therapies = prescription.therapies.select_related('therapy').prefetch_related('session_records').all()
 
-    return render(request, 'doctor/appointment_detail.html', {
+    template = 'doctor/appointment_detail.html'
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        template = 'doctor/appointment_detail_modal.html'
+    return render(request, template, {
         'appointment'       : appointment,
         'visit'             : visit,
         'prescription'      : prescription,
@@ -992,7 +980,7 @@ class PrescriptionView(View):
         prescription, _ = Prescription.objects.get_or_create(visit=visit)
         variants = MedicineVariant.objects.filter(medicine__is_active=True)
         items = prescription.items.select_related(
-            'medicine_variant', 'medicine_variant__medicine'
+            'medicine_variant__medicine__medicine_type'
         )
         prescription_therapies = prescription.therapies.select_related('therapy').prefetch_related('session_records')
         therapy_options = Therapy.objects.filter(is_active=True)
@@ -1014,6 +1002,11 @@ class PrescriptionView(View):
             'patient_record': patient_record,
             'variants': variants,
             'items': items,
+            'dose_format': dose_utils.editor_dose_format(),
+            'dose_configs': {
+                item.medicine_variant_id: dose_utils.dose_config(item.medicine_variant)
+                for item in items if item.medicine_variant_id
+            },
             'prescription_therapies': prescription_therapies,
             'therapy_options': therapy_options,
             'lab_documents': lab_documents,
@@ -1024,39 +1017,23 @@ class PrescriptionView(View):
             ),
         })
 
+    @transaction.atomic
     def reduce_stock(self, prescription):
-        from datetime import datetime
-        from django.db import transaction
-        errors = []
-        pending_items = prescription.items.filter(
-            should_deduct=True,
-            was_deducted=False
-        )
-        
-        with transaction.atomic():
-            for item in pending_items:  
-                # Lock the variant for update to prevent race conditions
-                variant = MedicineVariant.objects.select_for_update().get(pk=item.medicine_variant_id)
-                morning, afternoon, evening, night, _ = self.parse_dosage(item.dosage)
-    
-                total_qty = (morning + afternoon + evening + night) * item.days
-                
-                if total_qty <= 0:
-                    item.should_deduct, item.was_deducted = False, True
-                    item.save()
-                    continue
-                
-                if variant.stock >= total_qty:
-                    variant.stock -= total_qty
-                else:
-                    errors.append(f"{variant.medicine.name}: Req {total_qty}, Avail {variant.stock}")
-                    variant.stock = 0
-                
-                variant.save()
-                item.should_deduct, item.was_deducted = False, True
-                item.save()
-        
-        return errors
+        pending_items = prescription.items.select_for_update().filter(
+            should_deduct=True, was_deducted=False
+        ).order_by('medicine_variant_id', 'pk')
+        for item in pending_items:
+            variant = MedicineVariant.objects.select_for_update().get(pk=item.medicine_variant_id)
+            if not item.quantity:
+                raise _PrescriptionItemEditError(f'Enter a quantity for {variant.medicine.name}.')
+            if variant.stock < item.quantity:
+                raise _PrescriptionItemEditError(
+                    f'{variant.medicine.name}: need {item.quantity} packs, only {variant.stock} in stock.'
+                )
+            variant.stock -= item.quantity
+            variant.save(update_fields=['stock'])
+            item.should_deduct, item.was_deducted = False, True
+            item.save(update_fields=['should_deduct', 'was_deducted', 'updated_at'])
 
     def post(self, request, hid):
         visit_id = resolve_hid(hid)
@@ -1119,6 +1096,8 @@ class PrescriptionView(View):
                 prescription.save(update_fields=['pathya', 'apathya', 'vihar', 'updated_at'])
                 save_prescription_therapies(prescription, therapy_rows)
 
+                dose_units = request.POST.getlist("dose_unit")
+                overrides = request.POST.getlist("quantity")
                 variant_ids = request.POST.getlist("variant_id[]")
                 item_ids = request.POST.getlist("item_id[]")
                 morning_list = request.POST.getlist("morning")
@@ -1131,14 +1110,21 @@ class PrescriptionView(View):
                 notes_list = request.POST.getlist("medicine_notes")
                 deduct_list = request.POST.getlist("should_deduct[]")
 
+                if any(len(values) != len(variant_ids) for values in (
+                    item_ids, morning_list, afternoon_list, evening_list, night_list,
+                    meal_list, days_list, notes_list, dose_units or variant_ids, overrides or variant_ids,
+                )):
+                    raise _PrescriptionItemEditError('Incomplete medicine row. Please check the prescription.')
                 existing_item_ids = list(prescription.items.values_list('id', flat=True))
                 submitted_item_ids = []
 
                 for i, (item_id_str, v_id, m, a, e, n, meal, days, medicine_notes) in enumerate(zip(item_ids, variant_ids, morning_list, afternoon_list, evening_list, night_list, meal_list, days_list, notes_list)):
                     if not v_id:
                         continue
-                    variant = MedicineVariant.objects.get(id=v_id)
-                    dosage = f"{m}-{a}-{e}-{n} ({meal})"
+                    try:
+                        variant = MedicineVariant.objects.select_related('medicine__medicine_type').get(id=v_id)
+                    except (MedicineVariant.DoesNotExist, ValueError) as exc:
+                        raise _PrescriptionItemEditError('Medicine variant is unavailable.') from exc
                     anupana = anupana_list[i].strip() if i < len(anupana_list) else ''
                     sevan_kaal = meal if meal in dict(PrescriptionItem.SEVAN_KAAL_CHOICES) else ''
                     should_deduct = str(i) in deduct_list
@@ -1160,27 +1146,36 @@ class PrescriptionView(View):
                             raise _PrescriptionItemEditError(
                                 f"Could not update {variant.medicine.name}: prescription item not found or invalid."
                             ) from exc
-                        item.medicine_variant = variant
-                        item.dosage = dosage
-                        item.sevan_kaal = sevan_kaal
-                        item.anupana = anupana[:100]
-                        item.days = days_value
-                        item.notes = medicine_notes
-                        item.should_deduct = should_deduct
-                        item.save()
-                        submitted_item_ids.append(item_id_int)
+                        if item.dose_locked:
+                            # The saved pack count already belongs to a stock movement or a bill.
+                            if not item.was_deducted and item.should_deduct != should_deduct:
+                                item.should_deduct = should_deduct
+                                item.save(update_fields=['should_deduct'])
+                            submitted_item_ids.append(item.pk)
+                            continue
                     else:
-                        new_item = PrescriptionItem.objects.create(
-                            prescription=prescription,
-                            medicine_variant=variant,
-                            dosage=dosage,
-                            sevan_kaal=sevan_kaal,
-                            anupana=anupana[:100],
-                            days=days_value,
-                            notes=medicine_notes,
-                            should_deduct=should_deduct,
-                        )
-                        submitted_item_ids.append(new_item.id)
+                        item = PrescriptionItem(prescription=prescription)
+                    unit = dose_units[i] if dose_units else item.dose_unit
+                    override = overrides[i] if overrides else None
+                    try:
+                        if days_value <= 0:
+                            raise ValueError('Days must be positive.')
+                        slots = tuple(dose_utils.amount(raw or '0') for raw in (m, a, e, n))
+                        if item.dose_parts != slots or not item.pk or parse_dosage(item.dosage)[4] != meal:
+                            item.dosage = '-'.join(map(dose_utils.number, slots)) + f' ({meal})'
+                        item.medicine_variant = variant
+                        item.days = days_value
+                        item.set_quantity(unit, override)
+                        if item.dose_unit != 'apply' and not any(slots):
+                            raise ValueError('Enter at least one dose.')
+                    except ValueError as exc:
+                        raise _PrescriptionItemEditError(f'{variant.medicine.name}: {exc}') from exc
+                    item.sevan_kaal = sevan_kaal
+                    item.anupana = anupana[:100]
+                    item.notes = medicine_notes
+                    item.should_deduct = should_deduct
+                    item.save()
+                    submitted_item_ids.append(item.pk)
 
                 items_to_delete = set(existing_item_ids) - set(submitted_item_ids)
                 if items_to_delete:
@@ -1200,11 +1195,9 @@ class PrescriptionView(View):
                         f"{len(valid_uploaded_documents)} lab document(s) uploaded successfully.",
                     ))
 
+                if is_completing or was_already_completed:
+                    self.reduce_stock(prescription)
                 if is_completing:
-                    stock_errors = self.reduce_stock(prescription)
-                    deferred_messages.extend(
-                        (messages.WARNING, f"Low stock: {err}") for err in stock_errors
-                    )
                     try:
                         generate_bill_from_visit(visit)
                     except Exception as exc:
@@ -1212,12 +1205,6 @@ class PrescriptionView(View):
                         raise _BillGenerationFailure(str(exc)) from exc
                     deferred_messages.append((messages.SUCCESS, "Bill generated successfully!"))
                 else:
-                    if was_already_completed:
-                        stock_errors = self.reduce_stock(prescription)
-                        deferred_messages.extend(
-                            (messages.WARNING, f"Low stock: {err}") for err in stock_errors
-                        )
-
                     try:
                         with transaction.atomic():
                             new_bill = generate_bill_from_visit(visit)
@@ -1261,14 +1248,13 @@ class PrescriptionView(View):
 
 @login_required(login_url='login')
 def appointment_detail(request, hid):
-    appointment_id = resolve_hid(hid)
     appointment = get_object_or_404(
-        Appointment,
-        id=appointment_id,
-        patient=request.user.patient,
-        is_archived=False,
+        Appointment.objects.select_related('patient', 'doctor__user', 'family_member'),
+        pk=resolve_hid(hid), is_archived=False,
     )
-    visit = Visit.objects.filter(appointment=appointment).first()
+    if appointment.patient.user_id != request.user.pk:
+        return HttpResponseForbidden()
+    visit = appointment.rx_visit
     prescription = None
     prescription_items = []
     prescription_therapies = []
@@ -1300,7 +1286,21 @@ def appointment_detail(request, hid):
 
     default_doctor = get_default_doctor()
 
+    clinic = ClinicSettings.get()
+    address = ', '.join(filter(None, (clinic.address, clinic.city, clinic.state, clinic.pincode)))
+    booked_on = appointment.created_at
+    if not booked_on:
+        booked_on = appointment.emails.filter(kind='booking_requested').order_by('created_at').values_list(
+            'created_at', flat=True
+        ).first()
+    confirmed = appointment.status in ('confirmed', 'completed') or (
+        appointment.status == 'cancelled' and appointment.emails.filter(kind='appointment_confirmed').exists()
+    )
     return render(request, 'pdashboard/appointment_details.html', {
+        'clinic_address': address,
+        'patient_notes': appointment.notes if appointment.booked_by_id in (None, request.user.pk) else '',
+        'booked_on': booked_on,
+        'was_confirmed': confirmed,
         'appointment'       : appointment,
         'visit'             : visit,
         'prescription'      : prescription,
@@ -1355,12 +1355,11 @@ def print_prescription(request, hid):
     ).all()
     for item in prescription_items:
         doses = item.dose_parts
-        item.print_qty = sum(doses) * item.days
+        item.print_qty = item.quantity_display
         item.print_times = ', '.join(
             label for label, count in zip(('Morning', 'Afternoon', 'Evening', 'Night'), doses)
             if count
         )
-        item.print_doses = ' / '.join(str(count) for count in doses if count)
         item.print_meal = item.get_sevan_kaal_display()
         if not item.print_meal and ' (' in item.dosage:
             item.print_meal = dict(PrescriptionItem.SEVAN_KAAL_CHOICES).get(parse_dosage(item.dosage)[4])

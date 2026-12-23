@@ -1,0 +1,16 @@
+<div class="row g-2 mt-1">
+    <div class="col-6">
+        <label class="dc-label">Dispensing pack size</label>
+        <input class="form-control patient-input{% if variant.errors.pack_size %} is-invalid{% endif %}" type="number" min="0.000001" step="any" name="pack_size[]" placeholder="e.g. 200" value="{{ variant.pack_size|default_if_none:'' }}">
+        <div class="invalid-feedback">{{ variant.errors.pack_size }}</div>
+    </div>
+    <div class="col-6">
+        <label class="dc-label">Pack unit</label>
+        <select class="form-select patient-input{% if variant.errors.pack_unit %} is-invalid{% endif %}" name="pack_unit[]">
+            <option value="">Not set</option>
+            {% for u in pack_units %}<option value="{{ u }}" {% if variant.pack_unit == u %}selected{% endif %}>{{ u }}</option>{% endfor %}
+        </select>
+        <div class="invalid-feedback">{{ variant.errors.pack_unit }}</div>
+    </div>
+    <small class="dc-hint">Contents of one priced stock unit. Leave both blank for manual quantity. Changing this does not convert existing stock or prices.</small>
+</div>

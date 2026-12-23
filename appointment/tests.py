@@ -25,7 +25,7 @@ from medicine.models import Medicine, MedicineVariant
 class ManageAppointmentDoctorScopeTests(TestCase):
     def setUp(self):
         self.doctor_user = User.objects.create_user(username='scope-doctor', password='test')
-        self.doctor = InnerMember.objects.create(user=self.doctor_user, role='doctor')
+        self.doctor = InnerMember.objects.create(user=self.doctor_user, role='doctor', is_owner=True)
         other_user = User.objects.create_user(username='scope-other-doctor', password='test')
         self.other_doctor = InnerMember.objects.create(user=other_user, role='doctor')
         biller_user = User.objects.create_user(username='scope-biller', password='test')
@@ -44,6 +44,28 @@ class ManageAppointmentDoctorScopeTests(TestCase):
             patient=self.patient, doctor=self.other_doctor,
             appointment_date=self.today, time_slot=time(11, 0),
         )
+
+    def test_staff_appointment_dialog_and_direct_page(self):
+        args = [encode_id(self.own_appointment.pk)]
+        detail = reverse('appointment:appointment_detail_modal', args=args)
+        patient_detail = reverse('appointment:appointment_detail', args=args)
+        for user, page in (
+            (self.doctor_user, 'doctor:dashboard'),
+            (self.doctor_user, 'appointment:manage_appointments'),
+            (self.biller.user, 'appointment:manage_appointments'),
+        ):
+            with self.subTest(user=user, page=page):
+                self.client.force_login(user)
+                response = self.client.get(reverse(page))
+                self.assertContains(response, f'href="{detail}" data-appointment-detail')
+                self.assertNotContains(response, patient_detail)
+                self.assertContains(response, 'id="appointmentDetailDialog"', count=1)
+                if page == 'doctor:dashboard':
+                    self.assertContains(response, 'id="totalAppointments">2</div>')
+                fragment = self.client.get(detail, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+                self.assertContains(fragment, 'Appointment Info')
+                self.assertTemplateNotUsed(fragment, 'doctor/main.html')
+                self.assertTemplateUsed(self.client.get(detail), 'doctor/appointment_detail.html')
 
     def test_doctor_manage_list_includes_own_and_unassigned_appointments(self):
         self.client.force_login(self.doctor_user)

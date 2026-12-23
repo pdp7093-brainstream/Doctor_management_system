@@ -1,9 +1,14 @@
+from django.conf import settings
+
 from doctor.models import InnerMember
 from .models import ClinicSettings
 
 
 def clinic_settings(request):
-    context = {'clinic': ClinicSettings.get()}
+    context = {
+        'clinic': ClinicSettings.get(),
+        'patient_cancel_hours': settings.PATIENT_CANCEL_CUTOFF_HOURS,
+    }
     context.update(staff_identity(request))
     return context
 

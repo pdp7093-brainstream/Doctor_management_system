@@ -27,7 +27,7 @@
         </div>
         <div class="dc-table-wrap table-responsive{% if not therapies %} d-none{% endif %}">
             <table class="table table-hover dc-table table-cards" style="min-width:760px;">
-                <thead><tr><th class="col-num">#</th><th>Name</th><th>Duration</th><th>Session price</th><th>Prescribed</th><th>Status</th><th class="col-actions text-end">Actions</th></tr></thead>
+                <thead><tr><th class="col-num">#</th><th>Name</th><th>Duration</th><th>Billing</th><th>Prescribed</th><th>Status</th><th class="col-actions text-end">Actions</th></tr></thead>
                 <tbody id="therapyTableBody">
                     {% for therapy in therapies %}
                     <tr class="therapy-row" data-name="{{ therapy.name|lower }}">
@@ -35,11 +35,11 @@
                         <td class="therapy-name-cell th-name" data-label="Name"><span class="dc-name">{{ therapy.name }}</span>{% if not therapy.is_active %}<span class="therapy-mobile-inactive mobile-only">Inactive</span>{% endif %}</td>
                         <td class="therapy-mobile-summary th-meta mobile-only">
                             <span class="therapy-mobile-duration">{{ therapy.duration_minutes }} min</span>
-                            <span class="therapy-mobile-price {% if therapy.session_price %}is-set{% else %}is-unset{% endif %}">{% if therapy.session_price %}{{ therapy.session_price|money }}/session{% else %}Price not set{% endif %}</span>
+                            <span class="therapy-mobile-price">{% include "therapy/_pricing.html" %}</span>
                             <span class="therapy-mobile-prescribed {% if therapy.prescribed_count %}has-prescriptions{% endif %}">{{ therapy.prescribed_count }} prescription{{ therapy.prescribed_count|pluralize }}</span>
                         </td>
                         <td class="therapy-desktop-duration desktop-only" data-label="Duration">{{ therapy.duration_minutes }} min</td>
-                        <td class="therapy-desktop-price desktop-only" data-label="Session price" style="white-space:nowrap;">{% if therapy.session_price %}<strong>{{ therapy.session_price|money }}</strong> <span class="text-muted small">/ session</span>{% else %}<span class="dc-badge therapy-price-unset" style="background:#F1F3EF;color:#7A867D;white-space:nowrap;">Price not set</span>{% endif %}</td>
+                        <td class="therapy-desktop-price desktop-only" data-label="Billing">{% include "therapy/_pricing.html" %}</td>
                         <td class="therapy-desktop-prescribed desktop-only" data-label="Prescribed"><span class="dc-badge grey">{{ therapy.prescribed_count }} prescription{{ therapy.prescribed_count|pluralize }}</span></td>
                         <td class="therapy-desktop-status desktop-only" data-label="Status">{% if therapy.is_active %}<span class="dc-badge green">Active</span>{% else %}<span class="dc-badge red">Inactive</span>{% endif %}</td>
                         <td class="col-actions text-end therapy-actions-cell th-actions" data-label="Actions">
@@ -81,6 +81,7 @@
                     <div class="row g-3">
                         <div class="col-6"><label class="dc-label" for="new-therapy-duration">Duration (minutes)</label><input id="new-therapy-duration" class="form-control patient-input" type="number" name="duration_minutes" value="45" min="0" required></div>
                         <div class="col-6"><label class="dc-label" for="new-therapy-session-price">Session price</label><input id="new-therapy-session-price" class="form-control patient-input" type="number" name="session_price" value="0.00" min="0" step="0.01" required></div>
+                        {% include "therapy/_defaults.html" %}
                         <div class="col-6"><label class="dc-label" for="new-therapy-order">Order</label><input id="new-therapy-order" class="form-control patient-input" type="number" name="sort_order" value="0" min="0"></div>
                         <div class="col-6 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" id="new-therapy-active" type="checkbox" name="is_active" checked><label class="form-check-label" for="new-therapy-active">Active</label></div></div>
                     </div>
@@ -111,4 +112,8 @@
         });
     });
 </script>
+{% endblock %}
+{% block page_scripts %}
+{% load static %}
+<script src="{% static 'assets/js/therapy-defaults.js' %}?v=2" defer></script>
 {% endblock %}

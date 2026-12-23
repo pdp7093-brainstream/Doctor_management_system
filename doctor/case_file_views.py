@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST, require_http_methods
 
 from accounts.models import Patient
-from appointment.models import Visit, parse_dosage
+from appointment.models import Visit
 from . import hashid as _hashid
 from .decorators import _redirect_unauthenticated_doctor, _redirect_without_member
 from .models import CaseFileEntry, CaseFilePage, InnerMember
@@ -71,9 +71,6 @@ def _serialize_visit_for_case_file(visit, visit_no):
         power = variant.power if variant else ''
         type_strength = ' · '.join(part for part in (med_type, power) if part)
 
-        morning, afternoon, evening, night, _meal = parse_dosage(item.dosage)
-        dose = f"{morning}-{afternoon}-{evening}-{night}"
-
         timing_label = item.get_sevan_kaal_display() or ''
         anupana = (item.anupana or '').strip()
         if timing_label and anupana:
@@ -85,10 +82,21 @@ def _serialize_visit_for_case_file(visit, visit_no):
             'num': idx,
             'name': med_name,
             'type_strength': type_strength,
-            'dose': dose,
+            'dose': item.dose_display,
+            'dose_title': item.dose_title,
+            'quantity': item.quantity_display if item.quantity is not None else '',
             'timing_anupan': timing_anupan,
             'duration': f"{item.days}d",
         })
+
+    advice = ' · '.join(
+        f"{label}: {', '.join(lines)}"
+        for label, lines in (
+            ('Take', prescription.pathya_list),
+            ('Avoid', prescription.apathya_list),
+            ('Lifestyle', [line.strip() for line in prescription.vihar.splitlines() if line.strip()]),
+        ) if lines
+    )
 
     therapies = [
         f"{pt.therapy.name} ({pt.total_sessions} sessions)"
@@ -106,6 +114,11 @@ def _serialize_visit_for_case_file(visit, visit_no):
         'visit_no': visit_no,
         'date_iso': appt_date.isoformat() if appt_date else '',
         'date_display': appt_date.strftime('%d %b %Y') if appt_date else '—',
+        'symptoms': (visit.symptoms or '').strip(),
+        'diagnosis': (visit.diagnosis or '').strip(),
+        'advice': advice,
+        'next_visit': visit.next_visit_date.strftime('%d %b %Y') if visit.next_visit_date else '',
+        'has_quantity': any(med['quantity'] for med in medicines),
         'medicine_count': len(medicines),
         'medicines': medicines,
         'therapy_line': therapy_line,
@@ -249,7 +262,7 @@ def _letterhead(patient):
 def case_file_print(request, hid, page_number=None):
     patient = _case_patient(hid)
     pages = patient.case_file_pages.order_by('page_number')
-    total = pages.count()
+    total = pages.aggregate(last=Max('page_number'))['last']
     if page_number is not None:
         pages = pages.filter(page_number=page_number)
     numbers = list(pages.values_list('page_number', flat=True))
@@ -304,99 +317,90 @@ def case_file_builder(request, hid):
 @never_cache
 @doctor_only_403
 @require_POST
+@transaction.atomic
 def case_file_save(request, hid):
+    def error(message):
+        return JsonResponse({'success': False, 'error': message}, status=400)
+
     try:
         patient_id = _hashid.decode_hash(hid)
     except Exception:
         return JsonResponse({'success': False, 'error': 'Patient not found.'}, status=404)
 
-    patient = get_object_or_404(Patient, pk=patient_id)
-
     try:
-        payload = json.loads(request.body or '{}')
-    except json.JSONDecodeError:
-        return JsonResponse({'success': False, 'error': 'Invalid JSON payload.'}, status=400)
-
-    raw_page_number = payload.get('page_number')
-    raw_visit_ids = payload.get('visit_ids')
-    if not isinstance(raw_visit_ids, list):
-        return JsonResponse({'success': False, 'error': 'visit_ids must be a list.'}, status=400)
-
+        payload = json.loads(request.body)
+    except ValueError:
+        return error('Invalid JSON payload.')
+    if not isinstance(payload, dict) or not isinstance(payload.get('visit_ids'), list):
+        return error('visit_ids must be a list.')
     try:
-        visit_ids = list(dict.fromkeys(int(vid) for vid in raw_visit_ids))
-    except (TypeError, ValueError):
-        return JsonResponse({'success': False, 'error': 'Invalid visit IDs.'}, status=400)
+        visit_ids = {int(vid) for vid in payload['visit_ids']}
+        number = payload.get('page_number')
+        number = None if number in ('new', None, '') else int(number)
+        moving = 'move_from' in payload
+        if moving:
+            source_number = int(payload['move_from'])
+            moved_id = int(payload['move_visit_id'])
+            if source_number < 1 or moved_id not in visit_ids:
+                return error('Invalid move.')
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return error('Invalid page or visit ID.')
 
-    if visit_ids:
-        valid_visits = list(
-            _completed_visits_qs(patient).filter(id__in=visit_ids)
+    # Serialize changes even when there is no page yet to lock.
+    patient = get_object_or_404(Patient.objects.select_for_update(), pk=patient_id)
+    pages = patient.case_file_pages
+    if number is None:
+        number = (pages.aggregate(last=Max('page_number'))['last'] or 0) + 1
+    if number < 1 or (moving and source_number == number):
+        return error('Invalid page number.')
+
+    # The builder measures the rendered boxes, including wrapped text and margins.
+    fraction = payload.get('used_fraction', 0)
+    if type(fraction) not in (int, float) or not 0 <= fraction <= 1:
+        return error(f'Not enough space on Page {number}')
+    if visit_ids and _completed_visits_qs(patient).filter(pk__in=visit_ids).count() != len(visit_ids):
+        return error('All visits must belong to this patient and be completed with a prescription.')
+
+    page = pages.filter(page_number=number).first()
+    current = set(page.entries.values_list('visit_id', flat=True)) if page else set()
+    additions = visit_ids - current
+    source = None
+    if moving:
+        # A move must never overwrite a destination changed since the fit check.
+        if current != visit_ids - {moved_id}:
+            return error(f'Page {number} changed. Reload the builder and try again.')
+        source = pages.filter(page_number=source_number).first()
+
+    conflicts = CaseFileEntry.objects.filter(visit_id__in=additions)
+    if source:
+        conflicts = conflicts.exclude(page=source, visit_id=moved_id)
+    conflict = conflicts.select_related('page').first()
+    if conflict:
+        return error(f'Visit is already on Page {conflict.page.page_number}.')
+
+    if not visit_ids:
+        if page:
+            page.delete()
+    else:
+        if not page:
+            page = pages.create(page_number=number, created_by=request.user)
+        if current - visit_ids:
+            page.entries.filter(visit_id__in=current - visit_ids).delete()
+        if source and source.entries.filter(visit_id=moved_id).update(page=page):
+            additions.remove(moved_id)
+            if source.entries.exists():
+                source.save(update_fields=['updated_at'])
+            else:
+                source.delete()
+        CaseFileEntry.objects.bulk_create(
+            CaseFileEntry(page=page, visit_id=vid) for vid in additions
         )
-        if len(valid_visits) != len(visit_ids):
-            return JsonResponse({
-                'success': False,
-                'error': 'All visits must belong to this patient and be completed with a prescription.',
-            }, status=400)
+        if current != visit_ids:
+            page.save(update_fields=['updated_at'])
 
-    with transaction.atomic():
-        if raw_page_number in ('new', None, ''):
-            if not visit_ids:
-                pages = _page_data(patient)
-                return JsonResponse({
-                    'success': True, 'deleted': True,
-                    'active_page_number': pages[0]['page_number'] if pages else 1,
-                    'pages': pages,
-                })
-            max_num = CaseFilePage.objects.filter(patient=patient).aggregate(m=Max('page_number'))['m'] or 0
-            target_page_number = max_num + 1
-        else:
-            try:
-                target_page_number = int(raw_page_number)
-            except (TypeError, ValueError):
-                return JsonResponse({'success': False, 'error': 'Invalid page number.'}, status=400)
-            if target_page_number < 1:
-                return JsonResponse({'success': False, 'error': 'Page number must be >= 1.'}, status=400)
-
-        if visit_ids:
-            conflict = CaseFileEntry.objects.filter(visit_id__in=visit_ids).exclude(
-                page__patient=patient,
-                page__page_number=target_page_number,
-            ).select_related('page').first()
-            if conflict:
-                return JsonResponse({
-                    'success': False,
-                    'error': f'Visit is already on Page {conflict.page.page_number}.',
-                }, status=400)
-
-        existing_page = CaseFilePage.objects.filter(patient=patient, page_number=target_page_number).first()
-        if not visit_ids:
-            if existing_page:
-                existing_page.delete()
-            deleted = True
-            active_page_number = None
-        else:
-            deleted = False
-            if existing_page is None:
-                existing_page = CaseFilePage.objects.create(
-                    patient=patient,
-                    page_number=target_page_number,
-                    created_by=request.user,
-                )
-            existing_visit_ids = set(existing_page.entries.values_list('visit_id', flat=True))
-            existing_page.entries.exclude(visit_id__in=visit_ids).delete()
-            for vid in visit_ids:
-                if vid not in existing_visit_ids:
-                    CaseFileEntry.objects.create(page=existing_page, visit_id=vid)
-            if existing_visit_ids != set(visit_ids):
-                existing_page.save(update_fields=['updated_at'])
-            active_page_number = existing_page.page_number
-
-        pages = _page_data(patient)
-        if active_page_number is None:
-            active_page_number = pages[0]['page_number'] if pages else 1
-
+    result = _page_data(patient)
+    active = number if visit_ids else (result[0]['page_number'] if result else 1)
     return JsonResponse({
-        'success': True,
-        'deleted': deleted,
-        'active_page_number': active_page_number,
-        'pages': pages,
+        'success': True, 'deleted': not visit_ids,
+        'active_page_number': active, 'pages': result,
     })

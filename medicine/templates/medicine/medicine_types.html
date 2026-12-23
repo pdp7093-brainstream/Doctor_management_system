@@ -68,7 +68,7 @@
                     {% for type in types %}
                     <tr class="type-row" data-name="{{ type.name|lower }}">
                         <td class="col-num col-index desktop-only">{{ forloop.counter }}</td>
-                        <td class="desktop-only" data-label="Name"><span class="dc-name">{{ type.name }}</span>{% if not type.is_active %}<span class="medicine-type-inactive">Inactive</span>{% endif %}</td>
+                        <td class="desktop-only" data-label="Name"><span class="dc-name">{{ type.name }}</span> <small class="text-muted">{{ type.default_unit }}</small>{% if not type.is_active %}<span class="medicine-type-inactive">Inactive</span>{% endif %}</td>
                         <td class="desktop-only" data-label="Medicines">
                             <span class="dc-badge medicine-type-count{% if not type.medicine_count %} is-zero{% endif %}">{{ type.medicine_count }} medicine{{ type.medicine_count|pluralize }}</span>
                         </td>
@@ -92,7 +92,7 @@
                         <td class="type-mobile-cell mobile-only" colspan="5">
                             <div class="type-mobile-card">
                                 <div class="type-mobile-main">
-                                    <span class="type-mobile-name">{{ type.name }}</span>
+                                    <span class="type-mobile-name">{{ type.name }}</span> <small class="text-muted">{{ type.default_unit }}</small>
                                     <span class="dc-badge medicine-type-count type-mobile-count{% if not type.medicine_count %} is-zero{% endif %}">{{ type.medicine_count }} medicine{{ type.medicine_count|pluralize }}</span>
                                 </div>
                                 <div class="action-btns type-mobile-actions">
@@ -145,6 +145,7 @@
                                value="{{ next_sort_order }}" min="0" step="1">
                         <small class="dc-hint">Lower numbers appear first in dropdowns.</small>
                     </div>
+                    {% include 'medicine/dose_fields.html' %}
                     <div class="form-check mt-3">
                         <input class="form-check-input" type="checkbox" id="add-type-active" name="is_active" checked>
                         <label class="form-check-label fw-semibold" for="add-type-active">

@@ -1,0 +1,67 @@
+.patient-detail { max-width: 880px; margin: 0 auto; color: #21382a; overflow-wrap: anywhere; }
+.patient-detail h1 { margin: 12px 0 20px; color: #014718; font-size: clamp(26px, 4vw, 34px); font-weight: 700; }
+.patient-detail h2 { margin: 0; font-size: 20px; color: #015315; font-weight: 650; }
+.patient-back, .patient-clinic a:not(.btn), .cancel-call a { color: #015315; }
+.patient-detail .patient-summary { border-top: 4px solid #117a35; }
+.patient-slot, .patient-detail .patient-clinic, .patient-actions {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.patient-actions { justify-content: flex-end; }
+.patient-status { background: #fff0d8; color: #8b4b01; font-size: 13px; font-weight: 600; border-radius: 30px; padding: 5px 12px; }
+.patient-status--completed, .patient-status--confirmed { background: #e4f5e9; color: #125e30; }
+.patient-status--cancelled, .patient-status--missed, .patient-reason { background: #fff0ef; color: #962623; }
+.patient-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 24px 0; }
+.patient-facts dt { color: #64756a; font-size: 13px; font-weight: 500; }
+.patient-facts dd { margin: 3px 0 0; font-weight: 600; }
+.patient-timeline { display: flex; align-items: center; flex-wrap: wrap; list-style: none; padding: 16px 0 0; border-top: 1px solid #dee9de; gap: 10px; color: #66746b; font-size: 14px; margin: 0; }
+.patient-timeline li { display: flex; align-items: center; gap: 7px; }
+.patient-timeline li::before { content: ''; width: 10px; height: 10px; border-radius: 50%; border: 1px solid currentColor; }
+.patient-timeline li:not(:last-child)::after { content: '→'; color: #718576; margin-left: 4px; }
+.patient-timeline .reached { color: #126530; font-weight: 600; }
+.patient-timeline .stopped { color: #ab2527; font-weight: 600; }
+.patient-timeline :is(.reached, .stopped)::before { background: currentColor; }
+.patient-reason { padding: 12px; border-radius: 9px; margin: 16px 0 0; }
+.patient-summary .patient-actions > * { margin-top: 18px; }
+.patient-detail .patient-clinic > div { flex: 1 1 300px; }
+.patient-clinic address { margin: 8px 0; }
+.patient-detail .btn, .patient-cancel-dialog .btn { padding: 9px 16px; border-radius: 9px; font-weight: 600; }
+.patient-detail .btn-success, .patient-cancel-dialog .btn-success { background: #015315; color: white; }
+.patient-cancel-dialog { border: none; border-radius: 18px; padding: 24px; width: min(460px, 94vw); color: #243a2b; box-shadow: 0 20px 60px #09241735; }
+.patient-cancel-dialog::backdrop { background: #071e16a6; }
+.patient-cancel-dialog h3 { font-size: 22px; font-weight: 700; color: #014718; }
+.patient-cancel-dialog .form-label { font-size: 14px; font-weight: 600; }
+.patient-cancel-dialog .btn { font-size: 14px; }
+.patient-cancel-dialog .btn-danger, .patient-cancel:hover { background: #ac2429; color: #fff; }
+.patient-cancel.btn-outline-danger { border: 1px solid #b4282c; color: #a91b21; background: transparent; }
+.patient-cancel.btn-outline-danger:hover { background: #ac2429; color: white; }
+.cancel-call { display: block; white-space: normal; margin-top: 6px; }
+#appointmentsTable .cancel-call { max-width: 220px; }
+@media (max-width: 767px) {
+    .patient-detail .patient-facts { grid-template-columns: 1fr; gap: 10px; }
+    .patient-detail .patient-clinic > div { flex-basis: 100%; }
+    .patient-detail .patient-timeline { font-size: 12px; gap: 6px; }
+    .patient-timeline li { gap: 4px; }
+    .patient-actions .btn, .patient-clinic .btn, .patient-actions .cancel-call,
+    .patient-page-shell #appointmentsTable td.appt-actions .btn,
+    .patient-page-shell #appointmentsTable td.appt-actions .cancel-call {
+        width: 100%;
+        max-width: none;
+        margin-right: 0;
+        flex: 0 0 100%;
+        justify-content: center;
+    }
+    .patient-page-shell #appointmentsTable td.appt-actions { min-width: 0; }
+}
+@media (max-width: 767px) {
+    .patient-page-shell #appointmentsTable td.appt-actions { width: 100%; }
+    .patient-page-shell #appointmentsTable tbody tr:not(#emptyRow) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        overflow-wrap: anywhere;
+    }
+    .patient-detail .patient-timeline { flex-direction: column; align-items: flex-start; }
+    .patient-detail .patient-timeline li::after { display: none; }
+}

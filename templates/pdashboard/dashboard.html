@@ -17,6 +17,7 @@
 {% block extra_css %}
     <link rel="stylesheet" href="{% static 'assets/css/dashboard.css' %}?v=6">
     <link rel="stylesheet" href="{% static 'assets/css/pdashboard.css' %}">
+    <link rel="stylesheet" href="{% static 'assets/css/patient-appointment.css' %}?v=2">
 {% endblock %}
 {% block main_class %}patient-page-shell{% endblock %}
 {% block after_footer %}{% endblock %}
@@ -167,6 +168,7 @@
                                             <i class="bi bi-eye"></i> View
                                         </a>
 
+                                        {% include "pdashboard/partials/cancel_action.html" %}
                                         {% with appointment.visit_set.all|first as visit %}
                                             {% if visit and visit.prescription %}
                                                 <a href="{% url 'appointment:print_prescription' visit.id|hid %}" class="btn btn-outline-success btn-sm prescription-action" title="View prescription" aria-label="View prescription"><i class="bi bi-file-earmark-medical"></i> Prescription</a>
@@ -220,6 +222,7 @@
             </div>
         </div>
     </div>
+    {% include "pdashboard/partials/cancel_dialog.html" %}
 {% endblock %}
 {% block extra_js %}
 <script>
@@ -325,109 +328,6 @@ document.addEventListener('DOMContentLoaded', function () {
             return;
         }
 
-        const cancelButton = e.target.closest('.cancel-btn');
-        if (!cancelButton) return;
-
-        e.preventDefault();
-
-        const appointmentId = cancelButton.getAttribute('data-appointment-id');
-        const appointmentRow = cancelButton.closest('tr');
-
-        Swal.fire({
-            title: 'Cancel Appointment',
-            text: 'Please enter the reason for cancellation.',
-            input: 'text',
-            inputLabel: 'Cancellation Reason',
-            inputPlaceholder: 'Write reason here...',
-            inputAttributes: {
-                maxlength: 255,
-            },
-            inputValidator: (value) => {
-                if (!value || !value.trim()) {
-                    return 'Cancellation reason is required.';
-                }
-                return null;
-            },
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Yes, Cancel Appointment',
-            cancelButtonText: 'Keep Appointment',
-            confirmButtonColor: '#AD0002',
-            cancelButtonColor: '#6c757d',
-            reverseButtons: true,
-            backdrop: 'rgba(0,0,0,0.45)',
-            customClass: {
-                ...window.swalSharedCustomClass,
-                popup: 'rounded-4 shadow-lg',
-            }
-        }).then((result) => {
-            if (result.isConfirmed) {
-                const cancellationReason = result.value.trim();
-
-                Swal.fire({
-                    title: 'Cancelling...',
-                    html: 'Please wait',
-                    timer: 1500,
-                    allowOutsideClick: false,
-                    showConfirmButton: false,
-                    didOpen: () => {
-                        Swal.showLoading();
-                    }
-                });
-
-                setTimeout(() => {
-                    fetch(`/appointment/cancel-appointment/${appointmentId}/`, {
-                        method: 'POST',
-                        headers: {
-                            'X-CSRFToken': '{{ csrf_token }}',
-                            'Content-Type': 'application/json'
-                        },
-                        body: JSON.stringify({
-                            cancellation_reason: cancellationReason
-                        })
-                    })
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success) {
-                            const statusBadge = appointmentRow.querySelector('[class*="badge"]');
-                            if (statusBadge) {
-                                statusBadge.className = 'badge appt-badge appt-badge--cancelled';
-                                statusBadge.textContent = 'Cancelled';
-                            }
-
-                            const cancelBtn = appointmentRow.querySelector('.cancel-btn');
-                            if (cancelBtn) {
-                                cancelBtn.remove();
-                            }
-
-                            Swal.fire({
-                                title: 'Cancelled!',
-                                text: 'Your appointment has been cancelled successfully.',
-                                icon: 'success',
-                                confirmButtonText: 'OK',
-                                confirmButtonColor: '#015315'
-                            });
-                        } else {
-                            Swal.fire({
-                                title: 'Error!',
-                                text: data.error || 'Failed to cancel appointment.',
-                                icon: 'error',
-                                confirmButtonText: 'OK'
-                            });
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error:', error);
-                        Swal.fire({
-                            title: 'Error!',
-                            text: 'An error occurred. Please try again.',
-                            icon: 'error',
-                            confirmButtonText: 'OK'
-                        });
-                    });
-                }, 1500);
-            }
-        });
     });
 });
 </script>

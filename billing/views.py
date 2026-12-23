@@ -169,18 +169,9 @@ def generate_bill_from_visit(visit):
                     )
                     continue
 
-                # Parse dosage (expected format: "1-2" or "1-2 (mg)")
-                try:
-                    parts = item.dosage.split(' (')
-                    dose_parts = [int(p) for p in parts[0].split('-')]
-                except Exception as exc:
-                    logger.warning(
-                        "Could not parse dosage '%s' for PrescriptionItem id=%s: %s — qty set to 0.",
-                        item.dosage, item.pk, exc,
-                    )
-                    dose_parts = []
-
-                qty = sum(dose_parts) * item.days
+                qty = item.quantity
+                if not qty:
+                    raise ValueError(f'Enter a pack quantity for {variant.medicine.name} before billing.')
                 unit_price = variant.selling_price
                 total = qty * unit_price
 

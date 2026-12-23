@@ -5,6 +5,8 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import HttpResponse, HttpResponseForbidden, JsonResponse, HttpResponseNotAllowed
 from django.db.models import Q, Exists, OuterRef, Subquery, Count, F, Max
 from .models import *
+from . import doses
+from .forms import DoseSettingsForm, PackValidationError, pack_values
 from django.core.paginator import Paginator
 from django.db import models as db_models
 from django.contrib import messages
@@ -26,6 +28,12 @@ from .services.medicine_importer import (
 
 
 def variant_price_error(cost_prices, selling_prices, free_samples, powers):
+    errors = variant_price_errors(cost_prices, selling_prices, free_samples, powers)
+    return next((message for row_errors in errors.values() for message in row_errors.values()), None)
+
+
+def variant_price_errors(cost_prices, selling_prices, free_samples, powers):
+    errors = {}
     for index, power in enumerate(powers):
         if not power.strip():
             continue
@@ -33,13 +41,91 @@ def variant_price_error(cost_prices, selling_prices, free_samples, powers):
             cost = Decimal(cost_prices[index])
             selling = Decimal(selling_prices[index])
         except (IndexError, ArithmeticError, ValueError):
-            return f"Variant {index + 1}: enter valid cost and selling prices."
+            errors[index] = {"cost_price": "Enter valid cost and selling prices."}
+            continue
         if not cost.is_finite() or not selling.is_finite():
-            return f"Variant {index + 1}: enter valid cost and selling prices."
+            errors[index] = {"cost_price": "Enter valid cost and selling prices."}
+            continue
         is_free_sample = str(index) in free_samples
         if selling <= 0 or (not is_free_sample and selling < cost):
-            return f"Variant {index + 1}: selling price must be greater than zero; unless marked Free / sample, it must not be less than cost price."
-    return None
+            errors[index] = {"selling_price": "Selling price must be greater than zero and, unless marked Free / sample, must not be less than cost price."}
+    return errors
+
+
+def _blank_variant_form_row():
+    return {
+        "pk": "", "power": "", "cost_price": "", "selling_price": "",
+        "unit": "piece", "total_strips": "", "stock": "0",
+        "unit_per_strip": "", "low_stock_alert": "10", "mfg_date": "",
+        "exp_date": "", "pack_size": "", "pack_unit": "",
+        "free_sample": False, "errors": {},
+    }
+
+
+def _model_variant_form_row(variant):
+    return {
+        "pk": variant.pk, "power": variant.power, "cost_price": variant.cost_price,
+        "selling_price": variant.selling_price, "unit": variant.unit,
+        "total_strips": variant.stock_breakdown["strips"] if variant.unit_per_strip else variant.stock,
+        "stock": variant.stock, "unit_per_strip": variant.unit_per_strip or "",
+        "low_stock_alert": variant.low_stock_alert,
+        "mfg_date": variant.mfg_date.isoformat() if variant.mfg_date else "",
+        "exp_date": variant.exp_date.isoformat() if variant.exp_date else "",
+        "pack_size": variant.pack_size or "", "pack_unit": variant.pack_unit,
+        "free_sample": False, "errors": {},
+    }
+
+
+def _posted_variant_form_rows(post, errors=None):
+    field_names = (
+        "variant_id[]", "power[]", "cost_price[]", "selling_price[]", "unit[]",
+        "total_strips[]", "stock[]", "unit_per_strip[]", "low_stock_alert[]",
+        "mfg_date[]", "exp_date[]", "pack_size[]", "pack_unit[]",
+    )
+    count = max((len(post.getlist(name)) for name in field_names), default=0) or 1
+    free_samples = set(post.getlist("free_sample[]"))
+    rows = []
+    for index in range(count):
+        row = _blank_variant_form_row()
+        for key, field in (
+            ("pk", "variant_id[]"), ("power", "power[]"), ("cost_price", "cost_price[]"),
+            ("selling_price", "selling_price[]"), ("unit", "unit[]"),
+            ("total_strips", "total_strips[]"), ("stock", "stock[]"),
+            ("unit_per_strip", "unit_per_strip[]"), ("low_stock_alert", "low_stock_alert[]"),
+            ("mfg_date", "mfg_date[]"), ("exp_date", "exp_date[]"),
+            ("pack_size", "pack_size[]"), ("pack_unit", "pack_unit[]"),
+        ):
+            values = post.getlist(field)
+            if index < len(values):
+                row[key] = values[index]
+        row["free_sample"] = str(index) in free_samples
+        row["errors"] = (errors or {}).get(index, {})
+        rows.append(row)
+    return rows
+
+
+def _medicine_form_values(request, medicine=None):
+    posted = request.method == "POST"
+    def value(field, default=""):
+        return request.POST.get(field, "") if posted else (getattr(medicine, field, default) if medicine else default)
+
+    medicine_type = (
+        request.POST.get("medicine_type", "")
+        if posted else str(medicine.medicine_type_id or "") if medicine else ""
+    )
+    type_name = ""
+    if medicine_type:
+        try:
+            type_id = int(medicine_type)
+            type_name = MedicineType.objects.filter(pk=type_id).values_list("name", flat=True).first() or ""
+        except (TypeError, ValueError):
+            pass
+    return {
+        "name": value("name"), "short_name": value("short_name"),
+        "medicine_type": medicine_type, "medicine_type_label": type_name,
+        "company": value("company"), "description": value("description"),
+        "is_active": request.POST.get("is_active") == "on" if posted else (medicine.is_active if medicine else True),
+    }
 
 class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
     login_url = "doctor:login"
@@ -56,7 +142,7 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
                 selected_type = ""
         selected_company = request.GET.get("company", "").strip()
         selected_pack = request.GET.get("pack", "").strip()
-        if selected_pack not in {"complete", "incomplete"}:
+        if selected_pack not in {"complete", "incomplete", "missing"}:
             selected_pack = ""
         selected_stock = request.GET.get("stock", "").strip()
         if selected_stock not in {"in_stock", "low", "out"}:
@@ -81,7 +167,7 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
                 | Q(short_name__icontains=search)
                 | Q(company__icontains=search)
                 | Q(medicine_type__name__icontains=search)
-            )
+            ).distinct()
         low_stock_medicines = MedicineVariant.objects.filter(
             medicine_id=OuterRef("pk"),
             medicine__is_active=True,
@@ -104,6 +190,12 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
             medicines_list = medicines_list.filter(variant_count__gt=0)
         elif selected_pack == "incomplete":
             medicines_list = medicines_list.filter(variant_count=0)
+        elif selected_pack == "missing":
+            medicines_list = medicines_list.filter(Exists(
+                MedicineVariant.objects.filter(medicine_id=OuterRef("pk")).filter(
+                    Q(pack_size__isnull=True) | Q(pack_unit="")
+                )
+            ))
         if selected_stock == "in_stock":
             medicines_list = medicines_list.filter(Exists(
                 MedicineVariant.objects.filter(
@@ -136,13 +228,18 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
             .values_list("company", flat=True)
             .distinct()
         )
-        medicine_types = MedicineType.objects.order_by("sort_order", "name")
+        medicine_types = MedicineType.objects.annotate(
+            medicine_count=Count("medicines", distinct=True)
+        ).order_by("sort_order", "name")
         type_name = MedicineType.objects.filter(pk=selected_type).values_list("name", flat=True).first() if selected_type else ""
         stock_labels = {"in_stock": "In stock", "low": "Low", "out": "Out"}
+        tab_labels = {"low": "Low stock", "out": "Out of stock", "noprice": "No price"}
         chip_values = [
+            ("search", search, "Search: " + search),
+            ("stock_tab", selected_stock_tab, "Tab: " + tab_labels.get(selected_stock_tab, "")),
             ("type", selected_type, "Type: " + type_name),
             ("company", selected_company, "Company: " + selected_company),
-            ("pack", selected_pack, "Pack & price: " + selected_pack.title()),
+            ("pack", selected_pack, "Missing pack size" if selected_pack == "missing" else "Pack & price: " + selected_pack.title()),
             ("stock", selected_stock, "Stock: " + stock_labels.get(selected_stock, "")),
             ("status", selected_status, "Status: " + selected_status.title()),
         ]
@@ -204,21 +301,41 @@ class ManageMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
 class AddMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
     login_url = "doctor:login"
 
-    def get(self, request):
+    def _render_form(self, request, form_errors=None, variant_errors=None):
         medicine_types = MedicineType.objects.filter(is_active=True).order_by("sort_order", "name")
-        unit_choices = MedicineVariant.UNIT_CHOICES
-        return render(request,"medicine/add_medicine1.html",{"medicine_types": medicine_types,"unit_choices": unit_choices})
+        variant_rows = (
+            _posted_variant_form_rows(request.POST, variant_errors)
+            if request.method == "POST" else [_blank_variant_form_row()]
+        )
+        return render(request, "medicine/add_medicine1.html", {
+            "medicine_types": medicine_types,
+            "pack_units": doses.PACK_UNITS,
+            "unit_choices": MedicineVariant.UNIT_CHOICES,
+            "form_values": _medicine_form_values(request),
+            "form_errors": form_errors or {},
+            "variant_rows": variant_rows,
+        })
+
+    def get(self, request):
+        return self._render_form(request)
 
     def post(self, request):
         name = request.POST.get("name", "").strip()
         short_name = request.POST.get("short_name", "").strip()
-        
-        if Medicine.objects.filter(short_name__iexact=short_name).exists():
-            messages.error(request, f"A medicine with short name '{short_name}' already exists.")
-            return redirect("medicine:add_medicine")
-
+        form_errors = {}
+        if not name:
+            form_errors["name"] = "Enter a medicine name."
+        if not short_name:
+            form_errors["short_name"] = "Enter a short name."
+        elif Medicine.objects.filter(short_name__iexact=short_name).exists():
+            form_errors["short_name"] = f"A medicine with short name '{short_name}' already exists."
         med_type_id = request.POST.get("medicine_type", "")
-        med_type = MedicineType.objects.filter(id=med_type_id).first() if med_type_id else None
+        try:
+            med_type = MedicineType.objects.filter(pk=int(med_type_id)).first() if med_type_id else None
+        except (TypeError, ValueError):
+            med_type = None
+        if not med_type:
+            form_errors["medicine_type"] = "Select a medicine type."
         company = request.POST.get("company", "").strip()
         description = request.POST.get("description", "").strip()
         is_active = request.POST.get("is_active") == "on"
@@ -227,10 +344,14 @@ class AddMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
         cost_prices = request.POST.getlist("cost_price[]")
         selling_prices = request.POST.getlist("selling_price[]")
         free_samples = request.POST.getlist("free_sample[]")
-        price_error = variant_price_error(cost_prices, selling_prices, free_samples, powers)
-        if price_error:
-            messages.error(request, price_error)
-            return redirect("medicine:add_medicine")
+        variant_errors = variant_price_errors(cost_prices, selling_prices, free_samples, powers)
+        if form_errors or variant_errors:
+            return self._render_form(request, form_errors, variant_errors)
+
+        try:
+            packs = pack_values(request.POST, len(powers))
+        except PackValidationError as exc:
+            return self._render_form(request, form_errors, {exc.index: {exc.field: str(exc)}})
 
         medicine = Medicine.objects.create(
             name=name,
@@ -275,6 +396,7 @@ class AddMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
             MedicineVariant.objects.create(
                 medicine=medicine,
                 power=power.strip(),
+                **packs[i],
                 cost_price=cost_prices[i] if i < len(cost_prices) else 0,
                 selling_price=selling_prices[i] if i < len(selling_prices) else 0,
                 stock=computed_stock,
@@ -303,6 +425,35 @@ class DeleteMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
 
 class EditMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
     login_url = "doctor:login"
+
+    def _render_form(self, request, medicine, form_errors=None, variant_errors=None):
+        form_values = _medicine_form_values(request, medicine)
+        if request.method == "POST":
+            variant_rows = _posted_variant_form_rows(request.POST, variant_errors)
+        else:
+            variant_rows = [_model_variant_form_row(variant) for variant in medicine.variants.all()]
+            if not variant_rows:
+                variant_rows = [_blank_variant_form_row()]
+        selected_type_id = form_values["medicine_type"]
+        selected_type_id = medicine.medicine_type_id
+        try:
+            if selected_type_id:
+                selected_type_id = int(selected_type_id)
+        except (TypeError, ValueError):
+            selected_type_id = None
+        types = MedicineType.objects.filter(
+            Q(is_active=True) | Q(pk=medicine.medicine_type_id) | Q(pk=selected_type_id)
+        ).distinct().order_by("sort_order", "name")
+        return render(request, "medicine/edit_medicine.html", {
+            "medicine": medicine,
+            "medicine_types": types,
+            "pack_units": doses.PACK_UNITS,
+            "unit_choices": MedicineVariant.UNIT_CHOICES,
+            "form_values": form_values,
+            "form_errors": form_errors or {},
+            "variant_rows": variant_rows,
+        })
+
     def get(self, request, hid):
         try:
             pk = _hashid.decode_hash(hid)
@@ -310,22 +461,7 @@ class EditMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
             return get_object_or_404(Medicine, id=0)
 
         medicine = get_object_or_404(Medicine.objects.select_related("medicine_type"), pk=pk)
-        if medicine.medicine_type_id:
-            medicine_types = MedicineType.objects.filter(
-                Q(is_active=True) | Q(pk=medicine.medicine_type_id)
-            ).distinct().order_by("sort_order", "name")
-        else:
-            medicine_types = MedicineType.objects.filter(is_active=True).order_by("sort_order", "name")
-        unit_choices = MedicineVariant.UNIT_CHOICES
-        return render(
-            request,
-            "medicine/edit_medicine.html",
-            {
-                "medicine": medicine,
-                "medicine_types": medicine_types,
-                "unit_choices": unit_choices,
-            },
-        )
+        return self._render_form(request, medicine)
     def post(self, request, hid):
         try:
             pk = _hashid.decode_hash(hid)
@@ -335,22 +471,35 @@ class EditMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
         medicine = get_object_or_404(Medicine, pk=pk)
         
         short_name = request.POST.get("short_name", "").strip()
-        if Medicine.objects.filter(short_name__iexact=short_name).exclude(pk=medicine.pk).exists():
-            messages.error(request, f"A medicine with short name '{short_name}' already exists.")
-            return redirect("medicine:edit_medicine", hid=hid)
+        form_errors = {}
+        if not request.POST.get("name", "").strip():
+            form_errors["name"] = "Enter a medicine name."
+        if not short_name:
+            form_errors["short_name"] = "Enter a short name."
+        elif Medicine.objects.filter(short_name__iexact=short_name).exclude(pk=medicine.pk).exists():
+            form_errors["short_name"] = f"A medicine with short name '{short_name}' already exists."
 
         med_type_id = request.POST.get("medicine_type", "")
-        med_type = MedicineType.objects.filter(id=med_type_id).first() if med_type_id else None
+        try:
+            med_type = MedicineType.objects.filter(pk=int(med_type_id)).first() if med_type_id else None
+        except (TypeError, ValueError):
+            med_type = None
+        if not med_type:
+            form_errors["medicine_type"] = "Select a medicine type."
 
         variant_ids = request.POST.getlist("variant_id[]")
         powers = request.POST.getlist("power[]")
         cost_prices = request.POST.getlist("cost_price[]")
         selling_prices = request.POST.getlist("selling_price[]")
         free_samples = request.POST.getlist("free_sample[]")
-        price_error = variant_price_error(cost_prices, selling_prices, free_samples, powers)
-        if price_error:
-            messages.error(request, price_error)
-            return redirect("medicine:edit_medicine", hid=hid)
+        variant_errors = variant_price_errors(cost_prices, selling_prices, free_samples, powers)
+        if form_errors or variant_errors:
+            return self._render_form(request, medicine, form_errors, variant_errors)
+
+        try:
+            packs = pack_values(request.POST, len(powers))
+        except PackValidationError as exc:
+            return self._render_form(request, medicine, form_errors, {exc.index: {exc.field: str(exc)}})
 
         medicine.name = request.POST.get("name", "").strip()
         medicine.short_name = short_name
@@ -396,6 +545,8 @@ class EditMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
                 try:
                     variant = MedicineVariant.objects.get(pk=vid, medicine=medicine)
                     variant.power = powers[i].strip()
+                    for field, value in packs[i].items():
+                        setattr(variant, field, value)
                     variant.cost_price = cost_prices[i]
                     variant.selling_price = selling_prices[i]
                     variant.stock = computed_stock
@@ -412,6 +563,7 @@ class EditMedicineView(LoginRequiredMixin, StaffRequiredMixin, View):
                     MedicineVariant.objects.create(
                         medicine=medicine,
                         power=powers[i].strip(),
+                        **packs[i],
                         cost_price=cost_prices[i],
                         selling_price=selling_prices[i],
                         stock=computed_stock,
@@ -497,6 +649,7 @@ def search_medicine(request):
             variants = [
                 {
                     'id': variant.id,
+                    'dose': doses.dose_config(variant),
                     'power': variant.power,
                     'price': str(variant.selling_price),
                     'stock': variant.stock,
@@ -1353,7 +1506,7 @@ class MedicineTypeListView(LoginRequiredMixin, StaffRequiredMixin, View):
             .order_by("sort_order", "name")
         )
         next_sort_order = (MedicineType.objects.order_by("-sort_order").values_list("sort_order", flat=True).first() or 0) + 1
-        return render(request, "medicine/medicine_types.html", {"types": types, "next_sort_order": next_sort_order})
+        return render(request, "medicine/medicine_types.html", {"dose_units": doses.UNITS, "types": types, "next_sort_order": next_sort_order})
 
     def post(self, request):
         name = request.POST.get("name", "").strip()
@@ -1377,7 +1530,12 @@ class MedicineTypeListView(LoginRequiredMixin, StaffRequiredMixin, View):
         except (ValueError, TypeError):
             sort_order = 0
 
+        form = DoseSettingsForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, form.errors.as_text())
+            return redirect("medicine:medicine_types")
         MedicineType.objects.create(
+            **form.cleaned_data,
             name=name,
             sort_order=sort_order,
             is_active=is_active,
@@ -1391,7 +1549,7 @@ class EditMedicineTypeView(LoginRequiredMixin, StaffRequiredMixin, View):
 
     def get(self, request, pk):
         med_type = get_object_or_404(MedicineType, pk=pk)
-        return render(request, "medicine/edit_medicine_type.html", {"med_type": med_type})
+        return render(request, "medicine/edit_medicine_type.html", {"med_type": med_type, "dose_units": doses.UNITS})
 
     def post(self, request, pk):
         med_type = get_object_or_404(MedicineType, pk=pk)
@@ -1416,6 +1574,12 @@ class EditMedicineTypeView(LoginRequiredMixin, StaffRequiredMixin, View):
         except (ValueError, TypeError):
             sort_order = 0
 
+        form = DoseSettingsForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, form.errors.as_text())
+            return redirect("medicine:edit_medicine_type", pk=pk)
+        for field, value in form.cleaned_data.items():
+            setattr(med_type, field, value)
         med_type.name = name
         med_type.sort_order = sort_order
         med_type.is_active = is_active

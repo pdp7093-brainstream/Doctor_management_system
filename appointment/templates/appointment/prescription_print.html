@@ -1,10 +1,10 @@
-{% load static %}
+{% load static dose_tags %}
 <!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <title>Prescription – {{ patient_name }}</title>
-    <link rel="stylesheet" href="{% static 'assets/css/prescription_print.css' %}?v=9">
+    <link rel="stylesheet" href="{% static 'assets/css/prescription_print.css' %}?v=10">
     <script defer src="{% static 'assets/js/prescription_print.js' %}?v=3"></script>
 </head>
 <body class="rx">
@@ -42,7 +42,7 @@
                     <tr class="rx-item">
                         <td class="rx-number"></td>
                         <td><b>{{ item.medicine_variant.medicine.name }}</b><small>{{ item.medicine_variant.medicine.medicine_type.name }} {{ item.medicine_variant.power }}</small></td>
-                        <td><span class="rx-dose" data-dosage="{{ item.dosage }}">{{ item.dose_parts|join:" - " }}</span>
+                        <td><span class="rx-dose">{{ item.dose_display|dose_fractions }}</span>
                             <small class="rx-label">{{ item.print_meal|default:"" }}</small>
                         </td>
                         <td>{{ item.print_times }}{% if item.anupana %}<small class="rx-label rx-with">{{ item.anupana }}</small>{% endif %}</td>
@@ -75,9 +75,6 @@
             row.querySelector('.rx-number').textContent = index + 1;
             const note = row.nextElementSibling?.querySelector('span.rx-number');
             if (note) note.textContent = '#' + (index + 1);
-            const dose = row.querySelector('.rx-dose');
-            const value = dose.dataset.dosage.split(' (')[0].trim();
-            if (!value.includes('-')) dose.textContent = value;
         });
 
         for (const field of document.querySelectorAll('.rx-label')) {

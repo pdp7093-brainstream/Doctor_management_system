@@ -19,7 +19,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Cormorant+Garamond:wght@600;700&family=Tiro+Devanagari+Sanskrit&display=swap" rel="stylesheet">
-    <link href="{% static 'assets/css/doctor.css' %}?v=66" rel="stylesheet">
+    <link href="{% static 'assets/css/doctor.css' %}?v=71" rel="stylesheet">
     <link href="{% static 'assets/css/sweetalert.css' %}" rel="stylesheet">
     <link href="{% static 'assets/css/notifications.css' %}?v=2" rel="stylesheet">
     {% block extra_css %}{% endblock %}
@@ -159,6 +159,7 @@
             <li>
                 <a href="#" class="menu-toggle {% if '/doctor/therapies' in request.path %}expanded{% endif %}"><div class="menu-toggle-label"><i class="bi bi-droplet-half"></i><span>Therapy</span></div><i class="arrow-icon"></i></a>
                 <ul class="submenu {% if '/doctor/therapies' in request.path %}active{% endif %}">
+                    <li><a href="{% url 'doctor:therapy:therapy_list' %}" class="{% if request.resolver_match.url_name == 'therapy_list' %}active{% endif %}"><i class="bi bi-list-ul"></i><span>Manage Therapies</span></a></li>
                     <li><a href="{% url 'doctor:therapy:therapy_sessions' %}" class="{% if request.resolver_match.url_name == 'therapy_sessions' %}active{% endif %}"><i class="bi bi-calendar2-check"></i><span>Therapy Sessions</span></a></li>
                 </ul>
             </li>
@@ -342,7 +343,7 @@
     </script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="{% static 'assets/js/sweetalert-config.js' %}"></script>
-    <script src="{% static 'assets/js/filter-collapse.js' %}?v=3"></script>
+    <script src="{% static 'assets/js/filter-collapse.js' %}?v=5"></script>
     <script src="{% static 'assets/js/email-check.js' %}"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function () {

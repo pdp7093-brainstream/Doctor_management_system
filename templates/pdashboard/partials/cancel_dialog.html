@@ -1,0 +1,28 @@
+{% load static %}
+<dialog class="patient-cancel-dialog" id="patientCancelDialog" aria-labelledby="cancelTitle">
+    <h3 id="cancelTitle">Cancel appointment?</h3>
+    <p id="cancelSlot"></p>
+    <form method="post">
+        {% csrf_token %}
+        <p class="small text-muted">You can cancel online until {{ patient_cancel_hours }} hour{{ patient_cancel_hours|pluralize }} before your appointment.</p>
+        <label for="cancelReason" class="form-label">Reason (optional)</label>
+        <select id="cancelReason" class="form-select" name="cancellation_reason">
+            <option value="">Choose a reason</option>
+            <option>Not feeling well</option>
+            <option>Can't travel</option>
+            <option>Rescheduling</option>
+            <option>Other</option>
+        </select>
+        <div id="otherReason" class="mt-3" hidden>
+            <label for="cancelText" class="form-label">Other reason</label>
+            <textarea id="cancelText" name="other_reason" class="form-control" rows="3" maxlength="500"></textarea>
+        </div>
+        <p role="alert" class="text-danger mt-2"></p>
+        <div class="patient-actions">
+            <button type="button" class="btn btn-outline-secondary" data-close>Keep appointment</button>
+            <button type="submit" class="btn btn-danger">Cancel appointment</button>
+        </div>
+    </form>
+    <button type="button" class="btn btn-success w-100" data-close hidden>Done</button>
+</dialog>
+<script defer src="{% static 'assets/js/patient-cancel.js' %}?v=1"></script>
