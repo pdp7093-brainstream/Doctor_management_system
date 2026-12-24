@@ -1,7 +1,7 @@
 {% extends "doctor/main.html" %}
 {% load static %}
 {% load hashid_tags %}
-{% block title %}Case File — {{ patient.user.get_full_name|default:patient.user.username }}{% endblock %}
+{% block title %}Case File — {{ patient_name }}{% endblock %}
 {% block page_title %}Case File Builder{% endblock %}
 {% block extra_css %}
 <link href="{% static 'assets/css/case_files.css' %}?v=7" rel="stylesheet">

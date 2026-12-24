@@ -433,3 +433,90 @@ textarea.form-control {
   border-color: var(--brand-primary) !important; box-shadow: 0 0 0 3px rgba(1,83,21,.12) !important;
 }
 .appointment-page .appointment-form-card input[type="date"] { min-height: 46px; cursor: pointer; }
+
+/* Patient booking */
+.bk-wrap {
+  --pine: #015315;
+  --mist: #f1f7ef;
+  --line: #dbe8db;
+  --muted: #607469;
+  max-width: 1180px;
+  margin: auto;
+  padding: 42px 22px 76px;
+  color: #203f2e;
+  overflow-wrap: anywhere;
+}
+.bk-layout { display: grid; grid-template-columns: minmax(0,1.85fr) minmax(340px,1fr); align-items: start; gap: 28px; }
+.bk-panel { background: #fff; border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 10px 36px #164c2510; padding: 28px; min-width: 0; }
+.bk-wrap h2, .bk-wrap h3 { font: 700 27px/1.2 var(--heading-font); margin: 0 0 20px; color: var(--pine); }
+.bk-wrap h3 { font-size: 22px; margin-bottom: 8px; }
+.bk-step + .bk-step { border-top: 1px solid var(--line); margin-top: 26px; padding-top: 26px; }
+.bk-step h2 { display: flex; gap: 12px; align-items: center; }
+.bk-step h2 span, .bk-strip button {
+  flex: none; display: grid; place-items: center; border-radius: 50%;
+  width: 32px; height: 32px; font: 500 15px var(--default-font); background: var(--mist); color: var(--pine);
+}
+.bk-options, .bk-strip, #bkDays, .bk-actions { display: flex; align-items: center; gap: 10px; }
+.bk-options, .bk-actions { flex-wrap: wrap; }
+.bk-options label, #bkDays label { position: relative; margin: 0; max-width: 100%; }
+.bk-wrap input[type=radio] { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.bk-options span, #bkAdd, #bkDays span, .bk-strip button, #bkSlots button {
+  display: block; border: 1px solid #ccdece; background: white; border-radius: 30px; cursor: pointer;
+  font: 500 14px/1.4 var(--default-font); padding: 10px 16px; color: var(--pine); text-align: center;
+}
+.bk-strip button { padding: 0; }
+.bk-strip button:disabled { opacity: .35; cursor: default; }
+#bkAdd { border-style: dashed; background: var(--mist); }
+#bkDays { overflow-x: auto; scrollbar-width: thin; scrollbar-color: #cbdccb transparent; padding: 4px 2px 10px; scroll-snap-type: x proximity; }
+#bkDays label { flex: none; scroll-snap-align: start; }
+#bkDays span { width: 66px; padding: 9px 0; font-size: 12px; border-radius: 16px; }
+#bkDays strong { display: block; font-size: 20px; }
+.bk-options input:enabled + span:hover, #bkDays input:enabled + span:hover, .bk-strip button:enabled:hover { border-color: var(--pine); }
+.bk-options input:checked + span, #bkDays input:checked + span { background: var(--pine); color: white; border-color: var(--pine); }
+.bk-options input:disabled + span, #bkDays input:disabled + span { background: #f5f6f4; border-color: #edf0ec; color: #939e96; cursor: not-allowed; }
+.bk-options input:disabled + span { text-decoration: line-through; }
+.bk-wrap input:focus-visible + span { outline: 2px solid #fd6801; outline-offset: 2px; }
+#bkHint, #bkSlots, .bk-step small { color: var(--muted); font-size: 14px; }
+#bkHint { text-align: center; }
+#bkSlots { margin-top: 12px; }
+#bkSlots h3 { font: 500 14px var(--default-font); margin: 20px 0 10px; }
+#bkSlots span { font-size: 13px; padding: 8px 13px; }
+.bk-loading::after { content: ""; display: block; height: 36px; margin-top: 10px; background: radial-gradient(18px circle at 18px center, var(--mist) 98%, transparent), linear-gradient(var(--mist),var(--mist)) 18px center / 54px 100% no-repeat, radial-gradient(18px circle at 72px center,var(--mist) 98%,transparent); background-size: 100px 100%; mask: repeating-linear-gradient(90deg,black 0 90px,transparent 90px 100px); animation: bkPulse .7s ease-in-out infinite alternate; }
+@keyframes bkPulse { to { opacity: .4; } }
+.bk-step textarea { width: 100%; padding: 14px; border: 1px solid #ccdece; border-radius: 14px; resize: vertical; font-size: 15px; }
+.bk-step textarea:focus { outline: 2px solid var(--pine); }
+.bk-summary { position: sticky; top: 110px; background: linear-gradient(#f1f8ef, white 42%); }
+.bk-summary h2 i { font-size: 21px; margin-right: 5px; }
+.bk-details { margin: 0; }
+.bk-details div, .bk-location div { display: flex; gap: 10px; margin-bottom: 10px; font-size: 14px; }
+.bk-details dt { font-weight: 400; color: var(--muted); flex: none; }
+.bk-details dd { margin: 0 0 0 auto; text-align: right; font-weight: 500; }
+.bk-details div:last-child { margin: 16px 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.bk-details div:last-child dd { font-size: 17px; color: var(--pine); }
+.bk-location { color: #496254; }
+.bk-location i, .bk-expect li::marker { color: var(--leaf, #117a15); }
+.bk-expect { padding: 16px; margin: 18px 0; border-radius: 14px; background: var(--mist); }
+.bk-expect ul { font-size: 13px; padding-left: 17px; margin: 0; line-height: 1.8; }
+.bk-primary { display: inline-flex; justify-content: center; align-items: center; gap: 10px; background: #fd6801; color: white; padding: 13px 20px; border-radius: 40px; font-weight: 500; }
+.bk-primary:hover { color: white; background: #e25c00; }
+.bk-summary #submitBtn { width: 100%; background-color: #fd6801 !important; }
+.bk-summary #submitBtn:disabled { opacity: .55; cursor: not-allowed; }
+.bk-receipt { max-width: 540px; margin: auto; text-align: center; }
+.bk-receipt > i { color: var(--pine); font-size: 44px; }
+.bk-receipt h2 { margin: 10px 0; font-size: 34px; }
+.bk-receipt p { color: var(--muted); margin-bottom: 24px; }
+.bk-receipt .bk-location { text-align: left; }
+.bk-actions { margin-top: 24px; gap: 22px; justify-content: center; }
+@media (max-width: 900px) {
+  .bk-layout { grid-template-columns: minmax(0,1fr); gap: 18px; }
+  .bk-summary { position: static; }
+}
+@media (max-width: 575px) {
+  .bk-wrap { padding: 22px 12px 45px; }
+  .bk-panel { padding: 20px 15px; border-radius: 16px; }
+  .bk-step h2 { font-size: 23px; gap: 8px; }
+  .bk-options, .bk-strip, #bkDays { gap: 6px; }
+  .bk-options span, #bkAdd, #bkSlots span { padding: 9px 11px; font-size: 13px; }
+  .bk-step textarea { font-size: 16px; }
+  #bkDays span { width: 57px; }
+}

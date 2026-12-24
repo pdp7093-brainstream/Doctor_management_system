@@ -639,7 +639,7 @@ class PrintBillView(LoginRequiredMixin,BillingAccessMixin,View):
             'bill': bill,
             'patient_name': family.name if family else patient.user.get_full_name(),
             'phone': patient.phone or visit.patient.phone,
-            'case_no': patient.case_no,
+            'case_no': (family or patient).case_no,
             'consultant': consultant,
             'registration': clinic.registration_no,
             'rows': rows,

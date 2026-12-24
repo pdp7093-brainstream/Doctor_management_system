@@ -52,8 +52,8 @@
                             {{ patient.case_no|default:"—" }}
                         </td>
                         <td data-label="Patient" class="col-patient-name">
-                            <a href="{% url 'case_files:builder' patient.id|hid %}" class="text-decoration-none text-dark fw-semibold">
-                                {{ patient.user.get_full_name|default:patient.user.username }}
+                            <a href="{% url 'case_files:builder' patient.case_id %}" class="text-decoration-none text-dark fw-semibold">
+                                {{ patient.display_name }}{% if patient.patient_id %}<span class="dc-sub">Family of {{ patient.get_patient_name }}</span>{% endif %}
                             </a>
                             {% if patient.phone %}
                             <div class="dc-sub">{{ patient.phone }}</div>
@@ -76,7 +76,7 @@
                             {% if patient.last_updated %}{{ patient.last_updated|date:"d M Y" }}{% else %}—{% endif %}
                         </td>
                         <td data-label="Action" class="col-actions">
-                            <a href="{% url 'case_files:builder' patient.id|hid %}" class="btn-act btn-act-view" title="Open Case File" aria-label="Open Case File">
+                            <a href="{% url 'case_files:builder' patient.case_id %}" class="btn-act btn-act-view" title="Open Case File" aria-label="Open Case File">
                                 <i class="bi bi-folder2-open"></i>
                             </a>
                         </td>

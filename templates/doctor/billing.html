@@ -59,7 +59,7 @@
             <h6>Patient Details</h6>
             <div class="info-row">
                 <span class="info-label">Name</span>
-                <span class="info-value">{{ visit.patient.user.get_full_name }}</span>
+                <span class="info-value">{{ visit.appointment.family_member.name|default:visit.patient.user.get_full_name }} · Case {{ visit.appointment.family_member.case_no|default:visit.patient.case_no }}</span>
             </div>
             <div class="info-row">
                 <span class="info-label">Phone</span>

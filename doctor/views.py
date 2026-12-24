@@ -40,72 +40,14 @@ from appointment.file_validation import MAX_DOCUMENT_UPLOAD_SIZE, validate_uploa
 logger = logging.getLogger(__name__)
 
 
-def _find_case_no_duplicate(case_no, exclude_patient_id=None, exclude_family_member_id=None):
-    normalized_case_no = (case_no or '').strip().casefold()
-    if not normalized_case_no:
-        return None
-
-    for patient in Patient.objects.select_related('user').exclude(case_no='').iterator():
-        if patient.pk != exclude_patient_id and (patient.case_no or '').strip().casefold() == normalized_case_no:
-            return {
-                'name': patient.user.get_full_name() or patient.user.email or patient.user.username,
-                'phone': patient.phone or '—',
-            }
-
-    for member in FamilyMember.objects.exclude(case_no='').iterator():
-        if member.pk != exclude_family_member_id and (member.case_no or '').strip().casefold() == normalized_case_no:
-            return {'name': member.name, 'phone': member.phone or '—'}
-
-    return None
-
-
-def _case_no_duplicate_error(case_no, duplicate):
-    return f"Case No. {case_no} is already used by {duplicate['name']} ({duplicate['phone']})"
-
-
 @login_required
 @require_POST
 @csrf_protect
 def update_case_no(request, person_type, hid):
     if not InnerMember.objects.filter(user=request.user, role='doctor').exists():
         return JsonResponse({'ok': False, 'error': 'Forbidden.'}, status=403)
+    return JsonResponse({'ok': False, 'error': 'Patient case numbers are assigned automatically.'}, status=403)
 
-    from . import hashid as _hashid
-    try:
-        person_id = _hashid.decode_hash(hid)
-    except Exception:
-        return JsonResponse({'ok': False, 'error': 'Invalid person.'}, status=404)
-
-    if person_type == 'main':
-        return JsonResponse({'ok': False, 'error': 'Patient case numbers are assigned automatically.'}, status=403)
-    elif person_type == 'family':
-        person = FamilyMember.objects.filter(pk=person_id).first()
-        exclude_patient_id = None
-        exclude_family_member_id = person_id
-    else:
-        return JsonResponse({'ok': False, 'error': 'Invalid person type.'}, status=404)
-
-    if person is None:
-        return JsonResponse({'ok': False, 'error': 'Person not found.'}, status=404)
-
-    case_no = request.POST.get('case_no', '').strip()
-    if not case_no:
-        return JsonResponse({'ok': False, 'error': 'Case No. is required.'}, status=400)
-
-    duplicate = _find_case_no_duplicate(
-        case_no,
-        exclude_patient_id=exclude_patient_id,
-        exclude_family_member_id=exclude_family_member_id,
-    )
-    if duplicate:
-        return JsonResponse({
-            'ok': False,
-            'error': _case_no_duplicate_error(case_no, duplicate),
-        }, status=400)
-
-    person.case_no = case_no
-    person.save(update_fields=['case_no'])
-    return JsonResponse({'ok': True, 'case_no': case_no})
 
 def login_view(request):
     request.session.pop("_doctor_logout_redirect", None)
@@ -442,7 +384,9 @@ def manage_patients(request):
         combined.append({
             'id': f.id,
             'name': f.name,
-            'phone': f.phone,
+            'phone': f.phone or f.patient.phone,
+            'family_of': f.patient.user.get_full_name() or f.patient.user.username,
+            'account_phone': f.patient.phone,
             'gender': f.gender,
             'type': 'family',
             'login_status': 'none',
@@ -473,6 +417,7 @@ def manage_patients(request):
             patient for patient in combined
             if search_lower in patient['name'].lower()
             or search_lower in (patient.get('phone') or '').lower()
+            or search_lower in (patient.get('account_phone') or '')
             or search_lower in (patient.get('case_no') or '').lower()
         ]
 
@@ -623,7 +568,7 @@ def view_patient_dynamic(request, type, hid):
             'member': member,
             'parent': member.patient,
             'family_members': member.patient.members.all(),
-            'is_family': True,
+            'is_family': True, 'member_hid': hid,
             'lab_page_obj': lab_page,
             'uploaded_page_obj': upload_page,
             'appt_page_obj': appt_page,
@@ -1137,23 +1082,6 @@ def edit_family(request, hid):
         gender   = request.POST.get('gender', '')
         dob      = request.POST.get('dob')
         bld_grop = request.POST.get('bld_grop')
-        case_no  = request.POST.get('case_no', '').strip()
-
-        if not case_no:
-            return render(request, 'doctor/edit_family.html', {
-                'member': member,
-                'case_no_error': 'Case No. is required.',
-                'form_data': request.POST,
-            })
-
-        duplicate = _find_case_no_duplicate(case_no, exclude_family_member_id=member.pk)
-        if duplicate:
-            return render(request, 'doctor/edit_family.html', {
-                'member': member,
-                'case_no_error': _case_no_duplicate_error(case_no, duplicate),
-                'form_data': request.POST,
-            })
-
         # Validate required fields
         if not name:
             messages.error(request, 'Name is required.')
@@ -1177,7 +1105,7 @@ def edit_family(request, hid):
         member.gender   = gender if gender else None
         member.dob      = dob if dob else None
         member.bld_grop = bld_grop if bld_grop else None
-        member.case_no  = case_no
+
         member.save()
 
         return redirect('doctor:manage_patients')

@@ -1,11 +1,13 @@
 import logging
+from time import perf_counter
+from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from ipaddress import ip_address
 from urllib.parse import urlencode, urljoin, urlsplit
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
-from django.db import transaction
+from django.db import connections, transaction
 from django.template.loader import render_to_string
 from django.templatetags.static import static
 from django.urls import reverse
@@ -22,15 +24,33 @@ from .services import notify, panel_users
 logger = logging.getLogger(__name__)
 _origin = ContextVar('mail_origin', default='')
 CLINIC = object()
+_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='notification-email')
+
+
+def _run_delivery(deliver):
+    try:
+        deliver()
+    except Exception:
+        logger.exception('Unexpected email worker failure')
+    finally:
+        connections.close_all()
+
+
+def _enqueue(deliver):
+    _executor.submit(_run_delivery, deliver)
+
 
 
 def site_origin(get_response):
     def middleware(request):
+        started = perf_counter()
         token = _origin.set(request.build_absolute_uri('/'))
         try:
             return get_response(request)
         finally:
             _origin.reset(token)
+            if request.method == 'POST' and getattr(request.resolver_match, 'view_name', '') == 'appointment:appointment':
+                logger.info("booking request_ms=%.2f", (perf_counter() - started) * 1000)
     return middleware
 
 
@@ -57,12 +77,13 @@ def _logo_url(clinic):
 
 
 def send(kind, to, context, appointment=None, *, on_failure=None):
-    """Return delivery success, or True when queued for a transaction commit."""
-    result = True
+    """Return whether delivery was scheduled. EmailLog records the final outcome."""
+    appointment_id = appointment.pk if appointment else None
+    context = context.copy()
     origin = getattr(settings, "SITE_URL", "") or _origin.get()
 
     def deliver():
-        nonlocal result
+        started = perf_counter()
         status = EmailLog.Status
         recipient = ''
         subject = error = ''
@@ -105,7 +126,12 @@ def send(kind, to, context, appointment=None, *, on_failure=None):
                 if kind != 'reset_otp':
                     data['logo_url'] = _logo_url(clinic)
                     message.attach_alternative(render_to_string(prefix + '.html', data), 'text/html')
-                if not message.send():
+                sending = perf_counter()
+                try:
+                    sent = message.send()
+                finally:
+                    logger.info("email %s send_ms=%.2f", kind, (perf_counter() - sending) * 1000)
+                if not sent:
                     raise RuntimeError('Mail backend returned zero deliveries')
                 outcome = status.SENT
             else:
@@ -115,27 +141,27 @@ def send(kind, to, context, appointment=None, *, on_failure=None):
             logger.warning('Email delivery failed for %s (%s)', kind, type(exc).__name__)
             if not recipient and to is not CLINIC:
                 outcome = status.SKIPPED
-        result = outcome == status.SENT
         try:
             with transaction.atomic():
                 EmailLog.objects.create(
                     kind=kind[:50], recipient=recipient[:254], subject=subject[:255],
-                    status=outcome, error=error, appointment=appointment,
+                    status=outcome, error=error, appointment_id=appointment_id,
                 )
         except Exception:
             logger.exception('Could not record email outcome for %s', kind)
-        if not result and on_failure:
+        logger.info("email %s total_ms=%.2f", kind, (perf_counter() - started) * 1000)
+        if outcome != status.SENT and on_failure:
             try:
                 on_failure()
             except Exception:
                 logger.exception('Could not clear notification timestamp for %s', kind)
 
     try:
-        transaction.on_commit(deliver, robust=True)
+        transaction.on_commit(lambda: _enqueue(deliver))
     except Exception:
         logger.exception('Cannot schedule %s', kind)
         return False
-    return result
+    return True
 
 
 def appointment_email(appointment, kind):

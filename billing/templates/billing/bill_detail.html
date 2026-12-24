@@ -43,7 +43,7 @@
                                 <div class="dc-muted small fw-semibold mb-1">Patient Name</div>
                                 <div class="fw-semibold">
                                     {% with display_name=visit.appointment.family_member.name|default:visit.patient.user.get_full_name|default:visit.patient.user.username %}
-                                        {{ display_name }}
+                                        {{ display_name }} · Case {{ visit.appointment.family_member.case_no|default:visit.patient.case_no }}
                                     {% endwith %}
                                 </div>
                             </div>

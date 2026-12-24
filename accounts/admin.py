@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from django.contrib.auth.models import Group, User
+from django.core.paginator import Paginator
 from django.db.models import Q
 from django.urls import reverse
 from django.utils.html import format_html, format_html_join
@@ -44,6 +45,18 @@ class PatientLoginStatusFilter(DropdownFilter):
 
 @admin.register(Patient)
 class PatientAdmin(ModelAdmin):
+    def changelist_view(self, request, extra_context=None):
+        params = request.GET.copy()
+        page = params.get('family_page')
+        params.pop('family_page', None)
+        request.GET = params
+        context = dict(extra_context or {})
+        admin = self.admin_site.get_model_admin(FamilyMember)
+        if admin.has_view_permission(request) and '_popup' not in params:
+            members, _ = admin.get_search_results(request, admin.get_queryset(request), params.get('q', ''))
+            context['relatives'] = Paginator(members.select_related('patient__user'), 12).get_page(page)
+        return super().changelist_view(request, context)
+
     list_display = ('case_number', 'full_name', 'phone', 'email', 'gender_display', 'login_state', 'created_short')
     search_fields = ('case_no', 'user__first_name', 'user__last_name', 'phone', 'user__email')
     list_filter = (PatientGenderFilter, PatientLoginStatusFilter, ('created_at', RangeDateFilter))
@@ -105,7 +118,7 @@ class PatientAdmin(ModelAdmin):
 @admin.register(FamilyMember)
 class FamilyMemberAdmin(ModelAdmin):
     list_display = ('case_no', 'name', 'relation', 'patient', 'phone', 'gender', 'created_at')
-    search_fields = ('case_no', 'name', 'phone', 'patient__user__first_name', 'patient__user__last_name')
+    search_fields = ('case_no', 'name', 'phone', 'patient__phone', 'patient__user__first_name', 'patient__user__last_name')
     list_filter = ('gender', 'relation', 'created_at')
     date_hierarchy = 'created_at'
     ordering = ('-created_at',)

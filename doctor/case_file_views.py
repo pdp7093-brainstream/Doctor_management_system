@@ -3,7 +3,7 @@ from functools import wraps
 
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Max, OuterRef, Q, Subquery, IntegerField, Value
+from django.db.models import Count, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -12,7 +12,7 @@ from django.views.decorators.cache import never_cache
 from django.utils import timezone
 from django.views.decorators.http import require_POST, require_http_methods
 
-from accounts.models import Patient
+from accounts.models import FamilyMember, Patient
 from appointment.models import PrescriptionItem, Visit
 from . import hashid as _hashid
 from .decorators import _redirect_unauthenticated_doctor, _redirect_without_member
@@ -50,9 +50,19 @@ def doctor_only_403(view_func):
     return wrapper
 
 
+def _visit_filter(patient):
+    if isinstance(patient, FamilyMember):
+        return {'appointment__family_member': patient}
+    return {'patient': patient, 'appointment__family_member__isnull': True}
+
+
+def _case_id(patient):
+    return ('f-' if isinstance(patient, FamilyMember) else '') + _hashid.encode_id(patient.pk)
+
+
 def _completed_visits_qs(patient):
     return (
-        Visit.objects.filter(patient=patient, prescription__isnull=False)
+        Visit.objects.filter(**_visit_filter(patient), prescription__isnull=False)
         .filter(Q(visted_status='completed') | Q(appointment__status='completed'))
     )
 
@@ -133,45 +143,35 @@ def _serialize_visit_for_case_file(visit, visit_no):
 def case_file_list(request):
     search = request.GET.get('search', '').strip()
 
-    completed_count_sq = (
-        Visit.objects.filter(patient=OuterRef('pk'), prescription__isnull=False)
-        .filter(Q(visted_status='completed') | Q(appointment__status='completed'))
-        .values('patient')
-        .annotate(c=Count('id'))
-        .values('c')[:1]
-    )
-    placed_count_sq = (
-        CaseFileEntry.objects.filter(
-            page__patient=OuterRef('pk'),
-            visit__prescription__isnull=False,
-        )
-        .filter(Q(visit__visted_status='completed') | Q(visit__appointment__status='completed'))
-        .values('page__patient')
-        .annotate(c=Count('id'))
-        .values('c')[:1]
-    )
-
-    patients = (
-        Patient.objects.select_related('user')
-        .exclude(user__innermember__isnull=False)
-        .annotate(
-            completed_visits_count=Coalesce(Subquery(completed_count_sq, output_field=IntegerField()), Value(0)),
-            placed_visits_count=Coalesce(Subquery(placed_count_sq, output_field=IntegerField()), Value(0)),
+    patients = []
+    for family in (False, True):
+        owner = 'family_member' if family else 'patient'
+        key = 'appointment__family_member' if family else 'patient'
+        visits = Visit.objects.filter(**{key: OuterRef('pk')}, prescription__isnull=False)
+        if not family:
+            visits = visits.filter(appointment__family_member__isnull=True)
+        completed = visits.filter(Q(visted_status='completed') | Q(appointment__status='completed'))
+        placed = CaseFileEntry.objects.filter(
+            **{'page__' + owner: OuterRef('pk')}, visit__prescription__isnull=False,
+        ).filter(Q(visit__visted_status='completed') | Q(visit__appointment__status='completed'))
+        if family:
+            people = FamilyMember.objects.select_related('patient__user').exclude(patient__user__innermember__isnull=False)
+            match = Q(name__icontains=search) | Q(patient__phone__icontains=search)
+        else:
+            people = Patient.objects.select_related('user').exclude(user__innermember__isnull=False)
+            match = Q(user__first_name__icontains=search) | Q(user__last_name__icontains=search) | Q(user__username__icontains=search)
+        if search:
+            people = people.filter(match | Q(case_no__icontains=search) | Q(phone__icontains=search))
+        for person in people.annotate(
+            completed_visits_count=Coalesce(Subquery(completed.order_by().values(key).annotate(c=Count('id')).values('c')), 0),
+            placed_visits_count=Coalesce(Subquery(placed.order_by().values('page__' + owner).annotate(c=Count('id')).values('c')), 0),
             pages_count=Count('case_file_pages', distinct=True),
             last_updated=Max('case_file_pages__updated_at'),
-        )
-        .order_by('user__first_name', 'user__last_name', 'id')
-    )
-
-    if search:
-        patients = patients.filter(
-            Q(case_no__icontains=search)
-            | Q(user__first_name__icontains=search)
-            | Q(user__last_name__icontains=search)
-            | Q(user__username__icontains=search)
-            | Q(phone__icontains=search)
-        )
-
+        ):
+            person.case_id = _case_id(person)
+            person.display_name = person.name if family else person.user.get_full_name() or person.user.username
+            patients.append(person)
+    patients.sort(key=lambda person: person.display_name.casefold())
     paginator = Paginator(patients, 12)
     page_obj = paginator.get_page(request.GET.get('page'))
 
@@ -185,13 +185,15 @@ def case_file_list(request):
     })
 
 
-def _case_patient(hid):
+def _case_patient(hid, lock=False):
+    family = hid.startswith('f-')
     try:
-        patient_id = _hashid.decode_hash(hid)
+        patient_id = _hashid.decode_hash(hid.removeprefix('f-'))
     except ValueError:
         raise Http404('Patient not found')
 
-    return get_object_or_404(Patient.objects.select_related('user'), pk=patient_id)
+    people = FamilyMember.objects.select_related('patient__user') if family else Patient.objects.select_related('user')
+    return get_object_or_404(people.select_for_update() if lock else people, pk=patient_id)
 
 
 def _ordered_visits(patient):
@@ -271,7 +273,7 @@ def _page_data(patient):
         result.append({
             'page_number': page.page_number,
             'visit_ids': [entry.visit_id for entry in entries],
-            'print_url': reverse('case_files:print_page', args=[_hashid.encode_id(patient.pk), page.page_number]),
+            'print_url': reverse('case_files:print_page', args=[_case_id(patient), page.page_number]),
             'changed': changed,
             'badge': 'Changed since last print' if changed else (
                 timezone.localtime(printed).strftime('Printed %d %b') if printed else ''
@@ -286,13 +288,13 @@ def _letterhead(patient):
     age = None
     if dob and dob <= today:
         age = today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
-    latest = Visit.objects.filter(patient=patient, appointment__family_member__isnull=True).order_by(
+    latest = Visit.objects.filter(**_visit_filter(patient)).order_by(
         '-appointment__appointment_date', '-appointment__time_slot', '-pk'
     ).values_list('weight_kg', flat=True).first()
     return {
         'patient': patient,
-        'patient_hid': _hashid.encode_id(patient.pk),
-        'patient_name': patient.user.get_full_name() or patient.user.username,
+        'patient_hid': _case_id(patient),
+        'patient_name': patient.name if isinstance(patient, FamilyMember) else patient.user.get_full_name() or patient.user.username,
         'print_date': today,
         'age': age,
         'weight': latest,
@@ -343,7 +345,7 @@ def case_file_builder(request, hid):
         'active_page_number': active_page_number,
         'initial_boxes': initial_boxes,
         'pages_json': pages_data,
-        'save_url': reverse('case_files:save', args=[_hashid.encode_id(patient.id)]),
+        'save_url': reverse('case_files:save', args=[_case_id(patient)]),
     })
 
 
@@ -354,11 +356,6 @@ def case_file_builder(request, hid):
 def case_file_save(request, hid):
     def error(message):
         return JsonResponse({'success': False, 'error': message}, status=400)
-
-    try:
-        patient_id = _hashid.decode_hash(hid)
-    except Exception:
-        return JsonResponse({'success': False, 'error': 'Patient not found.'}, status=404)
 
     try:
         payload = json.loads(request.body)
@@ -380,7 +377,7 @@ def case_file_save(request, hid):
         return error('Invalid page or visit ID.')
 
     # Serialize changes even when there is no page yet to lock.
-    patient = get_object_or_404(Patient.objects.select_for_update(), pk=patient_id)
+    patient = _case_patient(hid, lock=True)
     pages = patient.case_file_pages
     if number is None:
         number = (pages.aggregate(last=Max('page_number'))['last'] or 0) + 1

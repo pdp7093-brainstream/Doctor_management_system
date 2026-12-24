@@ -1,5 +1,6 @@
 # expenses/views.py
 import logging
+from datetime import date, timedelta
 
 from django.views import View
 from django.shortcuts import render, redirect
@@ -135,7 +136,7 @@ class AddExpenseView(LoginRequiredMixin, ExpenseAccessMixin, View):
 
         categories = ExpenseCategory.objects.filter(is_active=True).order_by('name')
 
-        context = {'categories': categories}
+        context = {'categories': categories, 'methods': Expense.PaymentMethod.choices}
 
         return render(request,'expenses/add_expense.html',context)
 
@@ -169,6 +170,7 @@ class AddExpenseView(LoginRequiredMixin, ExpenseAccessMixin, View):
                 category=category,
                 amount=amount,
                 expense_date=expense_date,
+                paid_via=Expense.PaymentMethod(request.POST['paid_via']) if request.POST.get('paid_via') else '',
                 notes=notes,
                 attachment=attachment,
                 created_by=request.user,
@@ -261,14 +263,19 @@ class ExpenseListView(LoginRequiredMixin,ExpenseAccessMixin,View):
 
         member = request.user.innermember
 
-        # Doctor → all expenses
-        if member.role == 'doctor':
-
-            expenses = Expense.objects.select_related('category','created_by').filter(is_archived=False).order_by('-created_at')
-
-        # Biller → only own expenses
-        else:
-            expenses = Expense.objects.select_related('category','created_by').filter(created_by=request.user, is_archived=False).order_by('-created_at')
+        today = timezone.localdate()
+        current = today.replace(day=1)
+        try:
+            month = date.fromisoformat(request.GET.get('month', '') + '-01')
+            if not 1 < month.year < 9999:
+                month = current
+        except ValueError:
+            month = current
+        previous = (month - timedelta(days=1)).replace(day=1)
+        following = (month + timedelta(days=31)).replace(day=1)
+        expenses = Expense.objects.filter(is_archived=False)
+        if member.role != 'doctor':
+            expenses = expenses.filter(created_by=request.user)
 
         search = request.GET.get('search', '').strip()
         status = request.GET.get('status', '').strip()
@@ -281,17 +288,37 @@ class ExpenseListView(LoginRequiredMixin,ExpenseAccessMixin,View):
             expenses = expenses.filter(status=status)
         if category:
             expenses = expenses.filter(category__name=category)
-        from_date = parse_date(from_value) if from_value else None
-        to_date = parse_date(to_value) if to_value else None
-        if from_date:
-            expenses = expenses.filter(expense_date__gte=from_date)
-        if to_date:
-            expenses = expenses.filter(expense_date__lte=to_date)
+        prior_total = expenses.filter(expense_date__gte=previous, expense_date__lt=month).aggregate(
+            total=Sum('amount', default=0)
+        )['total']
+        expenses = expenses.filter(expense_date__gte=month, expense_date__lt=following)
+        for value, lookup in [(from_value, 'expense_date__gte'), (to_value, 'expense_date__lte')]:
+            try:
+                boundary = parse_date(value)
+            except ValueError:
+                boundary = None
+            if boundary:
+                expenses = expenses.filter(**{lookup: boundary})
 
-        filtered_total = expenses.aggregate(total=Sum('amount'))['total'] or 0
-        page_obj = Paginator(expenses, 20).get_page(request.GET.get('page'))
+        totals = expenses.aggregate(
+            total=Sum('amount', default=0),
+            today=Sum('amount', filter=Q(expense_date=today), default=0),
+        )
+        filtered_total = totals['total']
+        top = expenses.values('category__name').annotate(total=Sum('amount')).order_by('-total', 'category__name').first()
+        rows = expenses.select_related('category', 'created_by').order_by('-expense_date', '-pk')
+        page_obj = Paginator(rows, 20).get_page(request.GET.get('page'))
 
         context = {
+            'month': month,
+            'is_current': month == current,
+            'previous': previous.isoformat()[:7],
+            'following': following.isoformat()[:7],
+            'last_day': following - timedelta(days=1),
+            'today': today,
+            'today_total': totals['today'],
+            'top': top,
+            'change': (filtered_total - prior_total) * 100 / prior_total if prior_total else None,
             'expenses': page_obj,
             'page_obj': page_obj,
             'expense_count': page_obj.paginator.count,
@@ -375,7 +402,8 @@ class EditExpenseView(LoginRequiredMixin, ExpenseAccessMixin, View):
 
         context = {
             'expense': expense,
-            'categories': categories
+            'categories': categories,
+            'methods': Expense.PaymentMethod.choices,
         }
         return render(request, 'expenses/edit_expense.html', context)
 
@@ -407,6 +435,8 @@ class EditExpenseView(LoginRequiredMixin, ExpenseAccessMixin, View):
             expense.category = ExpenseCategory.objects.get(id=category_id)
             expense.amount = request.POST.get('amount')
             expense.expense_date = request.POST.get('expense_date')
+            if 'paid_via' in request.POST:
+                expense.paid_via = Expense.PaymentMethod(request.POST['paid_via']) if request.POST['paid_via'] else ''
             expense.notes = request.POST.get('notes')
             
             attachment = request.FILES.get('attachment')

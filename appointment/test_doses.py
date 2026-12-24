@@ -83,6 +83,29 @@ class DoseWorkflowTests(TestCase):
         self.assertEqual(BillItem.objects.get().quantity, qty)
         self.assertEqual(self.variant.stock, 50 - qty)
 
+    def test_family_case_and_prints(self):
+        from accounts.models import FamilyMember
+        member = FamilyMember.objects.create(patient=self.visit.patient, name='Renu Shah', relation='Sister')
+        appointment = self.visit.appointment
+        appointment.family_member = member
+        appointment.save()
+        self.prescribe()
+        hid = 'f-' + encode_id(member.pk)
+        listing = self.client.get(reverse('case_files:list'), {'search': member.case_no})
+        self.assertContains(listing, member.name)
+        self.assertContains(listing, 'Family of')
+        self.assertEqual(listing.context['patients'][0].completed_visits_count, 1)
+        payload = {'visit_ids': [self.visit.pk]}
+        for key, status in [(encode_id(member.patient_id), 400), (hid, 200)]:
+            result = self.client.post(reverse('case_files:save', args=[key]), payload, content_type='application/json')
+            self.assertEqual(result.status_code, status)
+        for route, key in [('appointment:print_prescription', encode_id(self.visit.pk)),
+                           ('billing:print_bill', encode_id(self.visit.pk)), ('case_files:builder', hid),
+                           ('case_files:print_all', hid)]:
+            response = self.client.get(reverse(route, args=[key]))
+            self.assertContains(response, member.name)
+            self.assertContains(response, member.case_no)
+
     def test_bill_stock_and_both_prints(self):
         self.prescribe()
         self.assert_dispensed(2)

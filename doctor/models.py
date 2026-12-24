@@ -64,9 +64,9 @@ class DoctorLeave(models.Model):
     def __str__(self):
         return f"{self.doctor.user.first_name} - {self.date} ({self.get_leave_type_display()})"
 
-    def covers_time_slot(self, time_slot):
+    def covers_time_slot(self, time_slot, *, clinic=None):
         from clinic.models import ClinicSettings
-        clinic = ClinicSettings.get()
+        clinic = clinic or ClinicSettings.get()
         if self.leave_type == 'full_day':
             return True
         if self.leave_type == 'first_half' and clinic.lunch_start and time_slot < clinic.lunch_start:
@@ -113,7 +113,12 @@ def _delete_user_with_inner_member(sender, instance, **kwargs):
 
 class CaseFilePage(models.Model):
     patient = models.ForeignKey(
-        'accounts.Patient',
+        'accounts.Patient', null=True, blank=True,
+        on_delete=models.CASCADE,
+        related_name='case_file_pages',
+    )
+    family_member = models.ForeignKey(
+        'accounts.FamilyMember', null=True, blank=True,
         on_delete=models.CASCADE,
         related_name='case_file_pages',
     )
@@ -130,7 +135,12 @@ class CaseFilePage(models.Model):
     last_printed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        unique_together = ('patient', 'page_number')
+        unique_together = [('patient', 'page_number'), ('family_member', 'page_number')]
+        constraints = [models.CheckConstraint(
+            condition=models.Q(patient__isnull=False, family_member__isnull=True)
+            | models.Q(patient__isnull=True, family_member__isnull=False),
+            name='case_file_one_person',
+        )]
         ordering = ['page_number']
 
     def __str__(self):

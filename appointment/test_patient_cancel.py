@@ -19,6 +19,7 @@ from .views import get_available_slots
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class PatientCancelTests(TestCase):
     def setUp(self):
+        self.enterContext(patch('notifications.emails._enqueue', side_effect=lambda deliver: deliver()))
         clinic = ClinicSettings.get()
         clinic.phone = '1234567890'
         clinic.email = 'clinic@example.com'

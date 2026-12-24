@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from django.contrib.auth.models import User
 from django.core import mail
 from django.db import transaction
-from django.test import TestCase, RequestFactory, override_settings
+from django.test import TestCase, TransactionTestCase, RequestFactory, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -25,6 +25,7 @@ from .models import EmailLog
                    PASSWORD_HASHERS=['django.contrib.auth.hashers.MD5PasswordHasher'])
 class NotificationTests(TestCase):
     def setUp(self):
+        self.enterContext(patch('notifications.emails._enqueue', side_effect=lambda deliver: deliver()))
         clinic = ClinicSettings.get()
         clinic.email = 'desk@example.com'
         clinic.clinic_name = 'Demo'
@@ -249,3 +250,40 @@ class NotificationTests(TestCase):
         self.assertFalse(log_admin.has_add_permission(request))
         self.assertFalse(log_admin.has_change_permission(request))
         self.assertFalse(log_admin.has_delete_permission(request))
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class EmailWorkerTests(TransactionTestCase):
+    def test_commit_submits_to_worker_and_closes_connections(self):
+        from threading import get_ident
+        from django.db import connections
+        from . import emails
+
+        ClinicSettings.get()
+        caller = get_ident()
+        submit = emails._executor.submit
+        futures = []
+        closed = []
+
+        def schedule(*args):
+            futures.append(submit(*args))
+
+        def close_worker():
+            close_all()
+            closed.append(get_ident())
+
+        close_all = connections.close_all
+        with patch.object(emails._executor, 'submit', side_effect=schedule), patch.object(
+            connections, 'close_all', side_effect=close_worker
+        ):
+            with transaction.atomic():
+                send('booking_requested', 'patient@example.org', {})
+                self.assertFalse(futures)
+            futures[0].result(timeout=5)
+            self.assertEqual(EmailLog.objects.get().status, 'sent')
+            with patch('notifications.emails.EmailMultiAlternatives.send', side_effect=SMTPException('offline')):
+                send('booking_requested', 'patient@example.org', {})
+                futures[1].result(timeout=5)
+            self.assertTrue(EmailLog.objects.filter(status='failed', error__contains='offline').exists())
+        self.assertEqual(len(closed), 2)
+        self.assertNotIn(caller, closed)

@@ -157,11 +157,7 @@
                     <tr class="patient-row{% if not p.phone and not p.gender %} no-meta{% endif %}">
                         <td class="col-index">{{ page_obj.start_index|add:forloop.counter0 }}</td>
                         <td class="case-no-cell" data-label="Case No.">
-                            <button type="button" class="{% if p.type == 'family' %}case-no-edit {% else %}case-no-plain {% endif %}{% if not p.case_no %}is-empty{% endif %}"{% if p.type == 'family' %} data-url="{% url 'doctor:update_case_no' p.type p.id|hid %}" aria-label="Edit case number"{% else %} aria-label="Case number is assigned automatically"{% endif %}>
-                                <span class="case-no-value" {% if not p.case_no %}hidden{% endif %}>{% if p.case_no %}{{ p.case_no }}{% else %}—{% endif %}</span>
-                                {% if not p.case_no and p.type == 'family' %}<span class="case-no-add">+ Add</span>{% endif %}
-                                {% if p.type == 'family' %}<i class="bi bi-pencil" aria-hidden="true" {% if not p.case_no %}hidden{% endif %}></i>{% endif %}
-                            </button>
+                            <span class="case-no-plain"><span class="case-no-value">{{ p.case_no }}</span></span>
                         </td>
                         <td class="col-patient-name" data-label="Name">
                             <div class="dc-person">
@@ -180,7 +176,7 @@
                                         {% endif %}
                                     </div>
                                     <div class="dc-sub">
-                                        {% if p.type == 'family' %}Family member{% else %}Patient{% endif %}
+                                        {% if p.type == 'family' %}Family of {{ p.family_of }}{% else %}Patient{% endif %}
                                         {% if p.type == 'main' %}
                                             <span class="login-badge-desktop desktop-only">
                                                 {% if p.login_status == 'active' %}<span class="badge bg-success">Active</span>

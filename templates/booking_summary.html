@@ -1,0 +1,12 @@
+<dl class="bk-details">
+  <div><dt>Patient</dt><dd id="bkPatient">{{ receipt.family_member.name|default:myself }}</dd></div>
+  <div><dt>Email</dt><dd>{{ user.email|default:'—' }}</dd></div>
+  <div><dt>Date</dt><dd id="bkDate">{{ receipt.appointment_date|date:"D, d M Y"|default:'—' }}</dd></div>
+  <div><dt>Time</dt><dd id="bkTime">{{ receipt.time_slot|time:"g:i A"|default:'—' }}</dd></div>
+  <div><dt>Doctor</dt><dd>{% if doctor.user.get_full_name %}Dr {{ doctor.user.get_full_name }}{% else %}{{ clinic.doctor_name|default:'Clinic doctor' }}{% endif %}</dd></div>
+  <div><dt>Consultation fee</dt><dd>₹{{ clinic.default_consultation_fee|default:200|floatformat:"-2" }}</dd></div>
+</dl>
+<div class="bk-location">
+  <div><i class="bi bi-geo-alt"></i><span>{{ clinic.address|default:clinic.clinic_name }}{% if clinic.city %}, {{ clinic.city }}{% endif %}{% if clinic.state %}, {{ clinic.state }}{% endif %}{% if clinic.pincode %} {{ clinic.pincode }}{% endif %}</span></div>
+  <div><i class="bi bi-clock"></i>{{ clinic.start_time|time:"g:i A" }} – {{ clinic.end_time|time:"g:i A" }}</div>
+</div>

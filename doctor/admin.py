@@ -68,7 +68,7 @@ def dashboard_callback(request, context):
         {
             'time': item.time_slot.strftime('%I:%M %p'),
             'patient': item.family_member.name if item.family_member else (item.patient.user.get_full_name() or item.patient.user.email or 'Patient'),
-            'case_no': item.patient.case_no,
+            'case_no': (item.family_member or item.patient).case_no,
             'status': item.get_status_display(),
             'status_class': {
                 'pending': 'bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300',

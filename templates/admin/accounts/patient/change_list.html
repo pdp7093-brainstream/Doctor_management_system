@@ -1,0 +1,18 @@
+{% extends "admin/change_list.html" %}
+{% block result_list %}
+    {% if relatives %}
+        <section class="mb-4 rounded-default border border-base-200 p-4 dark:border-base-700">
+            <h2 class="font-semibold">Family members</h2>
+            {% for member in relatives %}
+                <div class="flex flex-wrap gap-3 py-2">
+                    <a class="text-primary-600" href="{% url 'admin:accounts_familymember_change' member.pk %}">{{ member.case_no }} · {{ member.name }}</a>
+                    <span>Family of {{ member.get_patient_name }}</span>
+                    <span>{{ member.phone|default:member.patient.phone|default:"" }}</span>
+                </div>
+            {% endfor %}
+            {% if relatives.has_previous %}<a href="{% querystring family_page=relatives.previous_page_number %}">Previous families</a>{% endif %}
+            {% if relatives.has_next %}<a href="{% querystring family_page=relatives.next_page_number %}">More families</a>{% endif %}
+        </section>
+    {% endif %}
+    {{ block.super }}
+{% endblock %}

@@ -14,10 +14,10 @@ def panel_users(kind):
 @transaction.atomic
 def notify(kind, recipients, title, body, url, important=False, dedupe_key=None, appointment=None):
     values = dict(kind=kind, title=title, body=body, url=url, is_important=important, appointment=appointment)
+    if not dedupe_key:
+        Notification.objects.bulk_create([Notification(recipient=user, **values) for user in recipients])
+        return
     for user in recipients:
-        if not dedupe_key:
-            Notification.objects.create(recipient=user, **values)
-            continue
         item, created = Notification.objects.select_for_update().get_or_create(
             recipient=user, dedupe_key=dedupe_key, resolved_at=None, defaults=values,
         )

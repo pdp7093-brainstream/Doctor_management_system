@@ -8,6 +8,7 @@
 - Never commit `staticfiles/`, `settings.py`, `.env`, `*.xlsx`, or `*.csv`.
 
 Add to AGENTS.md under a "Design standard" heading (keep existing content):
+## Design standard
 - Every UI change must look elegant and professional and match the Hitshree
   Ayurvedic vibe: brand green #015315, accent #FD6801 only for primary/active,
   Cormorant Garamond headings, Roboto/Inter body, soft shadows, 14–16px radius,

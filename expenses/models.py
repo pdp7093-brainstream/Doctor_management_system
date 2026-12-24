@@ -41,6 +41,16 @@ class Expense(models.Model):
 
     expense_date = models.DateField()
 
+    class PaymentMethod(models.TextChoices):
+        CASH = 'cash', 'Cash'
+        UPI = 'upi', 'UPI'
+        CARD = 'card', 'Card'
+        BANK = 'bank', 'Bank transfer'
+        CHEQUE = 'cheque', 'Cheque'
+        OTHER = 'other', 'Other'
+
+    paid_via = models.CharField(max_length=12, choices=PaymentMethod.choices, blank=True, default='')
+
     notes = models.TextField(
         blank=True,
         null=True

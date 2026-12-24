@@ -4,7 +4,32 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 from appointment.upload_paths import patient_profile_picture_upload_path
 
-class Patient(models.Model):
+class CaseNumberMixin:
+    def save(self, *args, **kwargs):
+        if isinstance(self, Patient) and self.case_no:
+            with transaction.atomic():
+                CaseNumberSequence.objects.select_for_update().get(pk=1)
+                if FamilyMember.objects.filter(case_no__iexact=self.case_no).exists():
+                    raise ValueError("Case number already assigned to a family member.")
+                return super().save(*args, **kwargs)
+        if isinstance(self, FamilyMember) and not self._state.adding:
+            self.case_no = type(self).objects.values_list('case_no', flat=True).get(pk=self.pk)
+            return super().save(*args, **kwargs)
+
+        with transaction.atomic():
+            sequence = CaseNumberSequence.objects.select_for_update().get(pk=1)
+            while True:
+                sequence.last_number += 1
+                number = f"{sequence.prefix}{sequence.last_number:0{sequence.number_width}d}"
+                if not any(model.objects.filter(case_no__iexact=number).exists()
+                           for model in (Patient, FamilyMember)):
+                    break
+            sequence.save(update_fields=['last_number'])
+            self.case_no = number
+            return super().save(*args, **kwargs)
+
+
+class Patient(CaseNumberMixin, models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     phone = models.CharField(max_length=15, unique=True, db_index=True, blank=True, null=True)
     address = models.TextField(blank=True, null=True)
@@ -22,19 +47,6 @@ class Patient(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     invite_sent_at = models.DateTimeField(null=True, blank=True)
     case_no = models.CharField("Case No.", max_length=50, blank=True, default="", db_index=True)
-
-    def save(self, *args, **kwargs):
-        if not self.case_no:
-            with transaction.atomic():
-                sequence = CaseNumberSequence.objects.select_for_update().get(pk=1)
-                sequence.last_number += 1
-                sequence.save(update_fields=['last_number'])
-                self.case_no = f"{sequence.prefix}{sequence.last_number:0{sequence.number_width}d}"
-                update_fields = kwargs.get('update_fields')
-                if update_fields is not None:
-                    kwargs['update_fields'] = set(update_fields) | {'case_no'}
-                return super().save(*args, **kwargs)
-        return super().save(*args, **kwargs)
 
     @property
     def login_status(self):
@@ -63,7 +75,7 @@ class CaseNumberSequence(models.Model):
         db_table = 'accounts_casenumbersequence'
 
 
-class FamilyMember(models.Model):
+class FamilyMember(CaseNumberMixin, models.Model):
     GENDER_CHOICES = [
         ('male', 'Male'),('female', 'Female'),('other', 'Other'),
     ]
@@ -83,6 +95,7 @@ class FamilyMember(models.Model):
     case_no = models.CharField("Case No.", max_length=50, blank=True, default="", db_index=True)
 
     class Meta:
+        constraints = [models.UniqueConstraint(fields=['case_no'], name='accounts_family_case_no_uniq')]
         unique_together = ('patient', 'name', 'relation')
         db_table = 'accounts_familymember'
         verbose_name = 'Family Member'

@@ -3,6 +3,9 @@
 {% load static %}
 {% block title %}Expenses List{% endblock %}
 {% block page_title %}Expenses{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'assets/css/expense-list.css' %}?v=3">
+{% endblock %}
 {% block content %}
 
 <style>
@@ -29,23 +32,63 @@
     <!-- Page Header -->
     <div class="page-head">
         <div>
-            <h2 class="page-title">All Expenses</h2>
-            <p class="page-subtitle">Overview and tracking of all clinic expenditures.</p>
+            <h2 class="page-title">Clinic expenses</h2>
+            <p class="page-subtitle">Track spending for {{ month|date:"F Y" }}.</p>
         </div>
         <a href="{% url 'expenses:add_expense' %}" class="btn-page btn-page-primary">
             <i class="bi bi-plus-lg"></i> Record New Expense
         </a>
     </div>
 
+    <div class="dashboard-stats expense-stats">
+        <div class="dashboard-stat-item">
+            <div class="stat-card">
+                <div class="stat-content">
+                    <div class="stat-label">{% if is_current %}This month{% else %}{{ month|date:"M Y" }}{% endif %} total</div>
+                    <div class="stat-number">₹{{ filtered_total|floatformat:"-2" }}</div>
+                    <small>{% if change != None %}{% if change > 0 %}+{% endif %}{{ change|floatformat:1 }}% vs last month{% else %}No spend last month{% endif %}</small>
+                </div>
+                <div class="stat-icon"><i class="bi bi-wallet2"></i></div>
+            </div>
+        </div>
+        <div class="dashboard-stat-item">
+            <div class="stat-card">
+                <div class="stat-content">
+                    <div class="stat-label">Today</div>
+                    <div class="stat-number">{% if is_current %}₹{{ today_total|floatformat:"-2" }}{% else %}—{% endif %}</div>
+                    <small>{% if is_current %}{{ today|date:"d M Y" }}{% else %}Outside selected month{% endif %}</small>
+                </div>
+                <div class="stat-icon"><i class="bi bi-calendar-event"></i></div>
+            </div>
+        </div>
+        <div class="dashboard-stat-item">
+            <div class="stat-card">
+                <div class="stat-content">
+                    <div class="stat-label">Top category</div>
+                    <div class="stat-number">{{ top.category__name|default:"—" }}</div>
+                    <small>{% if top %}₹{{ top.total|floatformat:"-2" }} · {% endif %}{{ month|date:"M Y" }}</small>
+                </div>
+                <div class="stat-icon"><i class="bi bi-tags"></i></div>
+            </div>
+        </div>
+    </div>
+
     <div class="dc-card mb-4">
-        <div class="dc-card-header">
-            <h3 class="dc-card-title"><i class="bi bi-wallet2"></i> Expenses <span class="dc-count">{{ expense_count }} total</span></h3>
-            <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+        <div class="dc-card-header expense-header">
+            <div class="expense-heading">
+                <h3 class="dc-card-title">Expenses <span class="dc-count">· {{ expense_count }} total</span></h3>
+                <nav class="expense-month" aria-label="Expense month">
+                    <a aria-label="Previous month" href="{% querystring month=previous page=None from=None to=None %}"><i class="bi bi-chevron-left"></i></a>
+                    {{ month|date:"M Y" }}
+                    <a aria-label="Next month" href="{% querystring month=following page=None from=None to=None %}"><i class="bi bi-chevron-right"></i></a>
+                </nav>
+            </div>
+            <div class="expense-tools">
                 <div class="dc-search">
                     <i class="bi bi-search"></i>
-                    <input type="text" class="form-control" id="searchInput" value="{{ search }}" placeholder="Search expenses by title or category...">
+                    <input type="text" class="form-control" id="searchInput" value="{{ search }}" aria-label="Search by title or category" placeholder="Search expenses">
                 </div>
-                <div class="d-flex gap-2">
+                <div class="expense-buttons">
                     <div class="medicine-filter-container">
                         <button class="btn-clear" type="button" id="filterToggleBtn" aria-expanded="false" aria-controls="filterPanel">
                             <i class="bi bi-funnel"></i> Filter<span id="filterCount"></span>
@@ -70,9 +113,9 @@
                             </div>
                             <div class="row g-2 mb-3">
                                 <div class="col-6"><label class="form-label small fw-semibold text-muted mb-1" for="filterFrom">From</label>
-                                    <input type="date" class="form-control form-control-sm" id="filterFrom" value="{{ from_date }}"></div>
+                                    <input type="date" min="{{ month|date:'Y-m-d' }}" max="{{ last_day|date:'Y-m-d' }}" class="form-control form-control-sm" id="filterFrom" value="{{ from_date }}"></div>
                                 <div class="col-6"><label class="form-label small fw-semibold text-muted mb-1" for="filterTo">To</label>
-                                    <input type="date" class="form-control form-control-sm" id="filterTo" value="{{ to_date }}"></div>
+                                    <input type="date" min="{{ month|date:'Y-m-d' }}" max="{{ last_day|date:'Y-m-d' }}" class="form-control form-control-sm" id="filterTo" value="{{ to_date }}"></div>
                             </div>
                             <div class="d-flex justify-content-end gap-2">
                                 <button type="button" class="btn-clear" id="filterResetBtn">Clear</button>
@@ -87,39 +130,31 @@
             </div>
         </div>
         <div class="dc-table-wrap{% if not expenses %} d-none{% endif %}">
-            <table class="table table-hover dc-table table-cards" style="min-width:900px;">
+            <table class="table table-hover dc-table table-cards">
                 <thead>
                     <tr>
                         <th>Date</th>
-                        <th>Expense Title</th>
+                        <th>Title</th>
                         <th>Category</th>
+                        <th>Paid via</th>
                         <th class="text-end">Amount</th>
-                        <th>Status</th>
                         <th class="col-actions text-end">Actions</th>
                     </tr>
                 </thead>
                 <tbody id="tableBody">
                     {% for expense in expenses %}
                     <tr class="expense-row" data-search="{{ expense.title|lower }} {{ expense.category.name|lower }}" data-status="{{ expense.status }}" data-category="{{ expense.category.name }}" data-date="{{ expense.expense_date|date:'Y-m-d' }}">
-                        <td class="dc-mono expense-date-cell" data-label="Date"><span class="expense-mobile-date mobile-only">{{ expense.expense_date|date:"d M Y" }}</span><span class="desktop-only">{{ expense.expense_date|date:"d M Y" }}</span></td>
-                        <td class="expense-title-cell" data-label="Expense Title">
-                            <div class="expense-mobile-titleline mobile-only"><span class="dc-name">{{ expense.title }}</span>{% if expense.status == 'approved' %}<span class="dc-badge green">Approved</span>{% elif expense.status == 'pending' %}<span class="dc-badge peach">Pending</span>{% else %}<span class="dc-badge red">Rejected</span>{% endif %}</div>
-                            <span class="dc-name expense-desktop-title desktop-only">{{ expense.title }}</span>
+                        <td class="dc-mono expense-date-cell" data-label="Date">{{ expense.expense_date|date:"d M Y" }}</td>
+                        <td class="expense-title-cell" data-label="Title">
+                            <span class="dc-name">{{ expense.title }}</span>
+                            {% if expense.status != 'approved' %}<span class="dc-badge {% if expense.status == 'pending' %}peach{% else %}red{% endif %}">{{ expense.get_status_display }}</span>{% endif %}
                             {% if expense.attachment %}
                                 <div><span class="dc-badge grey mt-1"><i class="bi bi-paperclip"></i> Attached</span></div>
                             {% endif %}
                         </td>
                         <td data-label="Category"><span class="dc-badge grey">{{ expense.category.name }}</span></td>
-                        <td class="text-end dc-mono expense-amount-cell" data-label="Amount">₹{{ expense.amount }}</td>
-                        <td class="desktop-only" data-label="Status">
-                            {% if expense.status == 'approved' %}
-                            <span class="dc-badge green">Approved</span>
-                            {% elif expense.status == 'pending' %}
-                            <span class="dc-badge peach">Pending</span>
-                            {% else %}
-                            <span class="dc-badge red">Rejected</span>
-                            {% endif %}
-                        </td>
+                        <td data-label="Paid via">{{ expense.get_paid_via_display|default:"—" }}</td>
+                        <td class="text-end dc-mono fw-bold expense-amount-cell" data-label="Amount">₹{{ expense.amount|floatformat:2 }}</td>
                         <td class="col-actions text-end expense-actions-cell" data-label="Actions">
                             <div class="action-btns">
                                 {% if request.user.innermember.role == 'doctor' or expense.status == 'pending' and request.user == expense.created_by %}
@@ -146,15 +181,22 @@
                     </tr>
                     {% endfor %}
                 </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="4" class="text-end fw-bold">Total</td>
+                        <td class="text-end dc-mono fw-bold">₹{{ filtered_total|floatformat:2 }}</td>
+                        <td></td>
+                    </tr>
+                </tfoot>
             </table>
         </div>
         {% include "partials/pagination.html" with page_obj=page_obj label="expenses" %}
         {% if not expenses %}
         <div class="dc-empty dashboard-list-empty-state">
             <i class="bi bi-wallet2"></i>
-            <p class="dc-empty-text">No expenses recorded yet.</p>
+            <p class="dc-empty-text">No expenses {% if search or selected_status or selected_category or from_date or to_date %}match your filters in{% else %}recorded in{% endif %} {{ month|date:"F Y" }}.</p>
             <a href="{% url 'expenses:add_expense' %}" class="btn-page btn-page-primary">
-                <i class="bi bi-plus-lg"></i> Record First Expense
+                <i class="bi bi-plus-lg"></i> Record Expense
             </a>
         </div>
         {% endif %}

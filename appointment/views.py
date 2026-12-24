@@ -1,4 +1,5 @@
 import logging
+from time import perf_counter
 import json
 import re
 from datetime import datetime, time, timedelta
@@ -287,8 +288,8 @@ def search_patients(request):
         return JsonResponse({'error': 'Search error. Please try again.'}, status=500)
 
 
-def generate_slots(selected_date=None):
-    clinic = ClinicSettings.get()
+def generate_slots(selected_date=None, *, clinic=None):
+    clinic = clinic or ClinicSettings.get()
     start_time    = clinic.start_time
     end_time      = clinic.end_time
     lunch_start   = clinic.lunch_start
@@ -311,58 +312,46 @@ def generate_slots(selected_date=None):
     return slots
 
 
-def get_available_slots(selected_date, doctor):
-    clinic = ClinicSettings.get()
-    today = timezone.localdate()
-
-    if selected_date < today or selected_date > today + timedelta(days=30):
-        return []
-
-    day_map = {
-        0: 'mon', 1: 'tue', 2: 'wed', 3: 'thu',
-        4: 'fri', 5: 'sat', 6: 'sun',
-    }
-    selected_day = day_map[selected_date.weekday()]
-    if not clinic.is_working_day(selected_day):
-        return []
-
-    start_time = clinic.start_time
-    end_time = clinic.end_time
-    lunch_start = clinic.lunch_start
-    lunch_end = clinic.lunch_end
-    interval = clinic.slot_duration
-
-    slots = []
-    current = datetime.combine(datetime.today(), start_time)
-    end_dt = datetime.combine(datetime.today(), end_time)
-
-    while current < end_dt:
-        current_time = current.time()
-        if lunch_start and lunch_end and lunch_start <= current_time < lunch_end:
-            current += timedelta(minutes=interval)
-            continue
-        slots.append(current_time)
-        current += timedelta(minutes=interval)
-
+def _booking_days(start, count, doctor, clinic, slots):
+    """Use the same availability rules for the strip, slot API and final POST."""
     from doctor.models import DoctorLeave
-    if doctor:
-        leave = DoctorLeave.objects.filter(doctor=doctor, date=selected_date).first()
-        if leave:
-            slots = [slot for slot in slots if not leave.covers_time_slot(slot)]
-
-    booked_slots = Appointment.booked_slots().filter(
-        appointment_date=selected_date,
-        doctor=doctor,
-        is_archived=False
-    ).values_list('time_slot', flat=True)
-    booked_slots = {slot.strftime("%H:%M") for slot in booked_slots}
 
     now = timezone.localtime()
-    return [
-        slot for slot in slots
-        if not (selected_date == now.date() and slot <= now.time())
-        and slot.strftime("%H:%M") not in booked_slots
-    ]
+    dates = (start, start + timedelta(days=count - 1))
+    leaves = {leave.date: leave for leave in DoctorLeave.objects.filter(
+        doctor=doctor, date__range=dates
+    )}
+    booked = set(Appointment.booked_slots().filter(
+        appointment_date__range=dates, doctor=doctor, is_archived=False,
+    ).values_list('appointment_date', 'time_slot'))
+    weekdays = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
+    for offset in range(count):
+        day = start + timedelta(days=offset)
+        reason = ''
+        available = []
+        leave = leaves.get(day)
+        if not clinic.is_working_day(weekdays[day.weekday()]):
+            reason = 'Clinic closed'
+        elif leave and leave.leave_type == 'full_day':
+            reason = 'Doctor on leave'
+        else:
+            available = [
+                slot for slot in slots
+                if not (day == now.date() and slot <= now.time())
+                and (day, slot) not in booked
+                and not (leave and leave.covers_time_slot(slot, clinic=clinic))
+            ]
+            if not available:
+                reason = 'No slots left today' if day == now.date() else 'Fully booked'
+        yield {'date': day, 'reason': reason, 'slots': available}
+
+
+def get_available_slots(selected_date, doctor, *, clinic=None):
+    today = timezone.localdate()
+    if selected_date < today or selected_date > today + timedelta(days=30):
+        return []
+    clinic = clinic or ClinicSettings.get()
+    return next(_booking_days(selected_date, 1, doctor, clinic, generate_slots(clinic=clinic)))['slots']
 
 
 def get_slots(request):
@@ -406,7 +395,7 @@ def get_slots(request):
         })
 
     doctor = get_default_doctor()
-    filtered_slots = [slot.strftime("%I:%M %p") for slot in get_available_slots(selected_date, doctor)]
+    filtered_slots = [slot.strftime("%I:%M %p") for slot in get_available_slots(selected_date, doctor, clinic=clinic)]
     return JsonResponse({'slots': filtered_slots})
 
 @login_required
@@ -843,19 +832,35 @@ class Book_appointment(View):
 
     def get(self, request):
 
-        try:
-            patient = request.user.patient
-            family_members = FamilyMember.objects.filter(patient=patient)
-        except Patient.DoesNotExist:
-            family_members = []
-
-
+        clinic = ClinicSettings.get()
+        receipt_id = request.session.pop('booking_receipt', None)
+        receipt = None
+        if receipt_id:
+            receipt = Appointment.objects.select_related('family_member', 'doctor__user').filter(
+                pk=receipt_id, patient__user=request.user, booked_by=request.user
+            ).first()
+        doctor = receipt.doctor if receipt else get_default_doctor()
+        today = timezone.localdate()
+        slots = generate_slots(clinic=clinic)
+        days = [] if receipt else list(_booking_days(today, 14, doctor, clinic, slots))
         return render(request, "appointment.html", {
-            'family_members': family_members,
-            'member_dob_max': (timezone.localdate() - timedelta(days=1)).isoformat(),
+            'receipt': receipt,
+            'doctor': doctor,
+            'family_members': FamilyMember.objects.filter(patient__user=request.user),
+            'member_dob_max': (today - timedelta(days=1)).isoformat(),
+            'booking_days': days,
+            'no_dates': not any(day['slots'] for day in days),
+            'slot_labels': [slot.strftime('%I:%M %p') for slot in slots],
         })
 
     def post(self, request):
+        started = perf_counter()
+        try:
+            return self._book(request, started)
+        finally:
+            logger.info("booking view_ms=%.2f", (perf_counter() - started) * 1000)
+
+    def _book(self, request, started):
 
         name             = request.POST.get('name', '').strip()
         appointment_date = parse_date(request.POST.get("date", ""))
@@ -905,7 +910,10 @@ class Book_appointment(View):
         # Doctor fetch
         doctor = get_default_doctor()
 
-        if time_24 not in get_available_slots(appointment_date, doctor):
+        checking = perf_counter()
+        slots = get_available_slots(appointment_date, doctor)
+        checked = perf_counter()
+        if time_24 not in slots:
             messages.error(request, "Selected slot is not available")
             return redirect('appointment:appointment')
 
@@ -927,6 +935,9 @@ class Book_appointment(View):
 
 
         try:
+            saving = perf_counter()
+            logger.info("booking validation_ms=%.2f slot_ms=%.2f",
+                        (checking - started + saving - checked) * 1000, (checked - checking) * 1000)
             appointment = Appointment.objects.create(
 
                 patient=patient,
@@ -943,11 +954,15 @@ class Book_appointment(View):
 
                 notes=notes,
             )
+            notifying = perf_counter()
             appointment_email(appointment, "booking_requested")
+            logger.info("booking save_ms=%.2f notifications_ms=%.2f",
+                        (notifying - saving) * 1000, (perf_counter() - notifying) * 1000)
         except IntegrityError:
             messages.error(request, "This slot is already booked")
             return redirect('appointment:appointment')
 
+        request.session['booking_receipt'] = appointment.pk
         return redirect('appointment:appointment')
 
 

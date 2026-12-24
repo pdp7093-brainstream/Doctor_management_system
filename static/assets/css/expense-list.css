@@ -1,0 +1,111 @@
+.expense-list-page .expense-stats .stat-card {
+    height: 100%;
+    border-radius: 16px !important;
+}
+.expense-list-page .expense-stats .stat-number {
+    overflow-wrap: anywhere;
+    white-space: normal !important;
+    margin-block: 8px;
+}
+.expense-stats small { color: #015315; font-size: .8rem; }
+.expense-list-page .expense-header,
+.expense-heading, .expense-month, .expense-tools, .expense-buttons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+}
+.expense-list-page .expense-header {
+    justify-content: space-between;
+    padding: 16px;
+    container-type: inline-size;
+}
+.expense-heading { gap: 16px; white-space: nowrap; }
+.expense-heading .dc-card-title { margin: 0; gap: 8px; }
+.expense-heading .dc-count { background: transparent; padding: 0; margin: 0; }
+.expense-month {
+    border: 1px solid #dce9dc;
+    border-radius: 14px;
+    color: #015315;
+    font: 600 .875rem Roboto, sans-serif;
+}
+.expense-month a {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 38px;
+    border-radius: 14px;
+    color: inherit;
+}
+.expense-month a:hover { background: #EAF4EA; }
+.expense-tools { min-width: 0; }
+.expense-tools .dc-search { margin: 0; width: 232px; min-width: 0; }
+.expense-list-page .expense-tools .dc-search input,
+.expense-list-page .expense-buttons .btn-clear {
+    height: 40px !important;
+    min-height: 40px !important;
+    border-radius: 14px;
+}
+.expense-buttons .btn-clear {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    white-space: nowrap;
+    gap: 8px;
+}
+.expense-buttons .medicine-filter-panel { border-radius: 16px; }
+.expense-list-page .dc-table tfoot td { background: #EAF4EA; color: #015315; }
+.expense-list-page .expense-title-cell { overflow-wrap: anywhere; }
+.expense-list-page .expense-amount-cell, .expense-date-cell { white-space: nowrap; }
+@media (max-width: 767.98px), (min-width: 992px) and (max-width: 1040px) {
+    .expense-list-page .expense-header, .expense-list-page .expense-tools {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .expense-heading { justify-content: space-between; gap: 8px; }
+    .expense-list-page .expense-tools .dc-search { width: 100%; max-width: none; flex: auto; }
+    .expense-buttons > * { flex: 1; }
+    .expense-buttons #filterToggleBtn { width: 100%; }
+    .expense-buttons .medicine-filter-panel { left: 0; right: auto; width: min(320px, 100cqi); }
+}
+@media (max-width: 767.98px) {
+    .expense-list-page .expense-stats .stat-card .stat-number { font-size: clamp(.9rem, 3.6vw, 1.25rem) !important; }
+    .expense-stats small { font-size: .72rem; }
+    .expense-list-page .dc-table tfoot td:last-child { display: none !important; }
+    .expense-list-page .expense-heading .dc-card-title { font-size: 1.1rem; gap: 4px; }
+    .expense-list-page .expense-heading .dc-count { font-size: .75rem; }
+    .expense-month { font-size: .8rem; gap: 0; }
+    .expense-month a { width: 28px; }
+}
+@media (max-width: 370px) {
+    .expense-list-page .expense-header { padding: 12px; }
+    .expense-list-page .expense-heading .dc-card-title { display: grid; }
+}
+#mainContent.expense-list-page .expense-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    margin-bottom: 24px !important;
+}
+#mainContent .expense-stats .dashboard-stat-item:last-child:nth-child(odd) { grid-column: auto !important; }
+.expense-list-page .expense-stats .stat-content { line-height: 1.3; }
+.expense-list-page .expense-header { border-radius: 16px 16px 0 0; }
+.expense-list-page .dc-table-wrap { border-radius: 0 0 16px 16px; }
+@media (min-width: 768px) {
+    .expense-list-page .expense-stats .dashboard-stat-item:last-child .stat-number { font-size: 1.2rem !important; }
+    .expense-list-page .expense-header, .expense-list-page .expense-tools {
+        flex-direction: row;
+        align-items: center;
+    }
+    .expense-list-page .expense-tools .dc-search { width: 232px; flex: 0 1 232px; }
+    .expense-buttons .medicine-filter-panel { left: auto; right: 0; }
+}
+@media (min-width: 768px) and (max-width: 1080px) {
+    .expense-heading { gap: 8px; }
+    .expense-buttons .btn-clear { padding-inline: 8px; }
+    .expense-month { gap: 0; }
+}
+@media (max-width: 767.98px) {
+    #mainContent.expense-list-page .expense-stats { margin-bottom: 16px !important; }
+    .expense-list-page .dc-table tfoot tr { background: #EAF4EA; }
+    .expense-list-page .expense-stats .stat-content { display: flex; flex-direction: column; height: 100%; }
+    .expense-list-page .expense-stats small { margin-top: auto; }
+}

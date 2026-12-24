@@ -55,6 +55,15 @@
                                 <label class="dc-label">Expense Date <span class="dc-muted">*</span></label>
                                 <input type="date" class="form-control" name="expense_date" value="{{ expense.expense_date|date:'Y-m-d' }}" required>
                             </div>
+                            <div class="col-md-6">
+                                <label class="dc-label" for="paidVia">Paid via</label>
+                                <select class="form-select" id="paidVia" name="paid_via">
+                                    <option value="">Not recorded</option>
+                                    {% for value, label in methods %}
+                                    <option value="{{ value }}"{% if expense.paid_via == value %} selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
                             <div class="col-12">
                                 <label class="dc-label">Notes / Description</label>
                                 <textarea class="form-control" name="notes" rows="3">{{ expense.notes }}</textarea>
