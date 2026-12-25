@@ -2,6 +2,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 from django.urls import include
 from . import views
+from clinic.views import panel_settings
 from .views import *
 from medicine.views import *
 
@@ -44,7 +45,7 @@ urlpatterns = [
     path("leaves/appointment-preview/", views.leave_appointment_preview, name="leave_appointment_preview"),
     path("leaves/<int:pk>/delete/", views.delete_leave, name="delete_leave"),
 
-    path('settings/', RedirectView.as_view(pattern_name='clinic:settings', permanent=False), name='settings'),
+    path('settings/', panel_settings, {'legacy_tab': 'clinic'}, name='settings'),
     path('old-data/', views.old_data_upload, name='old_data_upload'),
     path('old-data/delete/<str:hid>/', views.delete_old_document, name='delete_old_document'),
 

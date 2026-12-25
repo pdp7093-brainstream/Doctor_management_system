@@ -301,6 +301,9 @@ class BillingFlowTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 403)
         self.assertEqual(self.client.post(url, {'preview': '1'}).status_code, 403)
         self.client.force_login(self.doctor_user)
+        legacy = url
+        url = reverse("panel_settings", query={"tab": "payment"})
+        self.assertRedirects(self.client.get(legacy), url)
         self.assertContains(self.client.get(url), 'Accept Cash')
         settings = PaymentSettings.get()
         self.assertTrue(settings.accept_upi and settings.accept_cash)

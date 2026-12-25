@@ -42,7 +42,9 @@
                             <input id="paymentRef" class="form-control" autocomplete="off" name="payment_ref" maxlength="100">
                         </div>
                         <div class="dc-callout" id="upiMissing" hidden>
-                            <a href="{% url 'billing:payment_settings' %}">Set UPI in Payment Settings</a>
+                            {% if request.user.innermember.role == 'doctor' or request.user.is_superuser %}
+                            <a href="{% url 'panel_settings' %}?tab=payment">Set UPI in Payment Settings</a>
+                            {% else %}Ask the doctor to set up UPI in Settings.{% endif %}
                         </div>
                     </div>
                     {% if not payment_methods %}<p>Cash and UPI are disabled in Payment Settings.</p>{% endif %}

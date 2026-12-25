@@ -646,3 +646,97 @@ class PurchaseRowValidationTests(TestCase):
         )
         self.assertFalse(Purchase.objects.exists())
 
+
+
+class PurchaseBillTests(TestCase):
+    def setUp(self):
+        user = User.objects.create_user('purchase-doctor')
+        InnerMember.objects.create(user=user, role='doctor', is_owner=True)
+        self.client.force_login(user)
+        medicine = Medicine.objects.create(name='Powder', short_name='POW')
+        self.variant = medicine.variants.get()
+        self.variant.unit = 'jar'
+        self.variant.pack_size = 100
+        self.variant.pack_unit = 'g'
+        self.variant.save()
+        self.url = reverse('medicine:add_purchase')
+        self.data = {
+            'vendor': Vendor.objects.create(name='Vendor').pk, 'invoice_no': 'B-123',
+            'invoice_date': '2026-12-12', 'variant_id[]': self.variant.pk,
+            'bought_unit[]': 'pack', 'quantity_strips[]': '3', 'strip_price[]': '100',
+            'tax_percent[]': '5', 'selling_price[]': '140', 'batch_no[]': 'Batch A',
+            'mfg_date[]': '2026-06-01', 'expiry_date[]': '2027-12-15',
+        }
+
+    def test_packs_edit_and_delete(self):
+        from doctor.hashid import encode_id
+        self.assertContains(self.client.get(self.url), 'Save Purchase')
+        self.assertEqual(self.client.post(self.url, self.data).status_code, 302)
+        bill = Purchase.objects.get()
+        self.variant.refresh_from_db()
+        self.assertEqual((self.variant.stock_qty_base, self.variant.stock), (300, 3))
+        self.assertEqual((self.variant.cost_price, self.variant.selling_price), (105, 140))
+        self.assertEqual(bill.total_amount, 315)
+        self.assertEqual(bill.items.get().batch_no, 'Batch A')
+        key = encode_id(bill.pk)
+        edit = reverse('medicine:edit_purchase', args=[key])
+        self.assertContains(self.client.get(edit), 'B-123')
+        self.variant.stock_qty_base -= 25
+        self.variant.save(update_fields=['stock_qty_base'])
+        for _ in range(2):
+            self.client.post(edit, {**self.data, 'quantity_strips[]': '5'})
+            self.variant.refresh_from_db()
+            self.assertEqual(self.variant.stock_qty_base, 475)
+        bill.refresh_from_db()
+        self.assertEqual(bill.total_amount, 525)
+        delete = reverse('medicine:delete_purchase', args=[key])
+        self.client.post(delete)
+        self.assertTrue(Purchase.objects.exists())
+        self.variant.stock_qty_base += 100
+        self.variant.save(update_fields=['stock_qty_base'])
+        self.client.post(delete)
+        self.assertFalse(Purchase.objects.exists())
+        self.variant.refresh_from_db()
+        self.assertEqual(self.variant.stock_qty_base, 75)
+
+    def test_bulk_price_stock_and_lookup(self):
+        self.client.post(self.url, {**self.data, 'bought_unit[]': 'kg', 'quantity_strips[]': '5',
+                                    'strip_price[]': '400', 'tax_percent[]': '12'})
+        self.variant.refresh_from_db()
+        self.assertEqual((self.variant.stock_qty_base, self.variant.stock), (5000, 50))
+        self.assertEqual(Purchase.objects.get().total_amount, 2240)
+        options = self.client.get(reverse('medicine:purchase_medicines'), {'q': 'Powder'}).json()['options']
+        self.assertEqual(options[0]['bulk'], '400.00')
+        self.assertEqual(options[0]['price'], '40.00')
+
+    def test_quick_add_and_liquid(self):
+        from decimal import Decimal
+        kind = MedicineType.objects.create(name='Test oil')
+        result = self.client.post(reverse('medicine:purchase_medicines'), {
+            'name': 'Oil', 'medicine_type': kind.pk, 'pack': 'bottle', 'pack_unit': 'ml', 'pack_size': '200',
+        }).json()
+        self.client.post(self.url, {**self.data, 'variant_id[]': result['id'], 'bought_unit[]': 'ml',
+                                    'quantity_strips[]': '350', 'strip_price[]': '125.55'})
+        variant = MedicineVariant.objects.get(pk=result['id'])
+        self.assertEqual(variant.stock_qty_base, 350)
+        self.assertEqual(variant.stock, Decimal('1.75'))
+        self.assertEqual(Purchase.objects.get().total_amount, Decimal('46.14'))
+
+    def test_bill_upload_and_multiple_rows(self):
+        from tempfile import TemporaryDirectory
+        from django.test import override_settings
+        other = Medicine.objects.create(name='Oil', short_name='OIL').variants.get()
+        data = {key: [value, value] if key.endswith('[]') else value for key, value in self.data.items()}
+        data['variant_id[]'][1] = other.pk
+        data['tax_percent[]'][1] = '18'
+        data['bill'] = SimpleUploadedFile('invoice.pdf', b'%PDF-1.4\n%%EOF', 'application/pdf')
+        with TemporaryDirectory() as folder, override_settings(MEDIA_ROOT=folder):
+            response = self.client.post(self.url, data)
+            bill = Purchase.objects.get()
+            self.assertEqual(bill.total_amount, 669)
+            self.assertEqual(bill.date.isoformat(), '2026-12-12')
+            self.assertTrue(bill.bill.storage.exists(bill.bill.name))
+            for url in [response.url, reverse('medicine:purchase_list')]:
+                page = self.client.get(url)
+                self.assertContains(page, bill.bill.url)
+                self.assertContains(page, 'B-123')

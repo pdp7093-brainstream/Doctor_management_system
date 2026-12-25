@@ -8,7 +8,11 @@ from django.db.models import Q, Exists, OuterRef, Subquery, Count, F, Max
 from .models import *
 from . import doses
 from .forms import DoseSettingsForm, InventoryForm, MedicineForm, RestockForm, VendorForm
-from .services.purchases import finish_receipt, receive_item
+from .services.purchases import (finish_receipt, receive_item, save_bill, money, LineForm,
+                                 lock_inventory, apply_inventory)
+from clinic.models import ClinicSettings
+from django.core.exceptions import ValidationError
+from django.http import Http404
 from django.db import transaction
 from django.core.paginator import Paginator
 from django.db import models as db_models
@@ -624,7 +628,7 @@ class PurchaseListView(LoginRequiredMixin, StaffRequiredMixin, View):
 
         if search:
             purchases = purchases.filter(
-                Q(vendor__name__icontains=search)
+                Q(vendor__name__icontains=search) | Q(invoice_no__icontains=search)
                 | Q(items__medicine_variant__medicine__name__icontains=search)
                 | Q(items__medicine_variant__medicine__short_name__icontains=search)
                 | Q(items__medicine_variant__medicine__company__icontains=search)
@@ -681,194 +685,139 @@ class PurchaseListView(LoginRequiredMixin, StaffRequiredMixin, View):
         return render(request, "medicine/purchase_list.html", context)
 
 
-class DeletePurchaseView(LoginRequiredMixin, StaffRequiredMixin, View):
-    login_url = "doctor:login"
-    def post(self, request, hid):
-        try:
-            pk = _hashid.decode_hash(hid)
-        except Exception:
-            return get_object_or_404(Purchase, id=0)
+def purchase_record(hid, *, lock=False):
+    try:
+        pk = _hashid.decode_hash(hid)
+    except ValueError:
+        raise Http404
+    records = Purchase.objects.select_for_update() if lock else Purchase.objects
+    return get_object_or_404(records, pk=pk)
 
-        purchase = get_object_or_404(Purchase, pk=pk)
-        purchase.delete()
-        messages.success(request, "Purchase deleted successfully.")
-        return redirect("medicine:purchase_list")
+
+class DeletePurchaseView(LoginRequiredMixin, StaffRequiredMixin, View):
+    login_url = 'doctor:login'
+
+    @transaction.atomic
+    def post(self, request, hid):
+        purchase = purchase_record(hid, lock=True)
+        try:
+            with transaction.atomic():
+                variants, changes = lock_inventory(purchase, [])
+                apply_inventory(variants, changes, {})
+                purchase.delete()
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+        else:
+            messages.success(request, 'Purchase deleted successfully.')
+        return redirect('medicine:purchase_list')
+
+
+def purchase_option(variant, last=None):
+    size = variant.pack_size
+    price = variant.cost_price
+    bulk = price * 1000 / size if size else 0
+    if last:
+        if last.price_unit == 'pack':
+            price = last.strip_price
+            bulk = price * 1000 / size if size else 0
+        else:
+            bulk = last.strip_price
+            price = bulk * (size or 1) / 1000
+    return {
+        'id': variant.pk, 'name': f'{variant.medicine.name} {variant.power}'.strip(),
+        'pack': variant.pack_name, 'plural': variant.pack_plural, 'size': size,
+        'unit': variant.pack_unit, 'price': money(price), 'bulk': money(bulk) if size else 0,
+        'selling': variant.selling_price,
+    }
+
+
+class PurchaseMedicinesView(LoginRequiredMixin, StaffRequiredMixin, View):
+    login_url = 'doctor:login'
+
+    def get(self, request):
+        term = request.GET.get('q', '').strip()
+        variants = list(MedicineVariant.objects.select_related('medicine').filter(
+            Q(medicine__name__icontains=term) | Q(medicine__short_name__icontains=term)
+            | Q(power__icontains=term), medicine__is_active=True).order_by('medicine__name', 'pk')[:20])
+        last = PurchaseItem.objects.filter(medicine_variant=OuterRef('pk'), purchase__status='received').order_by('-purchase_id')
+        ids = MedicineVariant.objects.filter(pk__in=[v.pk for v in variants]).annotate(
+            last_id=Subquery(last.values('pk')[:1])).values_list('last_id', flat=True)
+        prices = {item.medicine_variant_id: item for item in PurchaseItem.objects.filter(pk__in=ids)}
+        return JsonResponse({'options': [purchase_option(v, prices.get(v.pk)) for v in variants]})
+
+    @transaction.atomic
+    def post(self, request):
+        name = request.POST.get('name', '').strip()
+        kind = request.POST.get('medicine_type', '')
+        pack = request.POST.get('pack', '')
+        unit = request.POST.get('pack_unit', '')
+        if (not name or len(name) > 200 or not kind.isdecimal() or len(kind) > 18
+                or not MedicineType.objects.filter(pk=kind, is_active=True).exists()
+                or pack not in MedicineVariant.PACK_NAMES or unit not in doses.PACK_UNITS):
+            return JsonResponse({'error': 'Check the medicine name, type and pack.'}, status=400)
+        try:
+            size = MedicineVariant._meta.get_field('pack_size').clean(request.POST.get('pack_size'), None)
+            if not size:
+                raise ValidationError('Enter the pack size.')
+        except ValidationError as error:
+            return JsonResponse({'error': error.messages[0]}, status=400)
+        codes = {code.casefold() for code in Medicine.objects.values_list('short_name', flat=True)}
+        medicine = Medicine.objects.create(name=name, medicine_type_id=kind,
+                                           short_name=_generate_short_name(name[:50], codes))
+        variant = medicine.variants.get()
+        variant.unit, variant.pack_size, variant.pack_unit = pack, size, unit
+        variant.save()
+        return JsonResponse(purchase_option(variant))
 
 
 class AddPurchaseView(LoginRequiredMixin, StaffRequiredMixin, View):
-    login_url = "doctor:login"
+    login_url = 'doctor:login'
 
-    def get(self, request):
+    def get(self, request, hid=None):
+        purchase = purchase_record(hid) if hid else None
+        rows = []
+        gst = ClinicSettings.get().default_gst
+        rates = {0, 5, 12, 18, gst}
+        if purchase:
+            if not purchase.items.filter(bought_unit__gt='').exists():
+                return redirect('medicine:purchase_detail', hid=hid)
+            for item in purchase.items.select_related('medicine_variant__medicine').order_by('pk'):
+                rates.add(item.tax_percent)
+                rows.append({'medicine': purchase_option(item.medicine_variant, item),
+                             **{key: getattr(item, key) for key in LineForm.base_fields}})
+        elif request.GET.get('variant', '').isdecimal():
+            variant = get_object_or_404(MedicineVariant, pk=request.GET['variant'])
+            pending = Purchase.objects.filter(items__medicine_variant=variant, status='ordered').first()
+            if pending:
+                messages.warning(request, f'{variant.medicine.name} already has a pending order.')
+                return redirect('medicine:purchase_detail', hid=_hashid.encode_id(pending.pk))
+            last = variant.purchaseitem_set.filter(purchase__status='received').order_by('-purchase_id').first()
+            rows.append({'medicine': purchase_option(variant, last)})
+        return render(request, 'medicine/add_purchase.html', {
+            'vendors': Vendor.objects.order_by('name'), 'purchase': purchase, 'rows': rows,
+            'invoice_date': purchase.date if purchase else timezone.localdate(),
+            'types': MedicineType.objects.filter(is_active=True), 'packs': MedicineVariant.PACK_NAMES,
+            'units': doses.PACK_UNITS, 'rates': sorted(rates), 'gst': gst,
+        })
 
-        vendors = Vendor.objects.all().order_by("name")
+    @transaction.atomic
+    def post(self, request, hid=None):
+        purchase = purchase_record(hid, lock=True) if hid else Purchase()
+        if hid and not purchase.items.filter(bought_unit__gt='').exists():
+            return redirect('medicine:purchase_detail', hid=hid)
+        try:
+            save_bill(purchase, request.POST, request.FILES, ClinicSettings.get().default_gst)
+        except ValidationError as error:
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return JsonResponse({'error': error.messages[0]}, status=400)
+            messages.error(request, error.messages[0])
+            return redirect(request.path)
+        messages.success(request, 'Purchase saved and stock updated.')
+        if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+            from django.urls import reverse
+            return JsonResponse({'url': reverse('medicine:purchase_detail', args=[_hashid.encode_id(purchase.pk)])})
+        return redirect('medicine:purchase_detail', hid=_hashid.encode_id(purchase.pk))
 
-        preselected_variant = None
-        variant_id = request.GET.get("variant")
-
-        if variant_id:
-            try:
-                preselected_variant = MedicineVariant.objects.select_related(
-                    "medicine"
-                ).get(pk=variant_id)
-
-            except MedicineVariant.DoesNotExist:
-                pass
-
-            else:
-                pending_purchase = (
-                    Purchase.objects.filter(
-                        items__medicine_variant=preselected_variant,status="ordered",
-                    ).order_by("-id").first()
-                )
-
-                if pending_purchase:
-                    messages.warning(
-                        request,
-                        f"{preselected_variant.medicine.name} already has a pending order.",
-                    )
-
-                    return redirect("medicine:purchase_detail",hid=_hashid.encode_id(pending_purchase.pk))
-
-        return render(request,"medicine/add_purchase.html",{
-                "vendors": vendors,
-                "preselected_variant": preselected_variant,
-            },
-        )
-
-    def post(self, request):
-
-        vendor_id = request.POST.get("vendor")
-        vendor = get_object_or_404(Vendor, pk=vendor_id)
-
-        variant_ids = request.POST.getlist("variant_id[]")
-        qty_strips_list = request.POST.getlist("quantity_strips[]")
-        ups_list = request.POST.getlist("unit_per_strip[]")
-
-        strip_price_list = request.POST.getlist("strip_price[]")
-        tax_list = request.POST.getlist("tax_percent[]")
-        discount_list = request.POST.getlist("discount_amount[]")
-
-        # Validation
-        if not any(variant_ids):
-            messages.error(request, "Please add at least one medicine!")
-            return redirect("medicine:add_purchase")
-
-        row_count = max(len(variant_ids), len(qty_strips_list))
-        for index in range(row_count):
-            variant_id = variant_ids[index].strip() if index < len(variant_ids) else ""
-            quantity = qty_strips_list[index].strip() if index < len(qty_strips_list) else ""
-
-            if not variant_id:
-                messages.error(request, "Please select a medicine for every item.")
-                return redirect("medicine:add_purchase")
-            try:
-                pack_count = int(quantity)
-            except (TypeError, ValueError):
-                pack_count = 0
-            if pack_count < 1:
-                messages.error(request, "Enter at least 1 pack for every selected medicine.")
-                return redirect("medicine:add_purchase")
-
-        selected_variant_ids = [v_id for v_id in variant_ids if v_id]
-
-        if len(selected_variant_ids) != len(set(selected_variant_ids)):
-            messages.error(
-                request,
-                "Please add each medicine only once in a purchase.",
-            )
-            return redirect("medicine:add_purchase")
-
-        # Pending validation
-        pending_item = (
-            PurchaseItem.objects.select_related("purchase","medicine_variant__medicine",)
-            .filter(medicine_variant_id__in=selected_variant_ids,purchase__status="ordered",)
-            .first()
-        )
-
-        if pending_item:
-
-            medicine_name = pending_item.medicine_variant.medicine.name
-
-            messages.error(request,f"{medicine_name} already has a pending purchase order.",)
-
-            return redirect("medicine:purchase_detail",hid=_hashid.encode_id(pending_item.purchase_id),)
-
-        # Purchase Create
-        purchase = Purchase.objects.create(
-            vendor=vendor,
-            total_amount=0,
-            status="ordered",
-        )
-
-        grand_total = Decimal("0.00")
-
-        for (
-            v_id,
-            qty_str,
-            ups_str,
-            strip_price_str,
-            tax_str,
-            discount_str,
-        ) in zip(
-            variant_ids,
-            qty_strips_list,
-            ups_list,
-            strip_price_list,
-            tax_list,
-            discount_list,
-        ):
-
-            if not v_id:
-                continue
-
-            variant = get_object_or_404(MedicineVariant,pk=v_id,)
-
-            # Convert values
-            qty_strips = int(qty_str or 0)
-            unit_per_strip = int(ups_str or 1)
-
-            strip_price = Decimal(strip_price_str or "0")
-            tax_percent = Decimal(tax_str or "0")
-            discount_amount = Decimal(discount_str or "0")
-
-            # Total units
-            total_units = qty_strips * unit_per_strip
-
-            # Price calculations
-            subtotal = Decimal(qty_strips) * strip_price
-
-            tax_amount = (
-                subtotal * tax_percent
-            ) / Decimal("100")
-
-            final_amount = (subtotal + tax_amount - discount_amount)
-
-            effective_unit_cost = (final_amount / total_units if total_units > 0 else Decimal("0"))
-
-            # Save Purchase Item
-            PurchaseItem.objects.create(
-                purchase=purchase,
-                medicine_variant=variant,
-
-                quantity_strips=qty_strips,
-                unit_per_strip=unit_per_strip,
-
-                strip_price=strip_price,
-                tax_percent=tax_percent,
-                discount_amount=discount_amount,
-
-                total_units=total_units,
-                final_amount=final_amount,
-                effective_unit_cost=effective_unit_cost,
-            )
-
-            grand_total += final_amount
-
-        purchase.total_amount = grand_total
-        purchase.save()
-
-        messages.success(request,f"Purchase order created successfully. Total ₹{grand_total}",)
-        return redirect("medicine:purchase_list")
 
 class ReceivePurchaseView(LoginRequiredMixin, StaffRequiredMixin, View):
     login_url = "doctor:login"

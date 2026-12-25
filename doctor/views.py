@@ -1167,6 +1167,45 @@ def delete_family(request, hid):
 from .models import DoctorLeave
 from clinic.models import ClinicSettings
 
+def _leave_appointments(doctor, dates, leave_type, lunch_start):
+    appointments = Appointment.objects.filter(
+        doctor=doctor,
+        appointment_date__in=dates,
+        status__in=['pending', 'confirmed'],
+        is_archived=False,
+    ).select_related('patient__user', 'family_member').order_by('appointment_date', 'time_slot')
+
+    if leave_type != 'full_day' and not lunch_start:
+        appointments = appointments.none()
+    elif leave_type == 'first_half':
+        appointments = appointments.filter(time_slot__lt=lunch_start)
+    elif leave_type == 'second_half':
+        appointments = appointments.filter(time_slot__gte=lunch_start)
+
+    return appointments
+
+
+def _leave_ranges(records):
+    groups = []
+    for leave in records:
+        previous = groups[-1] if groups else None
+        if (previous and previous['end'] + timedelta(days=1) == leave.date
+                and previous['leave'].leave_type == leave.leave_type
+                and previous['leave'].reason == leave.reason):
+            previous['end'] = leave.date
+            previous['ids'].append(leave.pk)
+        else:
+            groups.append({'leave': leave, 'end': leave.date, 'ids': [leave.pk]})
+    for group in groups:
+        start, end = group['leave'].date, group['end']
+        label = end.strftime('%d %b %Y').lstrip('0')
+        if start != end:
+            fmt = '%d %b %Y' if start.year != end.year else '%d %b' if start.month != end.month else '%d'
+            label = start.strftime(fmt).lstrip('0') + '–' + label
+        group['label'] = label
+    return groups
+
+
 @login_required(login_url='doctor:login')
 @role_required('doctor')
 def leave_appointment_preview(request):
@@ -1200,21 +1239,8 @@ def leave_appointment_preview(request):
         if start_date + timedelta(days=offset) not in existing_dates
     ]
 
-    appointments = Appointment.objects.filter(
-        doctor=doctor,
-        appointment_date__in=dates_without_leave,
-        status__in=['pending', 'confirmed'],
-        is_archived=False,
-    ).select_related('patient__user', 'family_member').order_by('appointment_date', 'time_slot')
-
     clinic = ClinicSettings.objects.first()
-    if not clinic or not clinic.lunch_start:
-        appointments = appointments.none()
-    elif leave_type == 'first_half':
-        appointments = appointments.filter(time_slot__lt=clinic.lunch_start)
-    elif leave_type == 'second_half':
-        appointments = appointments.filter(time_slot__gte=clinic.lunch_start)
-
+    appointments = _leave_appointments(doctor, dates_without_leave, leave_type, clinic and clinic.lunch_start)
     count = appointments.count()
     preview = []
     for appointment in appointments[:10]:
@@ -1243,12 +1269,15 @@ def manage_leaves(request):
     today = timezone.localdate()
     leave_records = DoctorLeave.objects.filter(doctor=doctor)
     upcoming_leaves = leave_records.filter(date__gte=today).order_by('date')
-    past_leaves = leave_records.filter(date__lt=today).order_by('-date')
+    past_leaves = leave_records.filter(date__lt=today).order_by('date')
 
     if request.method == 'POST':
         start_date = request.POST.get('from_date')
         end_date = request.POST.get('to_date') or start_date
         leave_type = request.POST.get('leave_type')
+        if leave_type not in dict(DoctorLeave.LEAVE_CHOICES):
+            messages.error(request, 'Please select a leave type.')
+            return redirect('doctor:manage_leaves')
         reason = request.POST.get('reason')
 
         try:
@@ -1284,24 +1313,13 @@ def manage_leaves(request):
                 continue
             added_dates.append(leave_date)
 
-            # Cancel overlapping appointments using the same half-day rules as single-day leave.
-            if clinic and clinic.lunch_start:
-                overlapping = Appointment.objects.filter(
-                    doctor=doctor,
-                    appointment_date=leave_date,
-                    status__in=['pending', 'confirmed'],
-                    is_archived=False,
-                )
-                if leave_type == 'first_half':
-                    overlapping = overlapping.filter(time_slot__lt=clinic.lunch_start)
-                elif leave_type == 'second_half':
-                    overlapping = overlapping.filter(time_slot__gte=clinic.lunch_start)
-                for appointment in overlapping.select_related('patient__user'):
-                    appointment.status = 'cancelled'
-                    appointment.cancellation_reason = reason
-                    appointment.save(update_fields=['status', 'cancellation_reason'])
-                    appointment_email(appointment, 'appointment_cancelled')
-                    cancelled_count += 1
+        overlapping = _leave_appointments(doctor, added_dates, leave_type, clinic and clinic.lunch_start)
+        for appointment in overlapping:
+            appointment.status = 'cancelled'
+            appointment.cancellation_reason = reason
+            appointment.save(update_fields=['status', 'cancellation_reason'])
+            appointment_email(appointment, 'appointment_cancelled')
+            cancelled_count += 1
 
         if added_dates:
             if start_date == end_date:
@@ -1317,7 +1335,7 @@ def manage_leaves(request):
                 msg += ' Existing leave dates were skipped.'
             if cancelled_count:
                 msg += f' {cancelled_count} appointment(s) were automatically cancelled.'
-            elif not (clinic and clinic.lunch_start):
+            elif leave_type != 'full_day' and not (clinic and clinic.lunch_start):
                 msg += ' Please set clinic lunch time in settings for accurate half-day tracking.'
             messages.success(request, msg)
         else:
@@ -1326,8 +1344,8 @@ def manage_leaves(request):
         return redirect('doctor:manage_leaves')
 
     return render(request, 'doctor/manage_leaves.html', {
-        'upcoming_leaves': upcoming_leaves,
-        'past_leaves': past_leaves,
+        'upcoming_leaves': _leave_ranges(upcoming_leaves),
+        'past_leaves': _leave_ranges(past_leaves)[::-1],
         'today': today,
     })
 
@@ -1338,8 +1356,15 @@ def delete_leave(request, pk):
     doctor = get_default_doctor()
     leave = get_object_or_404(DoctorLeave, pk=pk, doctor=doctor)
     if request.method == 'POST':
-        leave.delete()
-        messages.success(request, "Leave deleted successfully.")
+        if leave.date < timezone.localdate():
+            messages.error(request, 'Past leaves cannot be cancelled.')
+            return redirect('doctor:manage_leaves')
+        ids = request.POST.getlist('leave_id') or [str(pk)]
+        DoctorLeave.objects.filter(
+            doctor=doctor, date__gte=leave.date, leave_type=leave.leave_type,
+            reason=leave.reason, pk__in=[int(value) for value in ids if value.isdecimal()],
+        ).delete()
+        messages.success(request, 'Leave cancelled. Cancelled appointments were not restored.')
     return redirect('doctor:manage_leaves')
 
 @never_cache

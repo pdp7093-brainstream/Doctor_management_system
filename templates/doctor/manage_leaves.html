@@ -129,15 +129,14 @@
                         <div class="mb-3">
                             <label class="form-label">Leave Type</label>
                             <div class="leave-type-group" role="group" aria-label="Leave Type">
-                                <button type="button" class="leave-type-btn" data-leave-type="full_day" aria-pressed="false">Full Day</button>
-                                <button type="button" class="leave-type-btn" data-leave-type="first_half" aria-pressed="false">First Half</button>
-                                <button type="button" class="leave-type-btn" data-leave-type="second_half" aria-pressed="false">Second Half</button>
+                                <button type="button" class="leave-type-btn px-1 text-wrap active" data-leave-type="full_day" aria-pressed="true">Full Day</button>
+                                <button type="button" class="leave-type-btn px-1 text-wrap" data-leave-type="first_half" aria-pressed="false">First Half</button>
+                                <button type="button" class="leave-type-btn px-1 text-wrap" data-leave-type="second_half" aria-pressed="false">Second Half</button>
                             </div>
                             <select name="leave_type" class="form-select leave-type-select visually-hidden" required>
-                                <option value="" disabled selected>Select Type</option>
                                 <option value="first_half">First Half</option>
                                 <option value="second_half">Second Half</option>
-                                <option value="full_day">Full Day</option>
+                                <option value="full_day" selected>Full Day</option>
                             </select>
                         </div>
                         <div class="mb-4">
@@ -145,6 +144,7 @@
                             <textarea name="reason" class="form-control" rows="3" required placeholder="Reason for leave..."></textarea>
                             <small class="leave-help">This reason will be shown to patients if their appointments are cancelled.</small>
                         </div>
+                        <div id="leaveImpact" role="status" aria-live="polite" class="small mb-3" hidden></div>
                         <button type="submit" class="btn btn-primary w-100">Add Leave</button>
                     </form>
                 </div>
@@ -158,77 +158,8 @@
                     <i class="bi bi-list-check"></i> Your Leaves
                 </div>
                 <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0 align-middle table-cards table-cards-leaves">
-                            <thead>
-                                <tr>
-                                    <th>Date</th>
-                                    <th>Type</th>
-                                    <th>Reason</th>
-                                    <th class="text-end">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr class="leave-group-row"><td colspan="4">Upcoming</td></tr>
-                                {% for leave in upcoming_leaves %}
-                                <tr>
-                                    <td class="fw-semibold" data-label="Date">{{ leave.date|date:"d M Y" }} <span class="leave-upcoming-tag">Upcoming</span></td>
-                                    <td data-label="Type">
-                                        {% if leave.leave_type == 'full_day' %}
-                                            <span class="badge leave-badge full">Full Day</span>
-                                        {% elif leave.leave_type == 'first_half' %}
-                                            <span class="badge leave-badge first">First Half</span>
-                                        {% else %}
-                                            <span class="badge leave-badge second">Second Half</span>
-                                        {% endif %}
-                                    </td>
-                                    <td class="text-muted text-truncate" data-label="Reason" style="max-width: 200px;" title="{{ leave.reason }}">
-                                        {{ leave.reason }}
-                                    </td>
-                                    <td class="text-end" data-label="Actions">
-                                        <div class="action-btns">
-                                        {% if leave.date >= today %}
-                                        <form method="post" action="{% url 'doctor:delete_leave' leave.id %}" style="display:inline;" class="delete-leave-form">
-                                            {% csrf_token %}
-                                            <button type="submit" class="btn-act btn-act-delete btn-delete-leave" title="Delete" aria-label="Delete">
-                                                <i class="bi bi-trash"></i>
-                                            </button>
-                                        </form>
-                                        {% endif %}
-                                        </div>
-                                    </td>
-                                </tr>
-                                {% empty %}
-                                <tr>
-                                    <td class="leave-empty" colspan="4"><i class="bi bi-calendar-check"></i>No upcoming leaves</td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                            {% if past_leaves %}
-                            <tbody>
-                                <tr class="leave-group-row"><td colspan="4">Past</td></tr>
-                                {% for leave in past_leaves %}
-                                <tr class="leave-past-row">
-                                    <td class="fw-semibold" data-label="Date">{{ leave.date|date:"d M Y" }}</td>
-                                    <td data-label="Type">
-                                        {% if leave.leave_type == 'full_day' %}
-                                            <span class="badge leave-badge full">Full Day</span>
-                                        {% elif leave.leave_type == 'first_half' %}
-                                            <span class="badge leave-badge first">First Half</span>
-                                        {% else %}
-                                            <span class="badge leave-badge second">Second Half</span>
-                                        {% endif %}
-                                    </td>
-                                    <td class="text-muted text-truncate" data-label="Reason" style="max-width: 200px;" title="{{ leave.reason }}">
-                                        {{ leave.reason }}
-                                    </td>
-                                    <td class="text-end" data-label="Actions"><span class="leave-no-action">—</span></td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                            {% endif %}
-                        </table>
-                    </div>
+                    {% include "doctor/leave_section.html" with heading="Upcoming" ranges=upcoming_leaves upcoming=True %}
+                    {% include "doctor/leave_section.html" with heading="Past" ranges=past_leaves upcoming=False %}
                 </div>
             </div>
         </div>
@@ -262,6 +193,10 @@
         };
         toInput.addEventListener('change', () => { toWasChanged = true; });
         fromInput.addEventListener('change', () => {
+            if (!fromInput.value || fromInput.value < fromInput.min) {
+                toInput.min = fromInput.min;
+                return;
+            }
             toInput.min = fromInput.value;
             toInput.max = maximumDate(fromInput.value);
             if (!toWasChanged || toInput.value < fromInput.value || toInput.value > toInput.max) {
@@ -274,95 +209,81 @@
 
         const leaveForm = document.getElementById('addLeaveForm');
         const submitButton = leaveForm.querySelector('button[type="submit"]');
-        let previewInProgress = false;
-        let leaveSubmitted = false;
-        leaveForm.addEventListener('submit', async function(event) {
-            event.preventDefault();
-            if (previewInProgress) return;
-            if (!leaveForm.reportValidity()) return;
-
-            previewInProgress = true;
+        const impact = document.getElementById('leaveImpact');
+        const shortDate = value => new Intl.DateTimeFormat('en-GB', {
+            day: 'numeric', month: 'short', year: value.slice(0,4) !== fromInput.value.slice(0,4) ? 'numeric' : undefined
+        }).format(new Date(value + 'T12:00:00'));
+        let pending;
+        async function preview() {
+            pending?.abort();
+            const controller = new AbortController();
+            pending = controller;
+            impact.hidden = !fromInput.validity.valid || !toInput.validity.valid;
+            if (impact.hidden) return;
+            impact.textContent = 'Checking appointments…';
             const params = new URLSearchParams({
-                from_date: fromInput.value,
-                to_date: toInput.value,
-                leave_type: leaveForm.elements.leave_type.value,
+                from_date: fromInput.value, to_date: toInput.value, leave_type: leaveTypeSelect.value
             });
-            submitButton.disabled = true;
             try {
-                const response = await fetch(`${leaveForm.dataset.previewUrl}?${params}`, {
-                    credentials: 'same-origin',
-                    headers: {'X-Requested-With': 'XMLHttpRequest'},
+                const response = await fetch(leaveForm.dataset.previewUrl + '?' + params, {
+                    signal: controller.signal, cache: 'no-store'
                 });
                 const data = await response.json();
-                if (!response.ok) throw new Error(data.error || 'Unable to check appointments.');
-                if (!data.count) {
-                    leaveSubmitted = true;
-                    HTMLFormElement.prototype.submit.call(leaveForm);
-                    return;
+                if (controller.signal.aborted) return;
+                if (!response.ok) throw new Error(data.error);
+                const multiple = fromInput.value !== toInput.value;
+                const dates = shortDate(fromInput.value) + (multiple ? '–' + shortDate(toInput.value) : '');
+                const summary = data.count
+                    ? data.count + ' appointment' + (data.count === 1 ? '' : 's') + ' on ' + dates + ' will be cancelled and ' + (data.count === 1 ? 'the patient' : 'patients') + ' notified'
+                    : 'No appointments affected';
+                impact.className = 'small mb-3 p-3 rounded-3 ' + (data.count ? 'bg-warning-subtle text-warning-emphasis' : 'bg-success-subtle text-success-emphasis');
+                impact.textContent = summary;
+                for (const item of data.appointments) {
+                    const row = document.createElement('div');
+                    row.className = 'mt-2 text-break';
+                    row.textContent = (multiple ? item.date + ' · ' : '') + item.time + ' · ' + item.patient;
+                    impact.append(row);
                 }
-
-                const content = document.createElement('div');
-                const summary = document.createElement('p');
-                summary.textContent = `${data.count} ${data.count === 1 ? 'appointment' : 'appointments'} will be cancelled and patients will see your reason`;
-                content.appendChild(summary);
-                const table = document.createElement('table');
-                table.className = 'table table-sm text-start mb-2';
-                data.appointments.forEach((appointment) => {
-                    const row = table.insertRow();
-                    [appointment.patient, appointment.date, appointment.time].forEach((value) => {
-                        row.insertCell().textContent = value;
-                    });
-                });
-                content.appendChild(table);
-                if (data.more) {
-                    const more = document.createElement('p');
-                    more.className = 'small text-muted mb-0';
-                    more.textContent = `+${data.more} more`;
-                    content.appendChild(more);
-                }
-
-                const result = await Swal.fire({
-                    title: 'Confirm leave',
-                    html: content,
-                    showCancelButton: true,
-                    confirmButtonText: 'Add leave & cancel appointments',
-                    cancelButtonText: 'Cancel',
-                    customClass: window.swalSharedCustomClass,
-                });
-                if (result.isConfirmed) {
-                    leaveSubmitted = true;
-                    HTMLFormElement.prototype.submit.call(leaveForm);
-                }
+                if (data.more) impact.append('+' + data.more + ' more');
+                return {count: data.count, summary};
             } catch (error) {
-                await Swal.fire({icon: 'error', title: 'Could not check appointments', text: error.message});
+                if (controller.signal.aborted) return;
+                impact.className = 'small mb-3 text-danger';
+                impact.textContent = 'Unable to check appointments. Please try again.';
+            }
+        }
+        [fromInput, toInput, leaveTypeSelect].forEach(field => field.addEventListener('change', preview));
+        preview();
+
+        async function confirmAction(title, text, confirmButtonText) {
+            if (!window.Swal) return window.confirm(title + '\n' + text);
+            const result = await Swal.fire({
+                title, text, icon: 'warning', showCancelButton: true, focusCancel: true,
+                cancelButtonText: 'Go back', confirmButtonText
+            });
+            return result.isConfirmed;
+        }
+        leaveForm.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (submitButton.disabled) return;
+            submitButton.disabled = true;
+            try {
+                const result = await preview();
+                if (!result) return;
+                if (result.count && !await confirmAction('Confirm leave', result.summary, 'Add leave & cancel appointments')) return;
+                leaveForm.submit();
             } finally {
-                if (!leaveSubmitted) {
-                    previewInProgress = false;
-                    submitButton.disabled = false;
-                }
+                submitButton.disabled = false;
             }
         });
-    });
 
-    document.addEventListener('submit', function(e) {
-        if (e.target.classList.contains('delete-leave-form')) {
-            e.preventDefault();
-            const form = e.target;
-            Swal.fire({
-                title: 'Are you sure?',
-                text: 'Appointments cancelled due to this leave will NOT be restored automatically.',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#AD0002',
-                cancelButtonColor: '#6c757d',
-                confirmButtonText: 'Yes, delete it!'
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    form.submit();
-                }
+        document.querySelectorAll('.delete-leave-form').forEach(form => {
+            form.addEventListener('submit', async event => {
+                event.preventDefault();
+                if (await confirmAction('Cancel leave for ' + form.dataset.range + '?',
+                    'Previously cancelled appointments will not be restored.', 'Cancel leave')) form.submit();
             });
-        }
+        });
     });
 </script>
-
 {% endblock %}

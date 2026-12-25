@@ -6,6 +6,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django import forms
+from clinic.print_preferences import paper_defaults
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import Http404, HttpResponseForbidden, JsonResponse
 from django.template.loader import render_to_string
@@ -42,6 +43,7 @@ from clinic.models import ClinicSettings
 from .file_validation import validate_uploaded_document
 from therapy import scheduling
 from therapy.materials import parse_materials, sync_materials
+from . import continuations
 from .mixes import save_mix, dispense_item, move_mix, MIX_UNITS, PrescriptionMix
 
 logger = logging.getLogger(__name__)
@@ -1091,36 +1093,17 @@ class PrescriptionView(View):
 
         prescription = Prescription.objects.filter(visit=visit).first()
         variants = MedicineVariant.objects.filter(medicine__is_active=True)
-        editor_items = PrescriptionItem.objects.select_related(
-            'medicine_variant__medicine__medicine_type', 'mix'
-        ).prefetch_related('mix__ingredients__medicine__medicine')
-        items = editor_items.filter(prescription=prescription) if prescription else []
-        previous = None
-        if not items:
-            previous = Prescription.objects.filter(
-                visit__patient=visit.patient, visit__appointment__family_member=appt.family_member,
-                visit__appointment__appointment_date__lte=appt.appointment_date,
-                visit__visted_status='completed', items__isnull=False,
-            ).exclude(visit=visit).order_by('-visit__appointment__appointment_date', '-pk').first()
-            if previous and request.GET.get('copy') == 'previous':
-                items = list(editor_items.filter(prescription=previous))
-                for row in items:
-                    row.was_deducted, row.should_deduct, row.billed_on = False, True, None
-                    row.copying = True
+        items = continuations.editor_items().filter(prescription=prescription) if prescription else []
+        if request.GET.get('history') == 'medicines':
+            return render(request, 'doctor/partials/previous_items.html', {
+                'history': list(continuations.choices(visit, items)),
+            })
         prescription_therapies = prescription.therapies.exclude(status='cancelled').select_related('therapy').prefetch_related('session_records', 'materials__medicine__medicine') if prescription else []
         therapy_options = Therapy.objects.filter(is_active=True)
         lab_documents = visit.lab_documents.all()
         patient_record = appt.family_member or appt.patient
 
-        for item in items:
-            morning, afternoon, evening, night, meal = self.parse_dosage(item.dosage)
-            item.parsed_morning = morning
-            item.parsed_afternoon = afternoon
-            item.parsed_evening = evening
-            item.parsed_night = night
-            item.parsed_meal = meal
-            item.parsed_sevan_kaal_label = item.get_sevan_kaal_display()
-            item.parsed_anupana = item.anupana
+        continuations.prepare_editor(items)
 
         return render(request, 'doctor/prescription.html', {
             'visit': visit,
@@ -1130,7 +1113,7 @@ class PrescriptionView(View):
             'case_no': request.POST.get('case_no', patient_record.case_no),
             'variants': variants,
             'items': items,
-            'previous_rx': previous,
+            'has_earlier_items': continuations.earlier_items(visit).exists(),
             'mix_count': sum(hasattr(item, 'mix') for item in items),
             'material_catalog': [
                 dict(id=v.pk, name=v.medicine.name, power=v.power, pack=v.pack_name, plural=v.pack_plural,
@@ -1289,6 +1272,14 @@ class PrescriptionView(View):
         prescription, _ = Prescription.objects.get_or_create(visit=visit)
         action = request.POST['row_action']
         ids = request.POST.getlist('item_id[]')
+        if action == 'continue':
+            rows, warnings = continuations.continue_items(prescription, request.POST.getlist('source_id'))
+            return JsonResponse({
+                'html': render_to_string('doctor/partials/prescription_rows.html', {'items': rows}),
+                'warnings': warnings,
+                'configs': {item.medicine_variant_id: dose_utils.dose_config(item.medicine_variant)
+                            for item in rows if item.medicine_variant_id},
+            })
         if action == 'delete':
             self.remove_items(prescription, ids)
             return JsonResponse({'deleted': True})
@@ -1308,7 +1299,9 @@ class PrescriptionView(View):
         saved = self.save_items(request, prescription, position)
         if len(saved) != 1:
             raise _PrescriptionItemEditError('Incomplete prescription row.')
-        return JsonResponse({'id': saved[0]})
+        saved_item = prescription.items.get(pk=saved[0])
+        return JsonResponse({'id': saved_item.pk, 'sr_no': saved_item.sr_no,
+                             'continued': bool(saved_item.continued_date)})
 
     def post(self, request, hid):
         visit_id = resolve_hid(hid)
@@ -1579,9 +1572,12 @@ def print_prescription(request, hid):
             visit.save(update_fields=[*changed, 'updated_at'])
         return JsonResponse({'saved': True})
 
-    prescription_items = prescription.items.select_related(
-        'medicine_variant__medicine__medicine_type'
-    ).all()
+    continuation_line, prescription_items = continuations.medicine_section(
+        continuations.editor_items().filter(prescription=prescription).select_related(
+            'continued_from__prescription', 'prescription__visit__appointment__family_member',
+            'prescription__visit__patient',
+        )
+    )
     for item in prescription_items:
         doses = item.dose_parts
         item.print_qty = item.quantity_display
@@ -1615,6 +1611,8 @@ def print_prescription(request, hid):
 
     return render(request, 'appointment/prescription_print.html', {
         'rx_date': rx_date,
+        'preprinted': 'prescription' in paper_defaults(request),
+        'continuation_line': continuation_line,
         'can_fill_print_fields': member is not None,
         'age': age,
         'visit': visit,

@@ -63,7 +63,7 @@
                                     {{ item.medicine_variant.pack_label }}
                                 </td>
                                 <td class="text-end dc-mono">
-                                    {{ item.quantity_strips }}
+                                    {{ item.quantity_strips|floatformat:"0u" }}
                                 </td>
                                 <td class="text-end dc-mono">
                                     {{ item.unit_per_strip }}
@@ -71,7 +71,7 @@
                                 <td>
                                     <input type="number" name="received_quantity_strips[]"
                                         class="form-control patient-input text-end dc-mono" style="min-width:72px;"
-                                        value="{{ item.quantity_strips }}"
+                                        value="{{ item.quantity_strips|floatformat:"0u" }}"
                                         min="0" {% if purchase.status == "received" %}disabled{% endif %}>
                                 </td>
                                 <td>

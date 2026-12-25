@@ -638,6 +638,10 @@ async function persistRows(action, rows) {
     data.set('csrfmiddlewaretoken', document.querySelector('#visitForm [name=csrfmiddlewaretoken]').value);
     data.set('row_action', action);
     for (const row of rows) {
+        if (action === 'continue') {
+            data.append('source_id', row.value);
+            continue;
+        }
         const id = row.querySelector('[name="item_id[]"]').value;
         if (action === 'delete') {
             if (id) data.append('item_id[]', id);
@@ -649,10 +653,10 @@ async function persistRows(action, rows) {
         }
         if (row.querySelector('.toggle-input').checked) data.set('should_deduct[]', '0');
     }
-    if (!data.has('item_id[]')) return true;
+    if (!data.has('item_id[]') && !data.has('source_id')) return true;
     savingRow = true;
     const controls = [...document.querySelectorAll(
-        '#completeBtn, #medicineList button, #medicineList .toggle-input, #medicineModal button, #bulkDeletePrescriptionBtn'
+        '#completeBtn, #medicineList button, #medicineList .toggle-input, #medicineModal button, #continueModal button, #bulkDeletePrescriptionBtn'
     )].filter(control => !control.disabled);
     controls.forEach(control => control.disabled = true);
     try {
@@ -670,6 +674,63 @@ async function persistRows(action, rows) {
         savingRow = false;
         controls.forEach(control => control.disabled = false);
     }
+}
+
+const continueModal = document.getElementById('continueModal');
+if (continueModal) {
+    const history = document.getElementById('previousItems');
+    const status = document.getElementById('continueStatus');
+    const submit = document.getElementById('continueSelected');
+    const selected = () => [...history.querySelectorAll('input:checked')];
+
+    continueModal.addEventListener('show.bs.modal', async () => {
+        history.textContent = 'Loading earlier items…';
+        submit.disabled = true;
+        status.textContent = '';
+        try {
+            const response = await fetch(location.pathname + '?history=medicines', {mode:'same-origin'});
+            if (!response.ok || response.redirected) throw Error();
+            history.innerHTML = await response.text();
+        } catch {
+            history.textContent = 'Unable to load earlier items. Close and try again.';
+        }
+    });
+    history.addEventListener('change', event => {
+        const input = event.target;
+        if (input.checked) {
+            for (const other of selected()) {
+                if (input !== other && input.dataset.number === other.dataset.number) other.checked = false;
+            }
+        }
+        const count = selected().length;
+        submit.disabled = !count;
+        status.textContent = count ? count + ' selected' : '';
+    });
+    continueModal.addEventListener('hide.bs.modal', event => {
+        if (savingRow) event.preventDefault();
+    });
+    submit.addEventListener('click', async () => {
+        const result = await persistRows('continue', selected());
+        if (!result) return;
+        if (!result.html.trim()) {
+            status.textContent = result.warnings.join(' ');
+            return;
+        }
+        Object.assign(doseConfigs, result.configs);
+        const list = document.getElementById('medicineList');
+        const additions = document.createElement('tbody');
+        additions.innerHTML = result.html;
+        additions.querySelectorAll('.mix-chip').forEach(shortenIngredient);
+        list.append(...additions.children);
+        list.append(...getMedicineRows().sort((a, b) =>
+            b.dataset.continued - a.dataset.continued || a.dataset.serial - b.dataset.serial));
+        reindexDeductRows();
+        document.getElementById('emptyMessage').style.display = 'none';
+        currentPage = 1;
+        updateCounts();
+        bootstrap.Modal.getInstance(continueModal).hide();
+        if (result.warnings.length) showToast(escapeHtml(result.warnings.join(' ')), 'warning', 5000);
+    });
 }
 
 async function changeStockToggle(toggle) {
@@ -781,6 +842,14 @@ async function saveMedicine(close) {
     const saved = await persistRows('save', [addedRow]);
     if (!saved) return;
     identity.value = saved.id;
+    addedRow.dataset.serial = saved.sr_no;
+    addedRow.dataset.continued = saved.continued ? '1' : '0';
+    const serial = document.createElement('span');
+    serial.className = saved.continued
+        ? 'serial-pill badge rounded-pill bg-success-subtle text-success-emphasis me-1'
+        : 'serial-pill small text-muted me-1';
+    serial.textContent = (saved.continued ? 'Continued · ' : '') + 'No. ' + saved.sr_no;
+    addedRow.querySelector('.medicine-name').prepend(serial);
     if (editingRow) editingRow.replaceWith(addedRow);
     else document.getElementById('medicineList').append(addedRow);
     reindexDeductRows();

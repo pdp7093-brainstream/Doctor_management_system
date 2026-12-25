@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Count, Max, OuterRef, Q, Subquery
 from django.db.models.functions import Coalesce
 from django.http import Http404, HttpResponseForbidden, JsonResponse
+from clinic.print_preferences import paper_defaults
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -13,6 +14,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST, require_http_methods
 
 from accounts.models import FamilyMember, Patient
+from appointment.continuations import medicine_section
 from appointment.models import PrescriptionItem, Visit
 from . import hashid as _hashid
 from .decorators import _redirect_unauthenticated_doctor, _redirect_without_member
@@ -67,13 +69,15 @@ def _completed_visits_qs(patient):
     )
 
 
-def _serialize_visit_for_case_file(visit, visit_no):
+def _serialize_visit_for_case_file(visit, visit_no, visit_numbers=None):
     appt = visit.appointment
     appt_date = appt.appointment_date if appt else None
     prescription = visit.prescription
 
     medicines = []
-    for idx, item in enumerate(prescription.items.all(), start=1):
+    all_items = prescription.items.all()
+    continuation_line, full_items = medicine_section(all_items, visit_numbers)
+    for item in full_items:
         variant = item.medicine_variant
         med = variant.medicine if variant else None
         med_name = item.display_name or 'Medicine'
@@ -89,7 +93,8 @@ def _serialize_visit_for_case_file(visit, visit_no):
             timing_anupan = timing_label or anupana or '—'
 
         medicines.append({
-            'num': idx,
+            'num': item.sr_no,
+            'dose_changed': item.dose_changed,
             'name': med_name,
             'type_strength': type_strength,
             'dose': item.dose_display,
@@ -129,7 +134,8 @@ def _serialize_visit_for_case_file(visit, visit_no):
         'advice': advice,
         'next_visit': visit.next_visit_date.strftime('%d %b %Y') if visit.next_visit_date else '',
         'has_quantity': any(med['quantity'] for med in medicines),
-        'medicine_count': len(medicines),
+        'medicine_count': len(all_items),
+        'continuation_line': continuation_line,
         'medicines': medicines,
         'therapy_line': therapy_line,
         'page_number': page_number,
@@ -210,10 +216,14 @@ def _case_visits(patient, visit_ids=None):
         numbers = {pk: n for n, pk in enumerate(visits.values_list('pk', flat=True), 1)}
         visits = visits.filter(pk__in=visit_ids)
     visits = visits.select_related('appointment', 'prescription', 'case_file_entry__page').prefetch_related(
+        'prescription__items__continued_from__prescription',
         'prescription__items__medicine_variant__medicine__medicine_type',
+        'prescription__items__mix__ingredients__medicine__medicine',
         'prescription__therapies__therapy',
     )
-    return [_serialize_visit_for_case_file(visit, numbers.get(visit.pk, n)) for n, visit in enumerate(visits, 1)]
+    if visit_ids is None:
+        numbers = {visit.pk: n for n, visit in enumerate(visits, 1)}
+    return [_serialize_visit_for_case_file(visit, numbers[visit.pk], numbers) for visit in visits]
 
 
 @never_cache
@@ -326,6 +336,7 @@ def case_file_print(request, hid, page_number=None):
     return render(request, 'doctor/case_file_print.html', {
         **_letterhead(patient),
         'whole_file': page_number is None,
+        'preprinted': 'case_file' in paper_defaults(request),
         'sheets': boxes.items(),
         'total_pages': total,
     })

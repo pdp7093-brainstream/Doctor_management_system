@@ -1,23 +1,8 @@
-{% extends "doctor/main.html" %}
+{% extends "doctor/settings.html" %}
 {% load static %}
-{% block title %}Clinic Settings{% endblock %}
-{% block page_title %}Clinic Settings{% endblock %}
-
-{% block content %}
-<main class="main-content settings-page" id="mainContent">
-
-  <!-- Page Header -->
-  <div class="page-head">
-    <div>
-      <h2 class="page-title">Clinic Settings</h2>
-      <p class="page-subtitle">Manage clinic details, schedule and billing defaults.</p>
-    </div>
-    <button type="submit" form="settingsForm" class="btn-page btn-page-primary settings-top-save">
-      <i class="bi bi-floppy-fill"></i> Save Settings
-    </button>
-  </div>
-
-  <form method="POST" enctype="multipart/form-data" id="settingsForm" class="settings-form">
+{% block settings_subtitle %}Manage clinic details, schedule and billing defaults.{% endblock %}
+{% block settings_body %}
+  <form action="{% url 'panel_settings' %}?tab=clinic" method="POST" enctype="multipart/form-data" id="settingsForm" class="settings-form">
     {% csrf_token %}
 
     <div class="row g-4 settings-layout">
@@ -78,6 +63,7 @@
               <div class="mb-3">
                 <label class="dc-label" for="address">Address</label>
                 <textarea name="address" id="address" class="form-control" rows="4" placeholder="Street / Building No.">{{ clinic.address|default:'' }}</textarea>
+                <small id="pinHint" class="text-warning-emphasis bg-warning-subtle rounded-3 p-2 mt-2" role="status" hidden></small>
               </div>
 
               <!-- City / State / Pincode -->
@@ -88,7 +74,11 @@
                 </div>
                 <div class="col-md-4">
                   <label class="dc-label" for="state">State</label>
-                  <input type="text" name="state" id="state" class="form-control" placeholder="State" value="{{ clinic.state|default:'' }}">
+                  <select name="state" id="state" class="form-select">
+                    <option value="">Select state</option>
+                    {% if clinic.state and clinic.state not in states %}<option selected>{{ clinic.state }}</option>{% endif %}
+                    {% for state in states %}<option{% if state == clinic.state %} selected{% endif %}>{{ state }}</option>{% endfor %}
+                  </select>
                 </div>
                 <div class="col-md-4">
                   <label class="dc-label" for="pincode">Pincode</label>
@@ -143,11 +133,11 @@
               <div class="row g-3">
                 <div class="col-md-6">
                   <label class="dc-label" for="qualification">Qualification</label>
-                  <input type="text" name="qualification" id="qualification" class="form-control" placeholder="e.g. MBBS, MD" value="{{ clinic.qualification|default:'' }}">
+                  <input type="text" name="qualification" id="qualification" class="form-control" placeholder="e.g. B.A.M.S" value="{{ clinic.qualification|default:'' }}">
                 </div>
                 <div class="col-md-6">
                   <label class="dc-label" for="registration_no">Registration No.</label>
-                  <input type="text" name="registration_no" id="registration_no" class="form-control" placeholder="Medical Council Reg. No." value="{{ clinic.registration_no|default:'' }}">
+                  <input type="text" name="registration_no" id="registration_no" class="form-control" placeholder="AYUSH / State Ayurvedic Council Reg. No." value="{{ clinic.registration_no|default:'' }}">
                 </div>
               </div>
             </section>
@@ -243,17 +233,17 @@
                   <label class="dc-label" for="consultation_gst">Consultation GST (%)</label>
                   <input type="number" name="consultation_gst" id="consultation_gst" class="form-control" required step="0.01" min="0" max="100" value="{{ clinic.consultation_gst }}">
                 </div>
-                <div class="col-md-6">
-                  <label class="dc-label" for="default_consultation_fee">Default Consultation Fee (₹)</label>
-                  <input type="number" name="default_consultation_fee" id="default_consultation_fee" class="form-control" placeholder="e.g. 500" step="0.01" min="0" value="{{ clinic.default_consultation_fee }}">
-                </div>
               </div>
 
               <div class="row g-3 mb-3">
                 <div class="col-md-6">
+                  <label class="dc-label" for="default_consultation_fee">Default Consultation Fee (₹)</label>
+                  <input type="number" name="default_consultation_fee" id="default_consultation_fee" class="form-control" placeholder="e.g. 500" step="0.01" min="0" value="{{ clinic.default_consultation_fee }}">
+                </div>
+                <div class="col-md-6">
                   <label class="dc-label" for="bill_prefix">Bill Prefix</label>
                   <input type="text" name="bill_prefix" id="bill_prefix" class="form-control" placeholder="e.g. BILL, INV" value="{{ clinic.bill_prefix }}" maxlength="10">
-                  <small class="dc-hint">Used as prefix for bill numbers — e.g. BILL-001</small>
+                  <small class="dc-hint">Next bill: <span id="nextBill">{{ next_bill }}</span></small>
                 </div>
               </div>
 
@@ -269,7 +259,7 @@
 
       <!-- RIGHT COLUMN — Clinic Summary Card -->
       <div class="col-lg-4 settings-summary-column">
-        <div style="position:sticky;top:calc(var(--navbar-height) + 20px);">
+        <div class="settings-preview">
 
           <!-- Clinic Preview Card -->
           <div class="dc-card mb-4" id="clinicPreviewCard">
@@ -294,27 +284,27 @@
               <!-- Contact Rows -->
               <div class="preview-row" id="previewDoctorRow">
                 <i class="bi bi-person-fill"></i>
-                <span id="previewDoctor">{% if clinic.doctor_name %}{{ clinic.doctor_name }}{% if clinic.qualification %} ({{ clinic.qualification }}){% endif %}{% endif %}</span>
+                <div><strong>Doctor</strong><span id="previewDoctor">{% if clinic.doctor_name %}{{ clinic.doctor_name }}{% if clinic.qualification %} ({{ clinic.qualification }}){% endif %}{% endif %}</span></div>
               </div>
               <div class="preview-row" id="previewQualRow">
                 <i class="bi bi-mortarboard"></i>
-                <span id="previewQual">{{ clinic.qualification|default:"" }}</span>
+                <div><strong>Qualification</strong><span id="previewQual">{{ clinic.qualification|default:"" }}</span></div>
               </div>
               <div class="preview-row" id="previewSpecRow">
                 <i class="bi bi-heart-pulse"></i>
-                <span id="previewSpec">{{ clinic.specialization|default:"" }}</span>
+                <div><strong>Specialization</strong><span id="previewSpec">{{ clinic.specialization|default:"" }}</span></div>
               </div>
               <div class="preview-row" id="previewPhoneRow">
                 <i class="bi bi-telephone"></i>
-                <span>{{ clinic.phone|default:"" }}</span>
+                <div><strong>Phone</strong><span>{{ clinic.phone|default:"" }}</span></div>
               </div>
               <div class="preview-row" id="previewEmailRow">
                 <i class="bi bi-envelope"></i>
-                <span>{{ clinic.email|default:"" }}</span>
+                <div><strong>Email</strong><span>{{ clinic.email|default:"" }}</span></div>
               </div>
               <div class="preview-row" id="previewAddressRow">
                 <i class="bi bi-geo-alt-fill"></i>
-                <span>{% if clinic.city or clinic.state %}{{ clinic.city|default:'' }}{% if clinic.city and clinic.state %}, {% endif %}{{ clinic.state|default:'' }}{% endif %}</span>
+                <div><strong>Location</strong><span>{% if clinic.city or clinic.state %}{{ clinic.city|default:'' }}{% if clinic.city and clinic.state %}, {% endif %}{{ clinic.state|default:'' }}{% endif %}</span></div>
               </div>
 
               <hr class="dc-divider">
@@ -322,16 +312,16 @@
               <!-- Timings -->
               <div class="preview-row" id="previewOPDRow">
                 <i class="bi bi-clock"></i>
-                <div style="display:flex;flex-direction:column;gap:2px;">
-                  <strong style="color:#14281A;font-size:14px;">OPD Hours</strong>
-                  <span class="text-muted" style="font-size:13px;">{{ clinic.start_time|time:"h:i A" }} – {{ clinic.end_time|time:"h:i A" }}</span>
+                <div>
+                  <strong>OPD Hours</strong>
+                  <span>{{ clinic.start_time|time:"h:i A" }} – {{ clinic.end_time|time:"h:i A" }}</span>
                 </div>
               </div>
               <div class="preview-row" id="previewLunchRow">
                 <i class="bi bi-cup-hot"></i>
-                <div style="display:flex;flex-direction:column;gap:2px;">
-                  <strong style="color:#14281A;font-size:14px;">Lunch</strong>
-                  <span class="text-muted" style="font-size:13px;">{{ clinic.lunch_start|time:"h:i A" }} – {{ clinic.lunch_end|time:"h:i A" }}</span>
+                <div>
+                  <strong>Lunch</strong>
+                  <span>{{ clinic.lunch_start|time:"h:i A" }} – {{ clinic.lunch_end|time:"h:i A" }}</span>
                 </div>
               </div>
 
@@ -340,23 +330,23 @@
               <!-- Billing -->
               <div class="preview-row" id="previewGSTRow">
                 <i class="bi bi-percent"></i>
-                <div style="display:flex;flex-direction:column;gap:2px;flex:1;text-align:right;">
-                  <strong style="color:#14281A;font-size:14px;">GST</strong>
-                  <span style="color:#14281A;font-size:13px;">Medicines {{ clinic.default_gst }}% · Consultation {{ clinic.consultation_gst }}%</span>
+                <div>
+                  <strong>GST</strong>
+                  <span>Medicines {{ clinic.default_gst }}% · Consultation {{ clinic.consultation_gst }}%</span>
                 </div>
               </div>
               <div class="preview-row" id="previewFeeRow">
                 <i class="bi bi-currency-rupee"></i>
-                <div style="display:flex;flex-direction:column;gap:2px;flex:1;text-align:right;">
-                  <strong style="color:#14281A;font-size:14px;">Consultation Fee</strong>
-                  <span style="color:#14281A;font-size:13px;">₹{{ clinic.default_consultation_fee }}</span>
+                <div>
+                  <strong>Consultation Fee</strong>
+                  <span>₹{{ clinic.default_consultation_fee }}</span>
                 </div>
               </div>
               <div class="preview-row" id="previewPrefixRow">
                 <i class="bi bi-hash"></i>
-                <div style="display:flex;flex-direction:column;gap:2px;flex:1;text-align:right;">
-                  <strong style="color:#14281A;font-size:14px;">Bill Prefix</strong>
-                  <span style="color:#14281A;font-size:13px;">{{ clinic.bill_prefix }}-001</span>
+                <div>
+                  <strong>Bill Prefix</strong>
+                  <span>{{ next_bill }}</span>
                 </div>
               </div>
             </div>
@@ -367,21 +357,9 @@
 
     </div><!-- /row -->
 
-    <!-- Form Footer Card (left column width) -->
-    <div class="row g-4 settings-actions-layout">
-      <div class="col-lg-8 settings-actions-column">
-        <div class="dc-card dc-form-footer-card">
-          <div class="dc-form-footer form-actions">
-            <a href="{% url 'doctor:dashboard' %}" class="btn-page btn-page-outline"><i class="bi bi-x-lg"></i> Cancel</a>
-            <button type="submit" form="settingsForm" class="btn-page btn-page-primary"><i class="bi bi-check2"></i> Save Settings</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
   </form>
 
-</main>
+
 
 <script>
   // ── Helper: set text with "Not set" fallback ──
@@ -438,11 +416,8 @@
 
   // ── Working Day Pills Toggle ──
   document.querySelectorAll('.working-day-pill').forEach(function (pill) {
-    pill.addEventListener('click', function () {
-      const cb = this.querySelector('.working-day-check');
-      cb.checked = !cb.checked;
-      this.classList.toggle('active', cb.checked);
-    });
+    const cb = pill.querySelector('.working-day-check');
+    cb.addEventListener('change', () => pill.classList.toggle('active', cb.checked));
   });
 
   // ── Live Preview: Clinic Name ──
@@ -545,7 +520,7 @@
 
   // ── Live Preview: City/State ──
   const cityInput = document.querySelector('input[name="city"]');
-  const stateInput = document.querySelector('input[name="state"]');
+  const stateInput = document.getElementById('state');
   function updateAddressPreview() {
     const city = cityInput ? cityInput.value : '';
     const state = stateInput ? stateInput.value : '';
@@ -558,6 +533,29 @@
   }
   if (cityInput) cityInput.addEventListener('input', updateAddressPreview);
   if (stateInput) stateInput.addEventListener('input', updateAddressPreview);
+
+  const prefix = document.getElementById('bill_prefix');
+  const nextBill = document.getElementById('nextBill');
+  const suffix = nextBill.textContent.slice(nextBill.textContent.lastIndexOf('-'));
+  prefix.addEventListener('input', () => {
+    nextBill.textContent = (prefix.value.trim() || 'BILL') + suffix;
+    document.querySelector('#previewPrefixRow span').textContent = nextBill.textContent;
+  });
+
+  const addressField = document.getElementById('address');
+  const pinField = document.getElementById('pincode');
+  const pinHint = document.getElementById('pinHint');
+  function checkPincode() {
+    const pin = pinField.value.replace(/\s/g, '');
+    const found = addressField.value.match(/\b[1-9]\d{2}[ -]?\d{3}\b/g) || [];
+    const mismatch = found.map(value => value.replace(/[ -]/g, '')).find(value => value !== pin);
+    pinHint.hidden = !mismatch || !/^\d{6}$/.test(pin);
+    pinHint.classList.toggle('d-block', !pinHint.hidden);
+    pinHint.textContent = pinHint.hidden ? '' : 'The address says ' + mismatch + ' but the Pincode field says ' + pin + '.';
+  }
+  addressField.addEventListener('input', checkPincode);
+  pinField.addEventListener('input', checkPincode);
+  checkPincode();
 
   // Initial render for rows that may be empty on load
   document.addEventListener('DOMContentLoaded', function () {

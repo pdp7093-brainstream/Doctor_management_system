@@ -1,0 +1,24 @@
+{% load dose_tags %}
+{% regroup history by source_date as groups %}
+{% for group in groups %}
+<section class="mb-3">
+    <h6 class="fw-semibold">{{ group.grouper|date:"d M Y" }}</h6>
+    <div class="list-group rounded-4">
+        {% for item in group.list %}
+        <label class="list-group-item list-group-item-action d-flex align-items-start gap-2 p-3">
+            <input type="checkbox" class="form-check-input flex-shrink-0" name="source_id" value="{{ item.pk }}"
+                   data-number="{{ item.sr_no }}" {% if item.unavailable %}disabled{% endif %}>
+            <span class="text-break">
+                <span class="badge rounded-pill text-bg-light me-1">No. {{ item.sr_no }}</span>
+                <strong>{% if item.mix %}{{ item.mix.name }}{% else %}{{ item.display_name|default:"Unavailable medicine" }} {{ item.medicine_variant.power }}{% endif %}</strong>
+                {% if item.mix %}<span class="mix-pill">MIX</span>
+                <small class="d-block text-muted mt-1">{% for part in item.mix.ingredients.all %}{{ part.medicine.medicine.name }} {{ part.quantity|dose_number }} {{ part.unit }}{% if not forloop.last %} · {% endif %}{% endfor %}</small>
+                {% endif %}
+                <small class="d-block mt-1" title="{{ item.dose_title }}">{{ item.dose_display|dose_fractions }} · {{ item.days }} day{{ item.days|pluralize }}{% if item.sevan_kaal %} · {{ item.get_sevan_kaal_display }}{% endif %}{% if item.anupana %} · {{ item.anupana }}{% endif %}</small>
+                {% if item.warning %}<small class="d-block text-warning-emphasis mt-1">{{ item.warning }}</small>{% endif %}
+            </span>
+        </label>
+        {% endfor %}
+    </div>
+</section>
+{% empty %}No earlier items available.{% endfor %}

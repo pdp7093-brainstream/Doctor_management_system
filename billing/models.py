@@ -13,6 +13,15 @@ class BillSequence(models.Model):
     last_number = models.PositiveIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
 
+    @staticmethod
+    def format_number(prefix, number):
+        return f"{(prefix or '').strip() or 'BILL'}-{number:04d}"
+
+    @classmethod
+    def preview_number(cls, prefix):
+        last = cls.objects.filter(name='bill_numbers').values_list('last_number', flat=True).first()
+        return cls.format_number(prefix, (last or 0) + 1)
+
     @classmethod
     def next_bill_number(cls):
         from django.db import transaction
@@ -24,7 +33,7 @@ class BillSequence(models.Model):
             )
             sequence.last_number += 1
             sequence.save(update_fields=['last_number', 'updated_at'])
-            return f'BILL-{sequence.last_number:04d}'
+            return cls.format_number(ClinicSettings.get().bill_prefix, sequence.last_number)
 
     def __str__(self):
         return f'{self.name}: {self.last_number}'

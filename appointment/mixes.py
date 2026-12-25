@@ -6,8 +6,8 @@ from medicine.models import MedicineVariant
 from .models import PrescriptionMix, PrescriptionMixItem
 
 
-def save_mix(rx, item_id, position, raw, slots, unit, days, meal, anupana, notes, deduct):
-    mix = PrescriptionMix(prescription=rx)
+def save_mix(rx, item_id, position, raw, slots, unit, days, meal, anupana, notes, deduct, *, continued_from=None):
+    mix = PrescriptionMix(prescription=rx, continued_from=continued_from)
     if item_id:
         mix = PrescriptionMix.objects.select_for_update().get(pk=int(item_id), prescription=rx)
         if mix.dose_locked:

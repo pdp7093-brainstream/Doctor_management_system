@@ -495,3 +495,18 @@ body.rx .rx-page > :is(.rx-name, .rx-contact, .rx-age, .rx-weight) {
 }
 
 .frac { font-size: 1.25em; line-height: 1; vertical-align: -0.06em; }
+
+/* Prescription continuation across the full medicine table. */
+.rx-body table .continuation-row > td {
+    background: #EAF4EA;
+    color: #015315;
+    padding: 1.5mm 2mm;
+    font-size: 9.5pt;
+    line-height: 1.4;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+.rx-body table .continuation-row span { font-weight: 700; margin-right: 1mm; }

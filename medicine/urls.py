@@ -33,6 +33,8 @@ urlpatterns = [
     path('purchases/',PurchaseListView.as_view(),name='purchase_list'),
     path('purchases/add/',AddPurchaseView.as_view(),name='add_purchase'),   
     
+    path('purchases/medicines/', PurchaseMedicinesView.as_view(), name='purchase_medicines'),
+    path('purchases/<str:hid>/edit/', AddPurchaseView.as_view(), name='edit_purchase'),
     path('purchases/<str:hid>/',PurchaseDetailView.as_view(),name='purchase_detail'),    
     path(
         "purchase/<str:hid>/receive/",

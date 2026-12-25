@@ -1,0 +1,35 @@
+<section class="p-3{% if not upcoming %} border-top{% endif %}">
+    <h3 class="small fw-semibold mb-3">{{ heading }}</h3>
+    {% if ranges %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle table-cards table-cards-leaves" aria-label="{{ heading }} leaves">
+            <thead><tr>
+                <th>Date</th><th>Type</th><th>Reason</th>
+                {% if upcoming %}<th class="text-end">Actions</th>{% endif %}
+            </tr></thead>
+            <tbody>
+            {% for group in ranges %}
+            {% with leave=group.leave days=group.ids|length %}
+                <tr>
+                    <td class="fw-semibold" data-label="Date">{{ group.label }} <span class="text-muted fw-normal">· {{ days }} day{{ days|pluralize }}</span></td>
+                    <td data-label="Type"><span class="badge leave-badge second">{{ leave.get_leave_type_display }}</span></td>
+                    <td class="text-muted text-break" data-label="Reason">{{ leave.reason|default:"—" }}</td>
+                    {% if upcoming %}
+                    <td class="text-end" data-label="Actions">
+                        <form method="post" action="{% url 'doctor:delete_leave' leave.pk %}" class="delete-leave-form" data-range="{{ group.label }}">
+                            {% csrf_token %}
+                            {% for id in group.ids %}<input type="hidden" name="leave_id" value="{{ id }}">{% endfor %}
+                            <button type="submit" class="btn btn-sm btn-outline-danger text-nowrap rounded-pill px-3">Cancel leave</button>
+                        </form>
+                    </td>
+                    {% endif %}
+                </tr>
+            {% endwith %}
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="leave-empty text-center"><i class="bi bi-calendar-check" aria-hidden="true"></i>No {{ heading|lower }} leaves</div>
+    {% endif %}
+</section>

@@ -19,6 +19,7 @@ from django.urls import path, include, re_path
 from django.conf import settings
 from django.views.static import serve
 from .views import protected_media
+from clinic.views import panel_settings
 
 def service_worker(request):
     response = serve(request, 'service-worker.js', document_root=settings.STATICFILES_DIRS[0])
@@ -29,6 +30,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('service-worker.js', service_worker),
     re_path(r'^static/(?:.*/)?service-worker\.js$', service_worker),
+    path('settings/', panel_settings, name='panel_settings'),
     path('',include('accounts.urls')),
     path('notifications/', include('notifications.urls')),
     path('doctor/', include(('doctor.urls', 'doctor'), namespace='doctor')),

@@ -7,6 +7,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 from qrcode.image.svg import SvgPathImage
@@ -65,7 +66,7 @@ def payment_settings(request):
         if valid:
             form.save()
             messages.success(request, 'Payment settings saved.')
-            return redirect('billing:payment_settings')
+            return redirect(reverse('panel_settings', query={'tab': 'payment'}))
     else:
         form = PaymentForm(instance=settings)
-    return render(request, 'billing/payment_settings.html', {'form': form})
+    return render(request, 'billing/payment_settings.html', {'form': form, 'tab': 'payment'})

@@ -1,0 +1,63 @@
+{% extends "doctor/main.html" %}
+{% load static %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'assets/css/doctor-settings.css' %}?v=2">
+{% endblock %}
+{% block title %}Settings{% endblock %}
+{% block page_title %}Settings{% endblock %}
+{% block content %}
+<main id="mainContent" class="main-content panel-settings overflow-visible {% if tab == 'payment' %}payment-page{% else %}settings-page{% endif %}">
+    <form action="{% url 'panel_settings' %}" method="get" class="staff-tabs nav flex-nowrap overflow-auto text-nowrap" id="settingsTabs" aria-label="Settings sections">
+        {% if request.user.innermember.is_owner %}
+        <button name="tab" value="clinic" class="flex-shrink-0{% if tab == 'clinic' %} active{% endif %}" {% if tab == 'clinic' %}aria-current="page"{% endif %}><i class="bi bi-building me-1"></i> Clinic</button>
+        {% endif %}
+        <button name="tab" value="print" class="flex-shrink-0{% if tab == 'print' %} active{% endif %}" {% if tab == 'print' %}aria-current="page"{% endif %}><i class="bi bi-printer me-1"></i> Print &amp; Letterhead</button>
+        <button name="tab" value="payment" class="flex-shrink-0{% if tab == 'payment' %} active{% endif %}" {% if tab == 'payment' %}aria-current="page"{% endif %}><i class="bi bi-wallet2 me-1"></i> Payment</button>
+    </form>
+    <p class="page-subtitle">{% block settings_subtitle %}{% endblock %}</p>
+    {% block settings_body %}{% endblock %}
+    <div id="settingsSaveBar" class="sticky-bottom mt-3" hidden>
+        <div class="dc-card shadow p-3 d-flex flex-row flex-wrap gap-2 align-items-center justify-content-end">
+            <span class="small fw-semibold me-auto" role="status">Unsaved changes</span>
+            <button type="button" id="cancelSettings" class="btn-page btn-page-outline">Cancel</button>
+            <button type="submit" class="btn-page btn-page-primary" form="{% if tab == 'clinic' %}settingsForm{% elif tab == 'payment' %}paymentForm{% else %}printForm{% endif %}"><i class="bi bi-check2"></i> Save</button>
+        </div>
+    </div>
+</main>
+<script>
+    const settingsTabs = document.getElementById('settingsTabs');
+    const navbar = document.getElementById('navbar');
+    new ResizeObserver(() => {
+        settingsTabs.parentElement.style.setProperty('--settings-top', navbar.offsetHeight + 'px');
+    }).observe(navbar);
+    const currentTab = settingsTabs.querySelector('[aria-current]');
+    if (currentTab) settingsTabs.scrollLeft = currentTab.offsetLeft - settingsTabs.offsetLeft -
+        (settingsTabs.clientWidth - currentTab.offsetWidth) / 2;
+    (() => {
+        const bar = document.getElementById('settingsSaveBar');
+        const form = bar.querySelector('button[type=submit]').form;
+        const snapshot = () => JSON.stringify(Array.from(new FormData(form), ([name, value]) =>
+            [name, value instanceof File ? [value.name, value.size] : value]));
+        const original = snapshot();
+        const invalid = {{ form.errors|yesno:"true,false,false" }};
+        function warn(event) {
+            event.preventDefault();
+            event.returnValue = '';
+        }
+        function update() {
+            bar.hidden = !invalid && snapshot() === original;
+            if (bar.hidden) window.removeEventListener('beforeunload', warn);
+            else window.addEventListener('beforeunload', warn);
+        }
+        form.addEventListener('input', update);
+        form.addEventListener('change', update);
+        window.addEventListener('pageshow', update);
+        form.addEventListener('submit', () => window.removeEventListener('beforeunload', warn));
+        document.getElementById('cancelSettings').addEventListener('click', () => {
+            window.removeEventListener('beforeunload', warn);
+            window.location.replace(form.action);
+        });
+        update();
+    })();
+</script>
+{% endblock %}

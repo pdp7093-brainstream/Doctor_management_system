@@ -67,69 +67,18 @@ clearBtn.addEventListener('click', function () {
     fetchPurchases(1);
 });
 
-function bindDeleteButtons() {
-    document.querySelectorAll('.deletePurchaseForm').forEach(form => {
-
-        form.addEventListener('submit', function (e) {
-            e.preventDefault();
-
-            Swal.fire({
-                title: 'Delete Purchase?',
-                text: "This action cannot be undone.",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#dc3545',
-                cancelButtonColor: '#6c757d',
-                confirmButtonText: 'Yes, Delete',
-                cancelButtonText: 'Cancel',
-                borderRadius: '12px'
-            }).then((result) => {
-
-                if (result.isConfirmed) {
-                    form.submit();
-                }
-
-            });
-        });
-
-    });
-}
-
 bindPaginationLinks();
-bindDeleteButtons();
 
-
-
-function bindDeleteButtons() {
-
-    document.querySelectorAll('.deletePurchaseForm').forEach(form => {
-
-        form.addEventListener('submit', function (e) {
-
-            e.preventDefault();
-
-            Swal.fire({
-                title: 'Delete Purchase?',
-                text: "This action cannot be undone.",
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#dc3545',
-                cancelButtonColor: '#6c757d',
-                confirmButtonText: 'Yes, Delete',
-                cancelButtonText: 'Cancel',
-                borderRadius: '12px'
-            }).then((result) => {
-
-                if (result.isConfirmed) {
-                    form.submit();
-                }
-
-            });
-
-        });
-
-    });
-
-}
-
-bindDeleteButtons();
+document.addEventListener('submit', async event => {
+    const form = event.target;
+    if (!form.matches('.deletePurchaseForm')) return;
+    event.preventDefault();
+    const text = 'Deleting this purchase removes any stock it added. This cannot be undone.';
+    const confirmed = window.Swal
+        ? (await Swal.fire({
+            title: 'Delete purchase?', text, icon: 'warning',
+            showCancelButton: true, focusCancel: true, confirmButtonText: 'Delete purchase'
+        })).isConfirmed
+        : window.confirm(text);
+    if (confirmed) form.submit();
+});

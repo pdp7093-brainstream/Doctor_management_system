@@ -15,7 +15,7 @@ from accounts.services.invites import send_patient_invite_email
 from appointment.models import Appointment
 from clinic.models import ClinicSettings
 from doctor.hashid import encode_id
-from doctor.models import InnerMember
+from doctor.models import DoctorLeave, InnerMember
 from medicine.models import Medicine, MedicineVariant
 from .emails import send
 from .models import EmailLog
@@ -191,6 +191,35 @@ class NotificationTests(TestCase):
         self.post('doctor:manage_leaves', {'from_date': self.day, 'leave_type': 'full_day',
                                            'reason': 'Office closed'})
         self.assertIn('Office closed', self.message('appointment_cancelled', self.user.email))
+
+    def test_leave_preview_range_and_cancellation(self):
+        self.client.force_login(self.owner)
+        appointment = Appointment.objects.create(patient=self.user.patient, doctor=self.doctor,
+                                                 appointment_date=self.day, time_slot=time(10))
+        data = {'from_date': self.day, 'to_date': self.day + timedelta(days=2),
+                'leave_type': 'full_day', 'reason': 'Closed'}
+        preview = reverse('doctor:leave_appointment_preview')
+        self.assertEqual(self.client.get(preview, data).json()['count'], 1)
+        self.assertEqual(self.client.get(preview, {**data, 'leave_type': 'second_half'}).json()['count'], 0)
+        self.post('doctor:manage_leaves', data)
+        self.assertEqual(self.client.get(preview, data).json()['count'], 0)
+        page = self.client.get(reverse('doctor:manage_leaves'))
+        self.assertContains(page, '· 3 days')
+        self.assertContains(page, 'value="full_day" selected')
+        ids = list(DoctorLeave.objects.order_by('date').values_list('pk', flat=True))
+        self.post('doctor:delete_leave', {'leave_id': ids}, ids[0])
+        self.assertFalse(DoctorLeave.objects.exists())
+        appointment.refresh_from_db()
+        self.assertEqual(appointment.status, 'cancelled')
+
+    def test_leave_date_boundary(self):
+        self.client.force_login(self.owner)
+        today = timezone.localdate()
+        data = {'leave_type': 'full_day', 'reason': 'Closed'}
+        self.post('doctor:manage_leaves', {**data, 'from_date': today - timedelta(days=1)})
+        self.assertFalse(DoctorLeave.objects.exists())
+        self.post('doctor:manage_leaves', {**data, 'from_date': today})
+        self.assertEqual(DoctorLeave.objects.get().date, today)
 
     def test_billing_booking(self):
         self.client.force_login(self.owner)

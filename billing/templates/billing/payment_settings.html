@@ -1,23 +1,17 @@
-{% extends "doctor/main.html" %}
+{% extends "doctor/settings.html" %}
 {% load static %}
-{% block title %}Payment Settings{% endblock %}
-{% block page_title %}Payment Settings{% endblock %}
 {% block extra_css %}
+{{ block.super }}
 <link rel="stylesheet" href="{% static 'assets/css/payment-settings.css' %}?v=1">
 {% endblock %}
-{% block content %}
-<main id="mainContent" class="main-content payment-page">
-    <div class="page-head">
-        <div>
-            <h2 class="page-title">Payment Settings</h2>
-            <p class="page-subtitle">Choose how patients can pay at the clinic.</p>
-        </div>
-    </div>
-    <form id="paymentForm" class="payment-layout" method="post" enctype="multipart/form-data">
+{% block settings_subtitle %}Choose how patients can pay at the clinic.{% endblock %}
+{% block settings_body %}
+  <form action="{% url 'panel_settings' %}?tab=payment" id="paymentForm" class="payment-layout" method="post" enctype="multipart/form-data">
         {% csrf_token %}
         <div class="dc-card">
             <div class="dc-card-header">
-                <h3 class="dc-card-title"><i class="bi bi-wallet2"></i>Payment methods</h3>
+                <div class="dc-section-icon"><i class="bi bi-wallet2"></i></div>
+            <div><h3 class="dc-section-title">Payment methods</h3><p class="dc-hint">Choose which payment options to accept.</p></div>
             </div>
             <div class="dc-card-body payment-fields">
                 {{ form.non_field_errors }}
@@ -33,13 +27,13 @@
                     {% endfor %}
                 </div>
                 <h3 class="dc-section-title">UPI details</h3>
-                <div>
+                <div class="payment-detail">
                     <label class="dc-label" for="id_upi_id">UPI ID</label>
                     {{ form.upi_id }}
                     <small class="dc-hint">Use the clinic’s payment address, such as name@bank.</small>
                     {{ form.upi_id.errors }}
                 </div>
-                <div>
+                <div class="payment-detail">
                     <label class="dc-label" for="id_payee_name">Payee name</label>
                     {{ form.payee_name }}
                     {{ form.payee_name.errors }}
@@ -50,9 +44,6 @@
                     <small class="dc-hint">Used when a QR code cannot be generated. Upload a PNG, JPEG or WebP.</small>
                     {{ form.qr_image.errors }}
                 </div>
-            </div>
-            <div class="dc-card-footer d-flex justify-content-end">
-                <button class="btn-page btn-page-primary" type="submit"><i class="bi bi-check2"></i>Save settings</button>
             </div>
         </div>
         <aside class="dc-card payment-preview" aria-label="Live payment preview">
@@ -69,6 +60,6 @@
             </div>
         </aside>
     </form>
-</main>
+
 <script src="{% static 'assets/js/payment-settings.js' %}?v=1" defer></script>
 {% endblock %}

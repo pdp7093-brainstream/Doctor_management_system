@@ -1,0 +1,118 @@
+#mainContent.panel-settings {
+    --leaf: rgba(1, 83, 21, .055);
+    --settings-top: var(--navbar-height);
+    --inset: 24px;
+    --preview-top: calc(var(--settings-top) + 80px);
+}
+#settingsTabs {
+    position: sticky;
+    top: var(--settings-top);
+    z-index: 100;
+    background: white;
+    border: 1px solid var(--border-light);
+    border-radius: 16px;
+    height: 60px;
+    padding: 8px;
+    gap: 8px;
+    margin: 0;
+    box-shadow: 0 4px 16px var(--leaf);
+}
+#settingsTabs button {
+    border: 0;
+    background: transparent;
+    border-radius: 24px;
+    padding: 8px 16px;
+    font: 500 14px/1.4 Roboto, Inter, sans-serif;
+    color: #015315;
+}
+#settingsTabs button:hover { background: var(--leaf); }
+#settingsTabs button.active { color: white; background: #015315; }
+#settingsTabs + .page-subtitle { margin: 12px 0 24px; }
+.panel-settings .dc-card {
+    border-radius: 16px;
+    box-shadow: 0 4px 16px var(--leaf);
+    overflow: hidden;
+}
+#mainContent.panel-settings .dc-card-body { padding: var(--inset); }
+.panel-settings .dc-section { padding: 0; margin: 0; }
+.panel-settings .dc-section-header,
+#mainContent.panel-settings .dc-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    background: var(--leaf);
+    padding: 16px var(--inset);
+    border-bottom: 1px solid var(--border-light);
+}
+.panel-settings .dc-section-header { margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 24px; }
+.panel-settings :is(.dc-section-title,.dc-card-title) {
+    font: 700 26px/1.15 "Cormorant Garamond", serif;
+    color: #015315;
+    margin: 0;
+}
+.panel-settings .dc-section-icon, .panel-settings .dc-card-title i {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    flex: none;
+    border-radius: 50%;
+    background: rgba(1,83,21,.09);
+    color: #015315;
+    font: 20px/1 Roboto, sans-serif;
+}
+.panel-settings .dc-hint, #clinicPreviewCard .preview-row strong {
+    display: block;
+    font: 400 13px/1.45 Roboto, Inter, sans-serif;
+    color: #5B6B5E;
+    margin: 4px 0 0;
+}
+#mainContent.panel-settings :is(.form-control,.form-select) {
+    min-height: 44px;
+    border-radius: 14px;
+    scroll-margin-top: var(--preview-top);
+    scroll-margin-bottom: 112px;
+}
+#mainContent.panel-settings :is(input.form-control,.form-select) { height: 44px; }
+#mainContent.panel-settings :is(.form-control,.form-select,.form-check-input):focus {
+    border-color: #015315;
+    box-shadow: 0 0 0 3px rgba(1,83,21,.14);
+}
+.panel-settings .form-check-input:checked { background-color: #015315; border-color: #015315; }
+#mainContent .settings-preview, #paymentForm .payment-preview {
+    position: sticky;
+    top: var(--preview-top);
+    max-height: calc(100dvh - var(--preview-top) - 96px);
+    overflow: auto;
+    border-radius: 16px;
+}
+#mainContent #clinicPreviewCard { margin-bottom: 0 !important; }
+#mainContent #clinicPreviewCard .preview-row {
+    justify-content: flex-start;
+    gap: 12px;
+    margin-bottom: 12px;
+    text-align: left;
+}
+#mainContent #clinicPreviewCard .preview-row > div {
+    text-align: left;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+}
+#mainContent #clinicPreviewCard .preview-row i { color: #015315; width: 20px; }
+#settingsSaveBar { z-index: 101; padding-bottom: 8px; }
+@media (min-width: 768px) {
+    #paymentForm .payment-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #paymentForm .payment-fields > :not(.payment-detail) { grid-column: 1 / -1; }
+}
+@media (max-width: 991.98px) {
+    #mainContent .settings-preview, #paymentForm .payment-preview { position: static; max-height: none; }
+    #paymentForm { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 767.98px) {
+    #mainContent.panel-settings { --inset: 16px; }
+    #settingsTabs button { padding-inline: 12px; }
+    #paymentForm .payment-toggles { grid-template-columns: minmax(0,1fr); }
+    #settingsSaveBar [role=status] { width: 100%; }
+}

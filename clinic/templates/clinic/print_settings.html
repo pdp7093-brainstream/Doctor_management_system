@@ -1,0 +1,24 @@
+{% extends "doctor/settings.html" %}
+{% block settings_subtitle %}Choose the paper you usually use on this browser.{% endblock %}
+{% block settings_body %}
+<form id="printForm" method="post" action="{% url 'panel_settings' %}?tab=print" class="w-100">
+    {% csrf_token %}
+    <div class="dc-card">
+        <div class="dc-card-header">
+            <div class="dc-section-icon"><i class="bi bi-printer"></i></div>
+            <div><h3 class="dc-section-title">Pre-printed letterhead</h3><p class="dc-hint">Skip the letterhead artwork for selected documents.</p></div>
+        </div>
+        <div class="dc-card-body">
+            <p class="dc-muted mb-3">You can change this choice before each print.</p>
+            <label class="d-flex align-items-center justify-content-between gap-3 py-3 border-bottom">
+                <span class="fw-semibold">Prescriptions</span>
+                <span class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input" role="switch" name="prescription" {% if 'prescription' in paper %}checked{% endif %}></span>
+            </label>
+            <label class="d-flex align-items-center justify-content-between gap-3 py-3">
+                <span class="fw-semibold">Case Files</span>
+                <span class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input" role="switch" name="case_file" {% if 'case_file' in paper %}checked{% endif %}></span>
+            </label>
+        </div>
+    </div>
+</form>
+{% endblock %}

@@ -5,7 +5,7 @@
     <link rel="icon" href="{% if clinic.logo %}{{ clinic.logo.url }}{% else %}{% static 'assets/img/ayurveda/hitshree-icon.png' %}{% endif %}">
     <meta charset="utf-8">
     <title>Prescription – {{ patient_name }}</title>
-    <link rel="stylesheet" href="{% static 'assets/css/prescription_print.css' %}?v=10">
+    <link rel="stylesheet" href="{% static 'assets/css/prescription_print.css' %}?v=11">
     <script defer src="{% static 'assets/js/prescription_print.js' %}?v=3"></script>
 </head>
 <body class="rx">
@@ -18,7 +18,7 @@
         <button type="submit" id="save-fields">Save visit details</button>
         <output role="status"></output>
         {% endif %}
-        <label><input id="paper" type="checkbox"> Print on pre-printed letterhead paper</label>
+        <label><input id="paper" type="checkbox"{% if can_fill_print_fields and preprinted %} checked{% endif %}> Print on pre-printed letterhead paper</label>
         <button type="button" class="print-btn" disabled>Print prescription</button>
     </form>
     <main>
@@ -34,15 +34,16 @@
             <div class="rx-body">
                 {% if visit.symptoms %}<div class="rx-short"><b>Symptoms</b> {{ visit.symptoms }}</div>{% endif %}
                 {% if visit.diagnosis %}<div class="rx-short"><b>Diagnosis</b> {{ visit.diagnosis }}</div>{% endif %}
-                {% if prescription_items %}
+                {% if continuation_line or prescription_items %}
                 <table>
                     <thead><tr><th>#</th><th>Medicine</th><th>Dose <small>(M - A - E - N)</small></th><th>Timing</th><th>Duration</th><th>Qty</th></tr></thead>
                     <tbody>
+                    {% if continuation_line %}{% include "doctor/partials/continuation_row.html" with line=continuation_line columns=6 only %}{% endif %}
                     {% for item in prescription_items %}
                     {% if item.display_name %}
                     <tr class="rx-item">
-                        <td class="rx-number"></td>
-                        <td><b>{{ item.display_name }}</b><small>{{ item.medicine_variant.medicine.medicine_type.name }} {{ item.medicine_variant.power }}</small></td>
+                        <td class="rx-number">{{ item.sr_no }}</td>
+                        <td><b>{{ item.display_name }}{% if item.dose_changed %} (dose changed){% endif %}</b><small>{{ item.medicine_variant.medicine.medicine_type.name }} {{ item.medicine_variant.power }}</small></td>
                         <td><span class="rx-dose">{{ item.dose_display|dose_fractions }}</span>
                             <small class="rx-label">{{ item.print_meal|default:"" }}</small>
                         </td>
@@ -50,7 +51,7 @@
                         <td>{{ item.days }} day{{ item.days|pluralize }}</td>
                         <td>{{ item.print_qty }}</td>
                     </tr>
-                    {% if item.notes and item.notes|lower != "example" %}<tr><td colspan="6"><span class="rx-number"></span> · {{ item.notes }}</td></tr>{% endif %}
+                    {% if item.notes and item.notes|lower != "example" %}<tr><td colspan="6"><span class="rx-number">#{{ item.sr_no }}</span> · {{ item.notes }}</td></tr>{% endif %}
                     {% endif %}
                     {% endfor %}
                     </tbody>
@@ -70,14 +71,8 @@
     </main>
     <script>
         // Prepare rows before the deferred pagination script measures their height.
-        const items = document.querySelectorAll('.rx-item');
+        const items = document.querySelectorAll('.rx-item, .continuation-row');
         if (!items.length) document.querySelector('.rx-body table')?.remove();
-        items.forEach((row, index) => {
-            row.querySelector('.rx-number').textContent = index + 1;
-            const note = row.nextElementSibling?.querySelector('span.rx-number');
-            if (note) note.textContent = '#' + (index + 1);
-        });
-
         for (const field of document.querySelectorAll('.rx-label')) {
             let label = field.textContent.trim().replaceAll('_', ' ');
             if (field.classList.contains('rx-with') && !/^with /i.test(label)) {

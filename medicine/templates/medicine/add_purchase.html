@@ -1,156 +1,155 @@
 {% extends "doctor/main.html" %}
-{% load hashid_tags %}
 {% load static %}
-{% block title %}Add Purchase - Medicine Store{% endblock %}
-{% block page_title %}Add Purchase{% endblock %}
+{% block title %}{% if purchase %}Edit{% else %}Add{% endif %} Purchase{% endblock %}
+{% block page_title %}Purchases{% endblock %}
 {% block content %}
-
 <main class="main-content purchase-add-page" id="mainContent">
     <div class="dc-form-shell narrow-form-page">
         <div class="page-head">
             <div>
-                <h2 class="page-title">Add Purchase</h2>
-                <p class="page-subtitle">Create a new purchase order from vendor.</p>
+                <h2 class="page-title">{% if purchase %}Edit{% else %}Add{% endif %} Purchase</h2>
+                <p class="page-subtitle">Enter the vendor bill. Saving updates your stock.</p>
             </div>
-            <a href="{% url 'medicine:purchase_list' %}" class="btn-page btn-page-outline">
-                <i class="bi bi-arrow-left"></i> Purchase List
-            </a>
+            <a href="{% url 'medicine:purchase_list' %}" class="btn-page btn-page-outline"><i class="bi bi-arrow-left"></i> Purchases</a>
         </div>
-
-        <div class="dc-card">
-            <form method="POST" action="{% url 'medicine:add_purchase' %}" class="patient-form-grid">
-                {% csrf_token %}
-
-                <div class="dc-card-body pb-0">
-                    <section class="dc-section">
-                        <h3 class="dc-section-title form-step"><span class="step-label">Step 1</span><span class="step-title">Vendor</span></h3>
-                        <div class="row g-3">
-                            <div class="col-12">
-                                <label class="dc-label" for="vendor">Select Vendor <span class="dc-muted">*</span></label>
-                                <select id="vendor" name="vendor" class="form-select patient-input" required>
-                                    <option value="">-- Select Vendor --</option>
-                                    {% for vendor in vendors %}
-                                        <option value="{{ vendor.pk }}">
-                                            {{ vendor.name }}
-                                            {% if vendor.phone %}({{ vendor.phone }}){% endif %}
-                                        </option>
-                                    {% endfor %}
-                                </select>
-                                <small class="dc-hint">Don't have a vendor? <a href="{% url 'medicine:add_vendor' %}" target="_blank">Add Vendor</a></small>
-                            </div>
+        <form id="billForm" method="post" enctype="multipart/form-data" class="dc-card">
+            {% csrf_token %}
+            <div class="dc-card-body">
+                <section class="dc-section">
+                    <h3 class="dc-section-title form-step"><span class="step-label">Step 1</span><span class="step-title">Vendor &amp; bill details</span></h3>
+                    <div class="row g-3 mt-1">
+                        <label class="col-md-6 dc-label">Vendor
+                            <select name="vendor" class="form-select mt-1" required>
+                                <option value="">Choose vendor</option>
+                                {% for vendor in vendors %}<option value="{{ vendor.pk }}" {% if vendor.pk == purchase.vendor_id %}selected{% endif %}>{{ vendor.name }}{% if vendor.phone %} · {{ vendor.phone }}{% endif %}</option>{% endfor %}
+                            </select>
+                            <a class="dc-hint" href="{% url 'medicine:add_vendor' %}" target="_blank" rel="noopener">+ Add vendor</a>
+                        </label>
+                        <label class="col-md-6 dc-label">Vendor invoice no.
+                            <input class="form-control mt-1" name="invoice_no" maxlength="100" value="{{ purchase.invoice_no }}" placeholder="As printed on the bill">
+                        </label>
+                        <label class="col-md-6 dc-label">Invoice date
+                            <input class="form-control mt-1" type="date" name="invoice_date" value="{{ invoice_date|date:'Y-m-d' }}" required>
+                        </label>
+                        <div class="col-md-6">
+                            <label for="bill" class="dc-label">Bill photo or PDF <span class="dc-muted fw-normal">(optional)</span></label>
+                            <input id="bill" name="bill" class="form-control" type="file" accept="image/jpeg,image/png,application/pdf">
+                            <small class="dc-hint">JPG, PNG or PDF up to 10 MB. {% if purchase.bill %}<a href="{{ purchase.bill.url }}" target="_blank" rel="noopener">View current bill</a>{% endif %}</small>
                         </div>
-                    </section>
-
-                    <section class="dc-section">
-                        <div class="purchase-items-heading">
-                            <h3 class="dc-section-title form-step mb-0"><span class="step-label">Step 2</span><span class="step-title">Purchase Items</span></h3>
-                            <button type="button" id="addItemBtn" class="btn-ghost">
-                                <i class="bi bi-plus-circle"></i> <span class="add-item-label-desktop">Add </span>Item
-                            </button>
-                        </div>
-
-                        <div id="itemsContainer">
-                            <template id="purchase-item-template">
-                                <div class="purchase-item-row dc-callout mb-2">
-                                    <div class="purchase-item-header">
-                                        <div class="purchase-item-index">#1</div>
-                                        <button type="button" class="remove-item-btn purchase-remove-btn" title="Remove item" aria-label="Remove item">
-                                            <i class="bi bi-trash" aria-hidden="true"></i>
-                                        </button>
-                                    </div>
-                                    {% if preselected_variant %}
-                                    <div class="purchase-preselected-stock mb-2">
-                                        {% if preselected_variant.stock <= 0 %}
-                                        <span class="dc-badge red"><i class="bi bi-x-circle me-1"></i>Out of Stock Order</span>
-                                        {% else %}
-                                        <span class="dc-badge peach"><i class="bi bi-exclamation-triangle me-1"></i>Low Stock Order</span>
-                                        {% endif %}
-                                        <span class="ms-2 dc-muted small">Current Stock: <span class="dc-mono">{{ preselected_variant.stock_packs }}</span> (Alert at {{ preselected_variant.low_stock_alert }})</span>
-                                    </div>
-                                    {% endif %}
-                                    <div class="row g-3 align-items-end">
-                                        <div class="col-12 position-relative">
-                                            <label class="dc-label">Medicine <span class="dc-muted">*</span></label>
-                                            <input type="text" class="form-control patient-input medicine-search"
-                                                placeholder="Name, short name, or company..." autocomplete="off" required
-                                                value="{% if preselected_variant %}{{ preselected_variant.medicine.name }} {{ preselected_variant.power }}{% endif %}">
-                                            <input type="hidden" name="variant_id[]" class="variant-id" value="{% if preselected_variant %}{{ preselected_variant.pk }}{% endif %}">
-                                            <input type="hidden" name="strip_price[]" value="0">
-                                            <input type="hidden" name="tax_percent[]" value="0">
-                                            <input type="hidden" name="discount_amount[]" value="0">
-                                            <div class="autocomplete-list" style="display:none; position:absolute; top:100%; left:0; right:0; background:white; border:1px solid #ddd; border-top:none; border-radius:0 0 8px 8px; max-height:280px; overflow-y:auto; z-index:1000; box-shadow:0 4px 8px rgba(0,0,0,0.12);"></div>
-                                        </div>
-                                        <div class="col-6">
-                                            <label class="dc-label">Qty Packs <span class="dc-muted">*</span></label>
-                                            <input type="number" name="quantity_strips[]" class="form-control patient-input" placeholder="e.g. 10" min="1" required>
-                                        </div>
-                                        <div class="col-6">
-                                            <label class="dc-label">Units per Pack</label>
-                                            <input type="number" name="unit_per_strip[]" class="form-control patient-input"
-                                                {% if preselected_variant %}value="{{ preselected_variant.unit_per_strip|default:1 }}"{% endif %}
-                                                placeholder="Optional" min="1">
-                                        </div>
-                                    </div>
-                                </div>
-                            </template>
-                        </div>
-                    </section>
-                </div>
-
-                <div class="dc-form-footer purchase-form-footer">
-                    <span class="purchase-footer-summary pf-summary" id="purchaseFooterSummary">1 item · 0 packs</span>
-                    <div class="purchase-footer-actions pf-actions">
-                        <a href="{% url 'medicine:purchase_list' %}" class="btn-ghost">Cancel</a>
-                        <button type="submit" class="btn btn-primary">Save Purchase</button>
                     </div>
+                </section>
+                <section class="dc-section">
+                    <div class="purchase-items-heading">
+                        <h3 class="dc-section-title form-step"><span class="step-label">Step 2</span><span class="step-title">Medicines</span></h3>
+                    </div>
+                    <div id="purchaseItems"></div>
+                    <button type="button" class="btn-page btn-page-outline" id="addItem"><i class="bi bi-plus-lg"></i> Add item</button>
+                </section>
+            </div>
+            <div class="dc-card-footer">
+                <div class="w-100">
+                    <div class="d-flex flex-wrap gap-3 align-items-center justify-content-between" aria-live="polite">
+                        <span class="dc-muted" id="itemCount"></span>
+                        <span>Subtotal <strong id="subtotal"></strong></span>
+                        <span>GST <strong id="gst"></strong></span>
+                        <strong>Grand total <span class="fs-5" id="grandTotal"></span></strong>
+                    </div>
+                    <div id="billError" role="alert" class="text-danger small"></div>
+                    <div class="mt-3 text-end"><button class="btn-page btn-page-primary" type="submit"><i class="bi bi-check2"></i> Save Purchase</button></div>
                 </div>
-
-            </form>
-        </div>
+            </div>
+        </form>
     </div>
 </main>
-
-<script src="{% static 'assets/js/add_purchase.js' %}?v=2"></script>
-<script>
-(function () {
-    const container = document.getElementById('itemsContainer');
-    const summary = document.getElementById('purchaseFooterSummary');
-    if (!container || !summary) return;
-    function refreshPurchaseRows() {
-        const rows = Array.from(container.querySelectorAll('.purchase-item-row'));
-        let packs = 0;
-        rows.forEach((row, index) => {
-            let badge = row.querySelector('.purchase-item-index');
-            let header = row.querySelector('.purchase-item-header');
-            if (!header) {
-                header = document.createElement('div');
-                header.className = 'purchase-item-header';
-                row.prepend(header);
-            }
-            if (!badge) {
-                badge = document.createElement('div');
-                badge.className = 'purchase-item-index';
-                header.prepend(badge);
-            } else if (badge.parentElement !== header) {
-                header.prepend(badge);
-            }
-            badge.textContent = `#${index + 1}`;
-            const remove = row.querySelector('.remove-item-btn');
-            if (remove) {
-                remove.classList.add('purchase-remove-btn');
-                if (remove.parentElement !== header) header.appendChild(remove);
-            }
-            const quantity = Number(row.querySelector('[name="quantity_strips[]"]')?.value || 0);
-            if (Number.isFinite(quantity)) packs += quantity;
-        });
-        summary.textContent = `${rows.length} item${rows.length === 1 ? '' : 's'} · ${packs} packs`;
-    }
-    container.addEventListener('input', event => {
-        if (event.target.matches('[name="quantity_strips[]"]')) refreshPurchaseRows();
-    });
-    new MutationObserver(refreshPurchaseRows).observe(container, { childList: true });
-    refreshPurchaseRows();
-})();
-</script>
-
+<template id="itemTemplate">
+    <section class="purchase-item-row dc-callout mb-3 rounded-4">
+        <div class="purchase-item-header">
+            <strong class="purchase-item-index"></strong>
+            <div class="d-flex align-items-center gap-3">
+                <strong class="row-total"></strong>
+                <button class="purchase-remove-btn" type="button" aria-label="Remove item"><i class="bi bi-trash"></i></button>
+            </div>
+        </div>
+        <div class="row g-3">
+            <div class="col-md-7">
+                <label class="dc-label w-100">Medicine
+                    <input class="form-control search mt-1" autocomplete="off" placeholder="Search by name or code" required>
+                </label>
+                <input type="hidden" name="variant_id[]">
+                <small class="dc-hint pack-info"></small>
+                <div class="picker bg-white border rounded-3 shadow-sm p-2" hidden>
+                    <button type="button" class="new-medicine btn btn-sm btn-outline-success w-100">+ New medicine</button>
+                    <div class="choices list-group list-group-flush"></div>
+                </div>
+            </div>
+            <div class="col-md-5">
+                <div class="dc-label">Bought as</div>
+                <div class="leave-type-group" role="group" aria-label="Bought as">
+                    <button type="button" class="leave-type-btn packs">Packs</button>
+                    <button type="button" class="leave-type-btn loose">Loose</button>
+                </div>
+            </div>
+            <div class="col-sm-6 col-lg-4">
+                <label class="dc-label quantity-label">How many packs?</label>
+                <div class="input-group">
+                    <input type="number" class="form-control" name="quantity_strips[]" aria-label="Quantity" required min="1" step="1" value="1">
+                    <select class="form-select" name="bought_unit[]" aria-label="Quantity unit"></select>
+                </div>
+                <small class="dc-hint conversion"></small>
+            </div>
+            <label class="col-sm-6 col-lg-4 dc-label"><span class="price-label">Buying price per pack</span>
+                <span class="input-group mt-1"><span class="input-group-text">₹</span><input class="form-control" name="strip_price[]" type="number" min="0" step="0.01" required></span>
+            </label>
+            <label class="col-sm-6 col-lg-4 dc-label">GST %
+                <select class="form-select mt-1" name="tax_percent[]">
+                    {% for rate in rates %}<option value="{{ rate|floatformat:'-2u' }}" {% if rate == gst %}selected{% endif %}>{{ rate|floatformat:'-2' }}%</option>{% endfor %}
+                </select>
+            </label>
+            <label class="col-sm-6 col-lg-4 dc-label">New selling price per pack
+                <span class="input-group mt-1"><span class="input-group-text">₹</span><input class="form-control" name="selling_price[]" type="number" min="0" max="999999.99" step="0.01" placeholder="Optional"></span>
+            </label>
+            <label class="col-sm-6 col-lg-4 dc-label">Batch no.
+                <input class="form-control mt-1" name="batch_no[]" maxlength="100" placeholder="Optional">
+            </label>
+            <label class="col-sm-6 col-lg-4 dc-label">Mfg date
+                <input class="form-control mt-1" type="date" name="mfg_date[]">
+            </label>
+            <label class="col-sm-6 col-lg-4 dc-label">Expiry date
+                <input class="form-control mt-1" type="date" name="expiry_date[]">
+                <small class="expiry-warning text-warning-emphasis" role="status"></small>
+            </label>
+        </div>
+    </section>
+</template>
+<div class="modal fade" id="quickMedicine" tabindex="-1" aria-labelledby="quickTitle">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content border-0 shadow rounded-4" method="post" action="{% url 'medicine:purchase_medicines' %}">
+            {% csrf_token %}
+            <div class="modal-header"><h3 class="modal-title fs-5" id="quickTitle">New medicine</h3><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body row g-3">
+                <label class="col-12 dc-label">Medicine name<input class="form-control mt-1" name="name" maxlength="200" required></label>
+                <label class="col-sm-6 dc-label">Type
+                    <select class="form-select mt-1" name="medicine_type" required>
+                        <option value="">Choose type</option>
+                        {% for type in types %}<option value="{{ type.pk }}">{{ type.name }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label class="col-sm-6 dc-label">Pack
+                    <select class="form-select mt-1" name="pack">{% for pack in packs %}<option value="{{ pack }}">{{ pack|capfirst }}</option>{% endfor %}</select>
+                </label>
+                <div class="col-12">
+                    <label class="dc-label" for="packSize">One pack contains</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" name="pack_size" id="packSize" min="0.000001" step="any" required>
+                        <select class="form-select" name="pack_unit" aria-label="Pack unit">{% for unit in units %}<option {% if unit == 'g' %}selected{% endif %}>{{ unit }}</option>{% endfor %}</select>
+                    </div>
+                </div>
+                <div class="text-danger small" role="alert"></div>
+            </div>
+            <div class="modal-footer"><button class="btn-page btn-page-primary" type="submit">Add medicine</button></div>
+        </form>
+    </div>
+</div>
+{{ rows|json_script:"initialItems" }}
+<script src="{% static 'assets/js/add_purchase.js' %}?v=3" defer></script>
 {% endblock %}

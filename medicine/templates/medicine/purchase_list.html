@@ -1,7 +1,7 @@
 {% extends "doctor/main.html" %}
 {% load hashid_tags %}
 {% load static %}
-{% block title %}Purchase Orders - Medicine Store{% endblock %}
+{% block title %}Purchases - Medicine Store{% endblock %}
 {% block page_title %}Purchases{% endblock %}
 {% block content %}
 
@@ -10,7 +10,7 @@
     <!-- Page Header -->
     <div class="page-head">
         <div>
-            <h2 class="page-title">Purchase Orders</h2>
+            <h2 class="page-title">Purchases</h2>
             <p class="page-subtitle">Track all medicine purchases from vendors.</p>
         </div>
         <a href="{% url 'medicine:add_purchase' %}" class="btn-page btn-page-primary{% if not total_purchases %} purchase-add-header-empty{% endif %}">
@@ -58,7 +58,7 @@
         <div class="row g-3 align-items-end">
             <div class="col-md-4">
                 <label class="dc-label" for="purchaseSearch">Search</label>
-                <input type="text" id="purchaseSearch" class="form-control" placeholder="Vendor or medicine name..."
+                <input type="text" id="purchaseSearch" class="form-control" placeholder="Vendor, invoice or medicine…"
                     value="{{ search }}">
             </div>
             <div class="col-md-3">
@@ -108,7 +108,11 @@
                                 <div class="dc-avatar">
                                     {{ purchase.vendor.name|default:"—"|first|upper }}
                                 </div>
-                                <span class="dc-name">{{ purchase.vendor.name|default:"—" }}</span>
+                                <div class="text-break">
+                                    <span class="dc-name">{{ purchase.vendor.name|default:"—" }}</span>
+                                    {% if purchase.invoice_no %}<div class="small text-muted">{{ purchase.invoice_no }}</div>{% endif %}
+                                    {% if purchase.bill %}<a class="small" href="{{ purchase.bill.url }}" target="_blank" rel="noopener"><i class="bi bi-paperclip"></i> View bill</a>{% endif %}
+                                </div>
                             </div>
                         </td>
 
@@ -125,7 +129,7 @@
                                 {% for item in purchase.items.all %}
                                 <div>
                                     {{ item.medicine_variant.medicine.name }} -
-                                    {{ item.quantity_strips }} pack{{ item.quantity_strips|pluralize }} -
+                                    {{ item.quantity_label }} -
                                     ₹{{ item.final_amount|floatformat:2 }}
                                 </div>
                                 {% empty %}
@@ -190,7 +194,7 @@
 
 </main>
 
-<script src="{% static 'assets/js/purchase_list.js' %}"></script>
+<script src="{% static 'assets/js/purchase_list.js' %}?v=2"></script>
 <script>
 document.querySelectorAll('#statsContainer .stat-number[data-count]').forEach(number => {
     const target = Number(number.dataset.count || 0);

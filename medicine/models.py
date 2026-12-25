@@ -268,8 +268,10 @@ class Vendor(models.Model):
 
 class Purchase(models.Model):
     vendor = models.ForeignKey(Vendor, on_delete=models.CASCADE, null=True, blank=True)
-    date = models.DateField(auto_now_add = True)
-    total_amount = models.FloatField(default=0)
+    date = models.DateField(default=timezone.localdate)
+    invoice_no = models.CharField(max_length=100, blank=True)
+    bill = models.FileField(upload_to='purchase_bills/%Y/%m/', blank=True)
+    total_amount = models.DecimalField(max_digits=16, decimal_places=2, default=0)
 
     status_choices = [
     ('draft', 'Draft'),
@@ -287,7 +289,10 @@ class PurchaseItem(models.Model):
 
     batch_no = models.CharField(max_length=100, blank=True, default='')
     expiry_date = models.DateField(null=True, blank=True)
-    quantity_strips = models.IntegerField()
+    bought_unit = models.CharField(max_length=5, blank=True)  # Blank on legacy receipts
+    quantity_strips = models.DecimalField(max_digits=14, decimal_places=4)
+    mfg_date = models.DateField(null=True, blank=True)
+    selling_price = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     unit_per_strip = models.IntegerField()
 
     #Price 
@@ -297,8 +302,17 @@ class PurchaseItem(models.Model):
 
     #Calculated prices (saved so you don't have to compute them at query time)
 
-    total_units = models.IntegerField(default=0)
+    total_units = models.DecimalField(max_digits=26, decimal_places=10, default=0)
     final_amount = models.DecimalField(max_digits = 12,decimal_places = 2, default =0)
     effective_unit_cost = models.DecimalField(max_digits=10,decimal_places = 2,default=0)
 
-    
+    @property
+    def price_unit(self):
+        return {'g': 'kg', 'ml': 'L'}.get(self.bought_unit, self.bought_unit or 'pack')
+
+    @property
+    def quantity_label(self):
+        unit = self.bought_unit or 'pack'
+        if unit == 'pack' and self.quantity_strips != 1:
+            unit = 'packs'
+        return f"{Decimal(self.quantity_strips).normalize():f} {unit}"

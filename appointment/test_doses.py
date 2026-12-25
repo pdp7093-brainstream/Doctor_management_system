@@ -181,22 +181,120 @@ class DoseWorkflowTests(TestCase):
         mix.save()
         self.assertContains(self.client.get(url), 'Second powder 100 ml')
 
-    def test_mix_case_file_and_copy(self):
-        self.prescribe(**self.mix_data())
-        box = _serialize_visit_for_case_file(self.visit, 1)
+    def later_visit(self, hour=11, member=None):
+        appt = Appointment.objects.create(patient=self.visit.patient, doctor=self.visit.doctor,
+            appointment_date=timezone.localdate(), time_slot=time(hour), family_member=member)
+        visit = Visit.objects.create(patient=self.visit.patient, doctor=self.visit.doctor, appointment=appt)
+        return visit, reverse('appointment:prescription', args=[encode_id(visit.pk)])
+
+    def new_item(self, prescription, variant=None):
+        return PrescriptionItem.objects.create(prescription=prescription, medicine_variant=variant or self.variant,
+            dosage='2-0-2-0 (after_food)', dose_unit='tsp', days=15, sevan_kaal='after_food')
+
+    def test_serial_sequence_and_family(self):
+        from accounts.models import FamilyMember
+        items = [self.new_item(self.rx) for _ in range(4)]
+        self.assertEqual([item.sr_no for item in items], [1,2,3,4])
+        later, url = self.later_visit()
+        rx = Prescription.objects.create(visit=later)
+        item = self.new_item(rx)
+        self.assertEqual(item.sr_no, 5)
+        item.delete()
+        self.assertEqual(self.new_item(rx).sr_no, 6)
+        member = FamilyMember.objects.create(patient=self.visit.patient, name='Mira', relation='Sister')
+        family, family_url = self.later_visit(13, member)
+        self.assertNotContains(self.client.get(family_url), 'Continue from previous')
+        self.assertEqual(self.new_item(Prescription.objects.create(visit=family)).sr_no, 1)
+        result = self.client.post(family_url, {'row_action':'continue', 'source_id':items[0].pk})
+        self.assertFalse(result.json()['html'].strip())
+        self.assertEqual(family.prescription.items.count(), 1)
+
+    def test_continue_billing_stock_and_dose_change(self):
+        self.visit.patient.case_no = "DOSE-100"
+        self.visit.patient.save(update_fields=["case_no"])
+        source = self.new_item(self.rx)
+        Visit.objects.filter(pk=self.visit.pk).update(visted_status='completed')
+        later, self.url = self.later_visit()
+        for _ in range(2):
+            self.client.post(self.url, {'row_action':'continue', 'source_id':source.pk})
+        item = later.prescription.items.get()
+        self.assertEqual((item.sr_no, item.continued_from), (1, source))
+        self.assertContains(self.client.get(self.url), 'Continued · No. 1')
+        print_url = reverse('appointment:print_prescription', args=[encode_id(later.pk)])
+        printed = self.client.get(print_url)
+        self.assertContains(printed, f'Continue No. 1 — from Visit 1 · {timezone.localdate():%d %b %Y}')
+        self.assertContains(printed, 'class="continuation-row"', count=1)
+        self.assertContains(printed, 'colspan="6"')
+        self.assertNotContains(printed, 'class="rx-item"')
+        box = _serialize_visit_for_case_file(later, 2)
         html = render_to_string('doctor/partials/case_file_box.html', {'box': box})
-        self.assertIn('Custom blend', html)
+        self.assertIn('colspan="5"', html)
+        self.assertIn('Continue No. 1 — from Visit 1', html)
+        self.assertNotContains(printed, 'Demo')
+        self.prescribe(**{'row_action':'save', 'item_id[]':item.pk, 'morning':'1'})
+        printed = self.client.get(print_url)
+        self.assertContains(printed, 'Demo (dose changed)')
+        self.assertNotContains(printed, 'Continue No.')
+        self.prescribe(**{'item_id[]':item.pk, 'morning':'1'})
+        self.assertEqual(self.variant.stock_qty_base, 9775)
+        self.assertEqual(BillItem.objects.get().medicine_name, 'Demo')
+        box = _serialize_visit_for_case_file(later, 1)
+        self.assertTrue(box['medicines'][0]['dose_changed'])
+        self.assertEqual(box['medicines'][0]['num'], 1)
+
+    def test_history_unavailable_and_out_of_stock(self):
+        self.new_item(self.rx)
+        visit, url = self.later_visit()
+        self.variant.stock = 0
+        self.variant.save()
+        self.assertContains(self.client.get(url, {'history':'medicines'}), 'Out of stock')
+        self.variant.delete()
+        history = self.client.get(url, {'history':'medicines'})
+        self.assertContains(history, 'Medicine deleted')
+        self.assertContains(history, 'Demo')
+
+    def test_mix_case_file_and_continue(self):
+        self.prescribe(**self.mix_data())
+        source = self.rx.items.get()
+        later, url = self.later_visit()
+        self.assertContains(self.client.get(url), 'Continue from previous')
+        self.assertContains(self.client.get(url, {'history':'medicines'}), 'Second powder 100 ml')
+        result = self.client.post(url, {'row_action':'continue', 'source_id':source.pk})
+        self.assertIn('data-edit-dose', result.json()['html'])
+        item = later.prescription.items.get()
+        self.assertEqual(item.mix.ingredients.count(), 2)
+        self.assertTrue(item.mix.hide_on_print)
+        self.assertEqual(item.sr_no, source.sr_no)
+        self.assertEqual(self.new_item(later.prescription).sr_no, 2)
+        box = _serialize_visit_for_case_file(later, 1)
+        html = render_to_string('doctor/partials/case_file_box.html', {'box': box})
+        self.assertIn('Continue No. 1 — from Visit 1', html)
+        self.assertIn('colspan="6"', html)
+        self.assertLess(html.index('continuation-row'), html.index('<td>2</td>'))
         self.assertNotIn('Second powder', html)
-        appointment = Appointment.objects.create(
-            patient=self.visit.patient, doctor=self.visit.doctor,
-            appointment_date=timezone.localdate(), time_slot=time(11))
-        visit = Visit.objects.create(patient=self.visit.patient, doctor=self.visit.doctor,
-                                     appointment=appointment)
-        url = reverse('appointment:prescription', args=[encode_id(visit.pk)])
-        response = self.client.get(url, {'copy': 'previous'})
-        self.assertContains(response, 'Second powder 100 ml')
-        self.assertContains(response, 'name="item_id[]" value=""')
-        self.assertContains(response, 'data-edit-dose')
+        self.assertNotIn('Custom blend', html)
+
+    def test_grouped_continuations_and_new_item_order(self):
+        from datetime import timedelta
+        from .continuations import medicine_section
+        first = self.new_item(self.rx)
+        extra = self.variant.medicine.variants.create(power='Other', stock=10, selling_price=5,
+                                                     cost_price=1, pack_unit='ml', pack_size=100)
+        middle, _ = self.later_visit(10)
+        second = self.new_item(Prescription.objects.create(visit=middle), extra)
+        yesterday = timezone.localdate() - timedelta(days=1)
+        Appointment.objects.filter(pk=self.visit.appointment_id).update(appointment_date=yesterday)
+        later, url = self.later_visit(11)
+        last = self.new_item(Prescription.objects.create(visit=later),
+                             self.variant.medicine.variants.create(power='New', stock=3, cost_price=2,
+                                                                   pack_unit='ml', pack_size=200))
+        self.client.post(url, {'row_action':'continue', 'source_id':[second.pk, first.pk]})
+        items = list(later.prescription.items.all())
+        self.assertEqual([row.sr_no for row in items], [1, 2, 3])
+        Visit.objects.filter(pk__in=[self.visit.pk, middle.pk]).update(visted_status='completed')
+        line, full = medicine_section(items)
+        self.assertEqual(line, 'Continue No. 1 (Visit 1), No. 2 (Visit 2)')
+        self.assertEqual(full, [last])
 
     def test_mix_shortage_rolls_back(self):
         data = self.mix_data()

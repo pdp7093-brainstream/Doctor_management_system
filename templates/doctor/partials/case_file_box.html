@@ -10,7 +10,7 @@
         {% if box.diagnosis %}<span title="{{ box.diagnosis }}"><strong>Diagnosis:</strong> {{ box.diagnosis }}</span>{% endif %}
     </div>
     {% endif %}
-    {% if box.medicines %}
+    {% if box.continuation_line or box.medicines %}
     <table class="cf-box-table">
         <thead>
             <tr>
@@ -23,11 +23,14 @@
             </tr>
         </thead>
         <tbody>
+            {% if box.continuation_line %}
+            {% include "doctor/partials/continuation_row.html" with line=box.continuation_line columns=box.has_quantity|yesno:"6,5" only %}
+            {% endif %}
             {% for med in box.medicines %}
             <tr>
                 <td>{{ med.num }}</td>
                 <td>
-                    <strong>{{ med.name }}</strong>
+                    <strong>{{ med.name }}{% if med.dose_changed %} (dose changed){% endif %}</strong>
                     {% if med.type_strength %}
                     <span class="cf-box-med-type">({{ med.type_strength }})</span>
                     {% endif %}

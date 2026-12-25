@@ -287,17 +287,61 @@ class PatientUploadedDocument(models.Model):
         return f"{self.original_name} - {owner}"
 
 # Prescription list 
-class PrescriptionItem(models.Model):
-    class Meta:
-        ordering = ["position", "pk"]
+class PrescriptionSequence(models.Model):
+    """High-water mark retained when any visit or prescription is removed."""
+    patient = models.OneToOneField(Patient, null=True, on_delete=models.CASCADE)
+    family_member = models.OneToOneField(FamilyMember, null=True, on_delete=models.CASCADE)
+    last_number = models.PositiveIntegerField(default=0)
 
+    class Meta:
+        constraints = [models.CheckConstraint(
+            condition=(models.Q(patient__isnull=True, family_member__isnull=False)
+                       | models.Q(patient__isnull=False, family_member__isnull=True)),
+            name='prescription_sequence_one_owner',
+        )]
+
+    @classmethod
+    def allocate(cls, visit):
+        member_id = visit.appointment.family_member_id if visit.appointment_id else None
+        owner = {'family_member_id': member_id} if member_id else {'patient_id': visit.patient_id}
+        counter, _ = cls.objects.select_for_update().get_or_create(**owner)
+        counter.last_number += 1
+        counter.save(update_fields=['last_number'])
+        return counter.last_number
+
+
+class PrescriptionItemQuerySet(models.QuerySet):
+    @transaction.atomic
+    def bulk_create(self, objs, *args, **kwargs):
+        items = list(objs)
+        for item in items:
+            item.assign_serial()
+        return super().bulk_create(items, *args, **kwargs)
+
+
+class PrescriptionItem(models.Model):
+    objects = PrescriptionItemQuerySet.as_manager()
+
+    class Meta:
+        ordering = [models.Case(models.When(continued_date__isnull=False, then=0), default=1), 'sr_no']
+        constraints = [
+            models.UniqueConstraint(fields=['prescription', 'sr_no'], name='unique_serial_in_prescription'),
+            models.CheckConstraint(condition=models.Q(sr_no__gt=0), name='positive_prescription_serial'),
+        ]
+
+    sr_no = models.PositiveIntegerField(editable=False, default=0)
+    continued_from = models.ForeignKey('self', null=True, editable=False, on_delete=models.SET_NULL,
+                                       related_name='continuations')
+    continued_date = models.DateField(null=True, editable=False)
+    continued_dose = models.JSONField(null=True, editable=False)
+    medicine_label = models.CharField(max_length=255, blank=True, editable=False)
     position = models.PositiveIntegerField(default=0)
 
     @property
     def display_name(self):
         if self.medicine_variant_id:
             return self.medicine_variant.medicine.name
-        return self.mix.public_name if hasattr(self, "mix") else ""
+        return self.mix.public_name if hasattr(self, 'mix') else self.medicine_label
 
     SEVAN_KAAL_CHOICES = [
         ('before_food', 'Before Food'),
@@ -310,7 +354,7 @@ class PrescriptionItem(models.Model):
 
     prescription = models.ForeignKey(Prescription, on_delete=models.CASCADE, related_name="items")
 
-    medicine_variant = models.ForeignKey('medicine.MedicineVariant', on_delete=models.CASCADE, null=True, blank=True)
+    medicine_variant = models.ForeignKey('medicine.MedicineVariant', on_delete=models.SET_NULL, null=True, blank=True)
     dosage = models.CharField(max_length=100)
     dose_unit = models.CharField(max_length=8, choices=doses.UNIT_CHOICES, blank=True)
     quantity = models.PositiveIntegerField(null=True, blank=True)
@@ -377,7 +421,51 @@ class PrescriptionItem(models.Model):
         if not self.quantity or self.quantity > 2147483647:
             raise ValueError('Enter a positive whole quantity in packs.')
 
+    @property
+    def can_edit_dose(self):
+        return not self.dose_locked and (self.medicine_variant_id is not None or hasattr(self, 'mix'))
+
+    @property
+    def dose_snapshot(self):
+        data = {
+            'slots': [doses.number(value) for value in self.dose_parts], 'unit': self.dose_unit,
+            'meal': self.sevan_kaal or parse_dosage(self.dosage)[4], 'days': self.days,
+            'anupana': self.anupana.strip(), 'notes': (self.notes or '').strip(),
+            'variant': self.medicine_variant_id,
+        }
+        if not self.medicine_variant_id and hasattr(self, 'mix'):
+            data['ingredients'] = sorted(
+                [part.medicine_id, doses.number(part.quantity), part.unit]
+                for part in self.mix.ingredients.all()
+            )
+        return data
+
+    @property
+    def dose_changed(self):
+        return bool(self.continued_date and self.continued_dose != self.dose_snapshot)
+
+    def assign_serial(self):
+        visit = self.prescription.visit
+        if self.continued_from_id:
+            source = self.continued_from
+            previous = source.prescription.visit
+            if (visit.patient_id != previous.patient_id
+                    or visit.appointment.family_member_id != previous.appointment.family_member_id
+                    or (previous.appointment.appointment_date, previous.appointment.time_slot, previous.pk)
+                    >= (visit.appointment.appointment_date, visit.appointment.time_slot, visit.pk)):
+                raise ValueError('Choose an earlier item for this patient.')
+            self.sr_no = source.sr_no
+            self.continued_date = previous.appointment.appointment_date
+            self.continued_dose = source.dose_snapshot
+        else:
+            self.sr_no = PrescriptionSequence.allocate(visit)
+        if self.medicine_variant_id:
+            self.medicine_label = self.medicine_variant.medicine.name
+
+    @transaction.atomic
     def save(self, *args, **kwargs):
+        if self._state.adding or self.pk is None:
+            self.assign_serial()
         # Direct creation without a submitted prescription can leave quantity pending.
         if self._state.adding and self.medicine_variant_id and self.quantity is None:
             self.set_quantity(self.dose_unit, require_quantity=False)

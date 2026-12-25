@@ -1,179 +1,190 @@
-const itemsContainer = document.getElementById('itemsContainer');
-const addItemBtn = document.getElementById('addItemBtn');
-const purchaseItemTemplate = document.getElementById('purchase-item-template');
-const medicineSearchUrl = "/medicine/search/";
-const autocompleteTimers = new WeakMap();
+(() => {
+    const byId = id => document.getElementById(id);
+    const form = byId('billForm');
+    const list = byId('purchaseItems');
+    const modal = byId('quickMedicine');
+    const quick = modal.querySelector('form');
+    const money = new Intl.NumberFormat('en-IN', {style: 'currency', currency: 'INR'});
+    const amount = paise => money.format(paise / 100);
+    const number = value => Number(value.toFixed(6));
+    const field = (row, key) => row.querySelector('[name="' + key + '[]"]');
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const threshold = new Date(today.getFullYear(), today.getMonth() + 6, 1);
+    threshold.setDate(Math.min(today.getDate(), new Date(today.getFullYear(), today.getMonth() + 7, 0).getDate()));
+    let pickNew;
 
-function updateRemoveBtns() {
-    const rows = itemsContainer.querySelectorAll('.purchase-item-row');
-    rows.forEach(row => {
-        const btn = row.querySelector('.remove-item-btn');
-        if (btn) btn.disabled = rows.length === 1;
-    });
-}
-
-function attachRemoveListener(row) {
-    const btn = row.querySelector('.remove-item-btn');
-    if (btn) {
-        btn.addEventListener('click', function () {
-            row.remove();
-            updateRemoveBtns();
+    function totals() {
+        let subtotal = 0, gst = 0;
+        const rows = Array.from(list.children);
+        rows.forEach((row, i) => {
+            const value = name => field(row, name).value;
+            const qty = +value('quantity_strips');
+            const unit = value('bought_unit');
+            const divisor = ['g', 'ml'].includes(unit) ? 1000 : 1;
+            // Round the line in paise before applying its GST, as on the server.
+            const net = Math.round(Math.round(qty * 10000) * Math.round(+value('strip_price') * 100) / (10000 * divisor));
+            const tax = Math.round(net * Math.round(+value('tax_percent') * 100) / 10000);
+            subtotal += net;
+            gst += tax;
+            row.querySelector('.purchase-item-index').textContent = 'Item ' + (i + 1);
+            row.querySelector('.purchase-remove-btn').disabled = rows.length === 1;
+            row.querySelector('.row-total').textContent = amount(net + tax);
+            const med = row.medicine;
+            const hint = row.querySelector('.conversion');
+            hint.textContent = '';
+            if (med && unit !== 'pack' && qty > 0) {
+                const base = number(qty * 1000 / divisor);
+                const packs = number(base / med.size);
+                hint.textContent = (divisor === 1 ? qty + ' ' + unit + ' = ' : '') +
+                    base + ' ' + med.unit + ' = ' + packs + ' ' + (packs === 1 ? med.pack : med.plural);
+            }
+            const expiry = field(row, 'expiry_date');
+            const date = new Date(expiry.value + 'T00:00:00');
+            expiry.setCustomValidity(expiry.value && expiry.value <= value('mfg_date') ? 'Expiry must be after manufacture.' : '');
+            row.querySelector('.expiry-warning').textContent = date < today ? 'Already expired' :
+                date < threshold ? 'Expires in less than 6 months' : '';
         });
-    }
-}
-
-function createPurchaseItemRow(isInitial = false) {
-    const row = purchaseItemTemplate.content.firstElementChild.cloneNode(true);
-    if (!isInitial) {
-        row.querySelector('.purchase-preselected-stock')?.remove();
-        row.querySelector('.medicine-search').value = '';
-        row.querySelector('.variant-id').value = '';
-        row.querySelector('[name="unit_per_strip[]"]').value = '';
-    }
-    itemsContainer.appendChild(row);
-    attachRemoveListener(row);
-    updateRemoveBtns();
-}
-
-addItemBtn.addEventListener('click', function () {
-    createPurchaseItemRow();
-});
-
-createPurchaseItemRow(true);
-
-function hideAutocomplete(row) {
-    const dropdown = row.querySelector('.autocomplete-list');
-    if (!dropdown) return;
-    dropdown.style.display = 'none';
-    dropdown.innerHTML = '';
-}
-
-function showAutocompleteMessage(dropdown, message) {
-    dropdown.innerHTML = '';
-    const item = document.createElement('div');
-    item.textContent = message;
-    item.style.cssText = 'padding:10px 12px; color:#6c757d; font-size:0.86rem;';
-    dropdown.appendChild(item);
-    dropdown.style.display = 'block';
-}
-
-function renderMedicineResults(row, medicines) {
-    const dropdown = row.querySelector('.autocomplete-list');
-    dropdown.innerHTML = '';
-
-    if (!medicines.length) {
-        showAutocompleteMessage(dropdown, 'No medicine found');
-        return;
+        byId('itemCount').textContent = rows.length + (rows.length === 1 ? ' item' : ' items');
+        byId('subtotal').textContent = amount(subtotal);
+        byId('gst').textContent = amount(gst);
+        byId('grandTotal').textContent = amount(subtotal + gst);
     }
 
-    medicines.forEach(medicine => {
-        const item = document.createElement('button');
-        item.type = 'button';
-        item.className = 'autocomplete-item';
-        item.dataset.variantId = medicine.id;
-        const label = [medicine.name, medicine.power].filter(Boolean).join(' ');
-        const duplicate = medicines.some(other => other.id !== medicine.id &&
-            other.name === medicine.name && other.power === medicine.power);
-        item.dataset.medicineName = duplicate ? label + ' #' + medicine.id : label;
-        item.style.cssText = 'width:100%; border:0; background:#fff; padding:10px 12px; text-align:left; cursor:pointer; border-bottom:1px solid #eef2f7;';
+    function addRow(initial = {}) {
+        const row = byId('itemTemplate').content.firstElementChild.cloneNode(true);
+        list.append(row);
+        const find = selector => row.querySelector(selector);
+        const input = key => field(row, key);
+        const search = find('.search');
+        const picker = find('.picker');
+        const choices = find('.choices');
+        const unit = input('bought_unit');
+        const qty = input('quantity_strips');
+        const price = input('strip_price');
+        const packInfo = med => med.pack[0].toUpperCase() + med.pack.slice(1) +
+            (med.size ? ' · ' + Number(med.size) + ' ' + med.unit + ' each' : '');
 
-        const title = document.createElement('div');
-        title.textContent = item.dataset.medicineName;
-        title.style.cssText = 'font-weight:700; color:#1f2937; font-size:0.9rem;';
+        function setMode(loose) {
+            const med = row.medicine;
+            const bulk = med?.unit === 'ml' ? 'L' : 'kg';
+            const available = med?.size && ['g', 'ml'].includes(med.unit);
+            find('.loose').disabled = !available;
+            find('.loose').title = available ? '' : 'Choose a medicine packed in g or ml';
+            for (const button of row.querySelectorAll('.leave-type-btn')) {
+                const selected = button === find(loose ? '.loose' : '.packs');
+                button.classList.toggle('active', selected);
+                button.setAttribute('aria-pressed', selected);
+            }
+            unit.replaceChildren(...(loose ? [bulk, med.unit] : ['pack']).map(u => new Option(u, u)));
+            unit.hidden = !loose;
+            qty.step = qty.min = loose ? '0.0001' : '1';
+            find('.quantity-label').textContent = loose ? 'Loose quantity' : 'How many ' + (med?.plural || 'packs') + '?';
+            find('.price-label').textContent = 'Buying price per ' + (loose ? bulk : 'pack');
+            price.value = med ? (loose ? med.bulk : med.price) : '';
+            totals();
+        }
 
-        const meta = document.createElement('div');
-        meta.textContent = medicine.company || 'Generic';
-        meta.style.cssText = 'font-size:0.78rem; color:#6b7280; margin-top:2px;';
+        function select(med) {
+            picker.hidden = true;
+            row.medicine = med;
+            input('variant_id').value = med?.id || '';
+            search.setCustomValidity(med ? '' : 'Choose a medicine from the list.');
+            if (med) search.value = med.name;
+            find('.pack-info').textContent = med ? packInfo(med) : '';
+            input('selling_price').value = '';
+            input('selling_price').placeholder = med ? 'Keep ' + money.format(med.selling) : 'Optional';
+            setMode(false);
+        }
 
-        item.appendChild(title);
-        item.appendChild(meta);
-        item.addEventListener('mouseenter', () => item.style.background = '#f8fbff');
-        item.addEventListener('mouseleave', () => item.style.background = '#fff');
-        dropdown.appendChild(item);
+        let timer, request;
+        function lookup() {
+            clearTimeout(timer);
+            request?.abort();
+            picker.hidden = false;
+            choices.replaceChildren();
+            timer = setTimeout(async () => {
+                request = new AbortController();
+                try {
+                    const response = await fetch(quick.action + '?q=' + encodeURIComponent(search.value), {signal: request.signal});
+                    const {options} = await response.json();
+                    for (const med of options) {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = 'list-group-item list-group-item-action small';
+                        button.textContent = med.name + ' · ' + packInfo(med);
+                        button.onclick = () => select(med);
+                        choices.append(button);
+                    }
+                    if (!options.length) choices.textContent = 'No matching medicines';
+                } catch (error) {
+                    if (error.name !== 'AbortError') choices.textContent = 'Could not search. Please try again.';
+                }
+            }, 160);
+        }
+        search.oninput = () => { select(null); lookup(); };
+        search.onfocus = lookup;
+        search.onclick = () => { if (picker.hidden) lookup(); };
+        search.onkeydown = event => {
+            if (event.key === 'Escape') picker.hidden = true;
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                if (!picker.hidden) choices.firstElementChild?.click();
+            }
+        };
+        find('.new-medicine').onclick = () => {
+            pickNew = select;
+            quick.reset();
+            quick.elements.namedItem('name').value = row.medicine ? '' : search.value;
+            quick.querySelector('[role=alert]').textContent = '';
+            picker.hidden = true;
+            bootstrap.Modal.getOrCreateInstance(modal).show();
+        };
+        find('.packs').onclick = () => { if (unit.value !== 'pack') setMode(false); };
+        find('.loose').onclick = () => { if (unit.value === 'pack') setMode(true); };
+        find('.purchase-remove-btn').onclick = () => { row.remove(); totals(); };
+        select(initial.medicine);
+        if (initial.bought_unit && initial.bought_unit !== 'pack') setMode(true);
+        for (const [key, value] of Object.entries(initial)) {
+            if (key === 'medicine' || value == null) continue;
+            input(key).value = ['tax_percent', 'quantity_strips'].includes(key) ? Number(value) : value;
+        }
+        totals();
+        return search;
+    }
+
+    document.addEventListener('click', event => {
+        for (const picker of list.querySelectorAll('.picker')) {
+            if (!picker.parentElement.contains(event.target)) picker.hidden = true;
+        }
     });
+    byId('addItem').onclick = () => addRow().focus();
+    list.addEventListener('input', totals);
+    const items = JSON.parse(byId('initialItems').textContent);
+    (items.length ? items : [{}]).forEach(addRow);
 
-    dropdown.style.display = 'block';
-}
-
-function searchMedicines(input) {
-    const row = input.closest('.purchase-item-row');
-    const dropdown = row.querySelector('.autocomplete-list');
-    const variantIdInput = row.querySelector('.variant-id');
-    const query = input.value.trim();
-
-    variantIdInput.value = '';
-
-    if (!query) {
-        // Still search with empty query to get top options
-        // but we don't return early
-    }
-
-    showAutocompleteMessage(dropdown, 'Searching...');
-
-    fetch(`${medicineSearchUrl}?q=${encodeURIComponent(query)}`)
-        .then(response => {
-            if (!response.ok) throw new Error('Search request failed');
-            return response.json();
-        })
-        .then(medicines => {
-            if (input.value.trim() !== query) return;
-            renderMedicineResults(row, medicines);
-        })
-        .catch(() => {
-            showAutocompleteMessage(dropdown, 'Unable to search medicines');
-        });
-}
-
-document.addEventListener('keyup', function (e) {
-    if (!e.target.classList.contains('medicine-search')) return;
-
-    const input = e.target;
-    const timer = autocompleteTimers.get(input);
-    if (timer) clearTimeout(timer);
-
-    autocompleteTimers.set(input, setTimeout(() => searchMedicines(input), 300));
-});
-
-document.addEventListener('focusin', function (e) {
-    if (e.target.classList.contains('medicine-search')) {
-        const input = e.target;
-        const dropdown = input.closest('.purchase-item-row').querySelector('.autocomplete-list');
-        // If dropdown is hidden or empty, trigger a search to show top options
-        if (!dropdown.style.display || dropdown.style.display === 'none' || dropdown.innerHTML === '') {
-            searchMedicines(input);
+    async function submit(event, alert, success) {
+        event.preventDefault();
+        const target = event.currentTarget;
+        const button = target.querySelector('button[type=submit]');
+        if (button.disabled) return;
+        button.disabled = true;
+        alert.textContent = '';
+        try {
+            const response = await fetch(target.action, {method: 'POST', body: new FormData(target),
+                headers: {'X-Requested-With': 'XMLHttpRequest'}});
+            const data = await response.json();
+            if (!response.ok) alert.textContent = data.error;
+            else success(data);
+        } catch {
+            alert.textContent = 'Could not verify the save. Check your connection and refresh before retrying.';
+        } finally {
+            button.disabled = false;
         }
     }
-});
-
-document.addEventListener('click', function (e) {
-    const item = e.target.closest('.autocomplete-item');
-
-    if (item) {
-        const row = item.closest('.purchase-item-row');
-        const variantId = item.dataset.variantId;
-        const variantInput = row.querySelector('.variant-id');
-
-        row.querySelector('.medicine-search').value = item.dataset.medicineName;
-        variantInput.value = variantId;
-        hideAutocomplete(row);
-        return;
-    }
-
-    if (!e.target.closest('.autocomplete-list') && !e.target.classList.contains('medicine-search')) {
-        itemsContainer.querySelectorAll('.purchase-item-row').forEach(row => hideAutocomplete(row));
-    }
-});
-
-document.querySelector('form').addEventListener('submit', function (e) {
-    const invalidRow = Array.from(itemsContainer.querySelectorAll('.purchase-item-row')).find(row => {
-        return !row.querySelector('.variant-id').value;
+    quick.onsubmit = event => submit(event, quick.querySelector('[role=alert]'), med => {
+        pickNew(med);
+        bootstrap.Modal.getInstance(modal).hide();
     });
-
-    if (invalidRow) {
-        e.preventDefault();
-        invalidRow.querySelector('.medicine-search').focus();
-        alert('Please select a medicine from the search results.');
-    }
-});
-
-updateRemoveBtns();
+    form.onsubmit = event => submit(event, byId('billError'), data => location.assign(data.url));
+})();
