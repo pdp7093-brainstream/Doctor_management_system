@@ -1,0 +1,14 @@
+<div class="col-md-6">
+    <label class="dc-label" for="vendor-gstin">GSTIN</label>
+    <input id="vendor-gstin" name="gstin" class="form-control patient-input{% if form.gstin.errors %} is-invalid{% endif %}"
+        value="{{ vendor.gstin|default:'' }}" maxlength="15" minlength="15" oninput="this.value=this.value.toUpperCase()"
+        aria-describedby="gstin-help">
+    <small class="dc-hint keep-mobile" id="gstin-help">Optional · 15 characters, e.g. 24ABCDE1234F1Z5</small>
+    {% for error in form.gstin.errors %}<div class="invalid-feedback">{{ error }}</div>{% endfor %}
+</div>
+<div class="col-md-6">
+    <label class="dc-label" for="vendor-license">Drug License No.</label>
+    <input id="vendor-license" name="drug_license_no" class="form-control patient-input"
+        value="{{ vendor.drug_license_no|default:'' }}" aria-describedby="license-help">
+    <small class="dc-hint keep-mobile" id="license-help">Optional · Enter the number as printed on the license.</small>
+</div>

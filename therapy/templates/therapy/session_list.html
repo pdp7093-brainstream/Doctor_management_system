@@ -470,7 +470,7 @@
             </td>
             <td data-label="Therapy">
               <div>
-                <a class="therapy-link" href="{% url 'doctor:therapy:therapy_session_detail' item.pk %}">{{ item.therapy.name }}</a>
+                <a class="therapy-link" href="{% url 'doctor:therapy:therapy_session_detail' item.pk %}">{{ item.therapy.name }}</a>{% if item.time_label %}<small class="d-block text-muted">{{ item.get_frequency_display }} · {{ item.time_label }}</small>{% endif %}{% for material in item.materials.all %}<small class="d-block text-muted">Material: {{ material.label }}</small>{% endfor %}
               </div>
               <div>
                 <span class="therapy-duration-pill">
@@ -491,7 +491,7 @@
               {% if item.billing_type == 'package' %}
                 <div id="package-billing-{{ item.pk }}">
                   {% if item.package_billed %}
-                    <a href="{% url 'billing:print_bill' item.package_billed.visit.id|hid %}?bill_id={{ item.package_billed.id|hid }}" class="badge rounded-pill billed-badge text-decoration-none" title="View bill"><i class="bi bi-receipt"></i> Billed · {{ item.package_billed.bill_number }}</a>
+                    <a href="{% url 'billing:bill_detail' item.package_billed.visit.id|hid %}?bill_id={{ item.package_billed.id|hid }}" class="badge rounded-pill billed-badge text-decoration-none" title="View bill"><i class="bi bi-receipt"></i> Billed · {{ item.package_billed.bill_number }}</a>
                   {% else %}
                     <button type="button" class="btn btn-bill-action btn-bill-package"
                       data-therapy-id="{{ item.pk }}"
@@ -723,15 +723,6 @@
             <span class="fw-bold fs-5" id="confirmBillTotal" style="color:#015315;">₹0</span>
           </div>
 
-          <div class="mb-2">
-            <label class="form-label fw-semibold" for="confirmBillPaymentModeSelect" style="color:#26352b;">Payment mode</label>
-            <select class="form-select" id="confirmBillPaymentModeSelect" style="height:40px; border-radius:8px; border-color:#D7E6D7;">
-              <option value="cash" selected>Cash</option>
-              <option value="card">Card</option>
-              <option value="upi">UPI</option>
-              <option value="online">Online</option>
-            </select>
-          </div>
         </div>
         <div class="modal-footer" style="border-top:1px solid #E5EDE5; padding:.9rem 1.5rem 1.25rem; display:flex; justify-content:flex-end; align-items:center; gap:.5rem;">
           <button type="button" class="btn btn-cancel" data-bs-dismiss="modal" style="color:#015315; border:1px solid #015315; background:#fff; font-weight:600; border-radius:8px; height:40px; padding:0 1rem;">Cancel</button>
@@ -763,7 +754,6 @@
   const confirmLinesContainer = document.getElementById('confirmBillLines');
   const confirmTotalEl = document.getElementById('confirmBillTotal');
   const confirmSubtitleEl = document.getElementById('confirmBillSubtitle');
-  const confirmPaymentSelect = document.getElementById('confirmBillPaymentModeSelect');
   const confirmSubmitBtn = document.getElementById('confirmBillSubmit');
 
   let pendingBillingConfig = null;
@@ -815,9 +805,6 @@
 
     if (confirmSubtitleEl) {
       confirmSubtitleEl.textContent = config.subtitle || '';
-    }
-    if (confirmPaymentSelect) {
-      confirmPaymentSelect.value = 'cash';
     }
     if (confirmTotalEl) {
       confirmTotalEl.textContent = formatCurrency(config.total);
@@ -991,7 +978,6 @@
     confirmSubmitBtn.setAttribute('aria-busy', 'true');
     confirmSubmitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span><span>Creating bill…</span>';
 
-    const paymentMethod = confirmPaymentSelect?.value || 'cash';
     const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
 
     try {
@@ -999,7 +985,6 @@
       if (pendingBillingConfig.type === 'record_and_bill') {
         const formData = new FormData(form);
         formData.set('create_bill', 'true');
-        formData.set('payment_method', paymentMethod);
 
         response = await fetch(form.action, {
           method: 'POST',
@@ -1011,7 +996,6 @@
         });
       } else {
         const formData = new FormData();
-        formData.append('payment_method', paymentMethod);
 
         response = await fetch(pendingBillingConfig.url, {
           method: 'POST',

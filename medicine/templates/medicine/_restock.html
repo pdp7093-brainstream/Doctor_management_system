@@ -10,25 +10,27 @@
         <div class="restock-summary">
             <strong>{{ variant.medicine.name }} {{ variant.power }}</strong>
             <div class="d-flex flex-wrap gap-2 justify-content-between mt-2">
-                <span>Current stock <b>{{ variant.stock }}</b></span>
-                <span>Low-stock level <b>{{ variant.low_stock_alert }}</b></span>
+                <span>Current stock <b>{{ variant.stock_label }}</b></span>
+                <span>Alert me when below <b>{{ variant.low_stock_alert }} {{ variant.pack_plural }}</b></span>
             </div>
         </div>
         {% if not variant.selling_price %}
         <div class="alert alert-warning py-2 small mt-3 mb-0">
             <i class="bi bi-exclamation-triangle me-1"></i>
-            Selling price is ₹0 – <a class="alert-link" href="{% url 'medicine:edit_medicine' variant.medicine_id|hid %}">set it</a>
+            Selling price is ₹0 – <a class="alert-link" href="{% url 'medicine:edit_medicine' variant.medicine_id|hid %}?entry={{ variant.pk }}">set it</a>
         </div>
         {% endif %}
         <div class="text-danger small" role="alert">{{ form.non_field_errors }}{{ form.expected_stock.errors }}</div>
         <div class="row g-3 mt-0">
             <div class="col-sm-6">
-                <label class="dc-label" for="{{ form.quantity.id_for_label }}">Quantity received *</label>
-                <div class="input-group">{{ form.quantity }}<span class="input-group-text">{{ variant.get_unit_display }}</span></div>
+                <label class="dc-label" for="{{ form.quantity.id_for_label }}">How many {{ variant.pack_plural }} arrived? *</label>
+                <div class="input-group">{{ form.quantity }}<span class="input-group-text">{{ variant.pack_plural }}</span></div>
                 {{ form.quantity.errors }}
+                <output class="stock-preview" data-current="{{ variant.stock_packs }}"
+                        data-one="{{ variant.pack_name }}" data-many="{{ variant.pack_plural }}" hidden></output>
             </div>
             <div class="col-sm-6">
-                <label class="dc-label" for="{{ form.cost_price.id_for_label }}">Cost price per {{ variant.get_unit_display|lower }}</label>
+                <label class="dc-label" for="{{ form.cost_price.id_for_label }}">Buying price per {{ variant.pack_name }}</label>
                 <div class="input-group"><span class="input-group-text">₹</span>{{ form.cost_price }}</div>
                 {{ form.cost_price.errors }}
             </div>

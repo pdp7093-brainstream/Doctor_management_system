@@ -2,7 +2,8 @@ from django.contrib import admin
 from unfold.admin import ModelAdmin
 from unfold.decorators import display
 
-from .models import Bill, BillItem, BillSequence
+from .models import Bill, BillItem, BillSequence, PaymentSettings
+from .payment_settings import can_manage_payments
 
 
 class BillItemInline(admin.TabularInline):
@@ -21,7 +22,8 @@ class BillAdmin(ModelAdmin):
     list_per_page = 50
     list_select_related = ('visit__patient__user',)
     autocomplete_fields = ('visit', 'parent_bill')
-    readonly_fields = ('bill_number', 'bill_date', 'created_at', 'updated_at')
+    readonly_fields = ('bill_number', 'bill_date', 'created_at', 'updated_at', 'payment_status',
+                       'payment_method', 'payment_ref', 'collected_by', 'paid_at', 'gst_amount', 'total')
     inlines = (BillItemInline,)
 
     @admin.display(description='Patient', ordering='visit__patient__user__first_name')
@@ -50,3 +52,21 @@ class BillSequenceAdmin(ModelAdmin):
     list_display = ('name', 'last_number', 'updated_at')
     readonly_fields = ('updated_at',)
     list_per_page = 50
+
+
+@admin.register(PaymentSettings)
+class PaymentSettingsAdmin(ModelAdmin):
+    list_display = ('__str__', 'payee_name', 'upi_id', 'accept_cash', 'accept_upi')
+
+    def has_view_permission(self, request, obj=None):
+        return can_manage_payments(request.user) and super().has_view_permission(request, obj)
+
+    def has_change_permission(self, request, obj=None):
+        return can_manage_payments(request.user) and super().has_change_permission(request, obj)
+
+    def has_add_permission(self, request):
+        return (can_manage_payments(request.user) and super().has_add_permission(request)
+                and not PaymentSettings.objects.exists())
+
+    def has_delete_permission(self, request, obj=None):
+        return False

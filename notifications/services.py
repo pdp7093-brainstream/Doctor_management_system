@@ -34,8 +34,8 @@ def stock_changed(variant, restored):
     if restored:
         Notification.objects.filter(dedupe_key=key, resolved_at=None).update(resolved_at=timezone.now())
         return
-    kind = Notification.Kind.OUT_OF_STOCK if int(variant.stock) == 0 else Notification.Kind.LOW_STOCK
+    kind = Notification.Kind.OUT_OF_STOCK if variant.stock == 0 else Notification.Kind.LOW_STOCK
     notify(kind, panel_users(kind), kind.label,
-           f'{variant.medicine.name} ({variant.power}) has {variant.stock} units left.',
+           f'{variant.medicine.name} ({variant.power}) has {variant.stock_label} left.',
            reverse('medicine:manage_medicine') + f'?restock={variant.pk}',
            important=True, dedupe_key=key)

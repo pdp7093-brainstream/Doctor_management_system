@@ -32,7 +32,9 @@
                         <label class="form-label" style="font-size:0.85rem; font-weight:600;" for="family-case-no">
                             Case No.
                         </label>
-                        <input id="family-case-no" type="text" class="form-control" value="{{ member.case_no }}" readonly>
+                        <input id="family-case-no" type="text" name="case_no" maxlength="50" autocomplete="off"
+                            class="form-control{% if case_no_error %} is-invalid{% endif %}" value="{% if form_data %}{{ form_data.case_no|default:'' }}{% else %}{{ member.case_no|default_if_none:'' }}{% endif %}" aria-describedby="caseNoError">
+                        <div class="invalid-feedback" id="caseNoError">{{ case_no_error }}</div>
                     </div>
 
                     <!-- Personal Info Label -->

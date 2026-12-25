@@ -106,6 +106,168 @@ class TherapyTests(TestCase):
         values.update(overrides)
         return PrescriptionTherapy.objects.create(**values)
 
+    def test_frequency_schedule_and_end(self):
+        from datetime import timedelta
+        from .scheduling import parse_plan
+        today = timezone.localdate()
+        for frequency, offsets in [('daily', [0,1,2,3]), ('alternate', [0,2,4,6]),
+                                   ('weekly', [0,7,14,21]), ('twice_week', [0,3,7,10])]:
+            plan = parse_plan({'start': '10:00'}, today, 4, frequency, 45)
+            self.assertEqual(plan['slots'], [(today + timedelta(days=n), time(10), time(10,45))
+                                             for n in offsets])
+        with self.assertRaises(ValueError):
+            parse_plan({'start': '10:07'}, today, 1, 'daily', 45)
+
+    def test_schedule_edited_slot_and_progress(self):
+        import json
+        from datetime import timedelta
+        from doctor.hashid import encode_id
+        self.material_course()
+        today = timezone.localdate()
+        self.data['therapy_start[]'] = today.isoformat()
+        self.data['therapy_schedule[]'] = json.dumps({'start': '10:00'})
+        self.client.post(self.url, {**self.data, 'complete_visit': '1'})
+        self.course.refresh_from_db()
+        self.assertEqual(self.course.time_label, '10:00–10:45 AM')
+        self.assertEqual(self.course.sessions_done, 0)
+        before = list(self.course.session_records.all())
+        self.assertEqual(len(before), 3)
+        self.assertFalse(self.course.therapy_bill_items.exists())
+        data = json.loads(self.course.schedule_json)
+        data['rows'][1]['start'] = '14:15'
+        data['rows'][1]['date'] = (today + timedelta(days=5)).isoformat()
+        self.data['therapy_schedule[]'] = json.dumps(data)
+        self.client.post(self.url, {**self.data, 'update_prescription': '1'})
+        after = list(self.course.session_records.all())
+        self.assertEqual([s.pk for s in before], [s.pk for s in after])
+        self.assertEqual([s.end_time for s in after], [time(10,45),time(15),time(10,45)])
+        self.assertEqual(after[1].date, today + timedelta(days=5))
+        printed = self.client.get(reverse('appointment:print_prescription', args=[encode_id(self.visit.pk)]))
+        self.assertContains(printed, '2:15–3:00 PM')
+        self.client.post(reverse('doctor:therapy:mark_session_done', args=[self.course.pk]),
+                         {'date': today.isoformat(), 'status':'done'})
+        self.assertEqual(self.course.session_records.count(), 3)
+        before[0].refresh_from_db()
+        self.assertEqual(before[0].status, 'done')
+        self.client.post(self.url, {**self.data, 'update_prescription': '1'})
+        self.assertEqual(self.course.sessions_done, 1)
+
+    def test_schedule_warning_preview_and_confirmation(self):
+        import json
+        from datetime import timedelta
+        self.material_course()
+        patient = User.objects.create_user(username='other', first_name='Uma').patient
+        visit = Visit.objects.create(patient=patient, doctor=self.visit.doctor)
+        other = self.make_prescribed_therapy(prescription=Prescription.objects.create(visit=visit),
+                                             therapy_name='Other therapy')
+        today = timezone.localdate()
+        TherapySession.objects.create(prescription_therapy=other, session_no=1, status='scheduled',
+                                      date=today, start_time=time(10), end_time=time(10,45))
+        plan = dict(start='10:30', duration=60, date=today.isoformat(), name='Test', frequency='daily',
+                    id=self.course.pk, rows=[dict(date=(today+timedelta(days=i)).isoformat(), start='10:30')
+                                             for i in range(3)])
+        def warnings():
+            return self.client.post(self.url, {'check_schedule': json.dumps([plan])}).json()['warnings'][0]
+        self.assertIn('Uma · Other therapy', warnings()[0])
+        plan['rows'][0]['start'] = '10:45'
+        self.assertEqual(warnings(), [])
+        plan['rows'][0]['date'] = (today - timedelta(days=1)).isoformat()
+        self.assertIn('past', warnings()[0])
+        plan['rows'][0] = dict(date=today.isoformat(), start='10:30')
+        self.data['therapy_start[]'] = today.isoformat()
+        for confirmed in (False, True):
+            self.data['therapy_schedule[]'] = json.dumps(dict(plan, confirmed=confirmed))
+            self.client.post(self.url, {**self.data, 'complete_visit':'1'})
+            self.assertEqual(self.course.session_records.count(), 3 if confirmed else 0)
+        self.assertEqual(self.course.session_records.first().end_time, time(11,30))
+
+    def material_course(self, billing_type='per_session'):
+        from medicine.models import Medicine
+        from doctor.hashid import encode_id
+        self.client.force_login(self.doctor_user)
+        self.url = reverse('appointment:prescription', args=[encode_id(self.visit.pk)])
+        self.oil = Medicine.objects.create(name='Mahanarayan Tel', short_name='MT').variants.get()
+        self.oil.stock, self.oil.pack_unit, self.oil.pack_size = 10, 'ml', 200
+        self.oil.unit, self.oil.selling_price = 'bottle', 300
+        self.oil.save()
+        self.course = self.make_prescribed_therapy(billing_type=billing_type)
+        self.data = {
+            'case_no': 'MAT-101', 'therapy_id[]': self.course.therapy_id,
+            'therapy_item_id[]': self.course.pk, 'therapy_sessions[]': '3',
+            'therapy_frequency[]': 'daily', 'therapy_start[]': '', 'therapy_notes[]': '',
+            'therapy_billing_type[]': billing_type, 'therapy_session_price[]': '15',
+            'therapy_package_price[]': '90',
+        }
+
+    def set_material(self, packs, *, price='', deduct=True, action='update_prescription'):
+        import json
+        rows = [dict(id=self.oil.pk, packs=packs, price=price, deduct=deduct)] if packs else []
+        self.client.post(self.url, {**self.data, action: '1', 'therapy_materials[]': json.dumps(rows)})
+        self.oil.refresh_from_db()
+
+    def test_course_material_stock_deltas_and_print(self):
+        from doctor.hashid import encode_id
+        self.material_course()
+        self.set_material('0.5', action='complete_visit')
+        self.assertEqual(self.oil.stock_qty_base, 1900)
+        self.assertEqual(self.oil.stock, Decimal('9.5'))
+        for url in (self.url, reverse('appointment:print_prescription', args=[encode_id(self.visit.pk)])):
+            self.assertContains(self.client.get(url), 'Material: Mahanarayan Tel ½ bottle')
+        self.set_material('0.5')
+        self.assertEqual(self.oil.stock_qty_base, 1900)
+        self.set_material('1')
+        self.assertEqual(self.oil.stock_qty_base, 1800)
+        self.set_material('1', deduct=False)
+        self.assertEqual(self.oil.stock_qty_base, 2000)
+        self.set_material('1.5')
+        self.assertEqual(self.oil.stock_qty_base, 1700)
+        self.set_material(None)
+        self.assertEqual(self.oil.stock_qty_base, 2000)
+        self.assertFalse(self.course.materials.exists())
+
+    def test_material_billed_once_across_sessions(self):
+        self.material_course()
+        self.set_material('.5', action='complete_visit')
+        for n in (1, 2):
+            TherapySession.objects.create(prescription_therapy=self.course, session_no=n)
+        bill = generate_bill_from_visit(self.visit)
+        self.assertEqual(bill.subtotal, 180)
+        from doctor.hashid import encode_id
+        bill.payment_status = 'paid'
+        bill.payment_method = 'cash'
+        bill.save()
+        response = self.client.get(reverse('billing:print_bill', args=[encode_id(self.visit.pk)]),
+                                   {'bill_id': encode_id(bill.pk)})
+        self.assertContains(response, 'Material: Mahanarayan Tel ½ bottle', count=1)
+        self.assertEqual(bill.therapy_items.get().material_lines,
+                         [{'label': 'Mahanarayan Tel ½ bottle', 'amount': '150.00'}])
+        TherapySession.objects.create(prescription_therapy=self.course, session_no=3)
+        self.assertEqual(generate_bill_from_visit(self.visit).subtotal, 15)
+
+    def test_material_direct_session_bill_and_override(self):
+        self.material_course()
+        self.set_material('0.5', price='123.45', action='complete_visit')
+        for number in (1, 2):
+            TherapySession.objects.create(prescription_therapy=self.course, session_no=number)
+        self.client.post(reverse('doctor:therapy:bill_therapy_sessions', args=[self.course.pk]))
+        lines = self.course.therapy_bill_items.order_by('pk')
+        self.assertEqual([line.amount for line in lines], [Decimal('138.45'), Decimal('15')])
+        self.assertEqual(lines.first().bill.subtotal, Decimal('153.45'))
+
+    def test_package_material_edit_and_remove(self):
+        self.material_course('package')
+        self.set_material('0.5', action='complete_visit')
+        bill = self.course.therapy_bill_items.get().bill
+        self.assertEqual(bill.subtotal, 240)
+        self.set_material('1')
+        bill.refresh_from_db()
+        self.assertEqual(bill.subtotal, 390)
+        self.client.post(self.url, {'case_no': 'MAT-101', 'update_prescription': '1'})
+        self.oil.refresh_from_db()
+        self.assertEqual(self.oil.stock_qty_base, 2000)
+        bill.refresh_from_db()
+        self.assertEqual(bill.subtotal, 90)
+
     def test_used_therapy_cannot_be_deleted(self):
         therapy = Therapy.objects.create(name='Therapy used by patient')
         PrescriptionTherapy.objects.create(prescription=self.prescription, therapy=therapy)
@@ -333,7 +495,7 @@ class TherapyTests(TestCase):
         s1 = prescribed.session_records.get(session_no=1)
         self.assertIsNotNone(s1.bill)
         bill1 = s1.bill
-        self.assertEqual(bill1.payment_method, 'upi')
+        self.assertEqual(bill1.payment_status, 'unpaid')
         self.assertEqual(bill1.subtotal, Decimal('20.00'))
         self.assertEqual(bill1.total, Decimal('20.00'))
         line1 = bill1.therapy_items.get()
@@ -420,7 +582,7 @@ class TherapyTests(TestCase):
         prescribed.refresh_from_db()
         self.assertIsNotNone(prescribed.package_billed)
         bill = prescribed.package_billed
-        self.assertEqual(bill.payment_method, 'upi')
+        self.assertEqual(bill.payment_status, 'unpaid')
         self.assertEqual(bill.total, Decimal('120.00'))
 
         item = TherapyBillItem.objects.get(prescription_therapy=prescribed)

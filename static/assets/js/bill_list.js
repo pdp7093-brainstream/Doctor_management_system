@@ -110,6 +110,8 @@ document.addEventListener('click', function (e) {
     const familyMemberIdInput = document.getElementById('family_member_id');
     const phoneInput = document.getElementById('patientPhone');
     const emailInput = document.getElementById('patientEmail');
+    const caseInput = document.getElementById('billCaseNo');
+    const caseField = document.getElementById('newPatientCase');
 
     emailInput.addEventListener('focus', function () {
         this.removeAttribute('readonly');
@@ -140,6 +142,8 @@ document.addEventListener('click', function (e) {
             el.addEventListener('click', () => {
                 searchInput.value = el.dataset.name || el.textContent;
                 phoneInput.value = el.dataset.phone || '';
+                caseInput.value = '';
+                caseInput.disabled = caseField.hidden = true;
                 if (el.dataset.type === 'family') {
                     familyMemberIdInput.value = el.dataset.id;
                     patientIdInput.value = '';
@@ -189,6 +193,7 @@ document.addEventListener('click', function (e) {
     searchInput && searchInput.addEventListener('input', function () {
         clearTimeout(timer);
         timer = setTimeout(() => fetchSearch(this.value.trim()), 250);
+        caseInput.disabled = caseField.hidden = false;
         // clear selected ids when typing
         patientIdInput.value = '';
         familyMemberIdInput.value = '';

@@ -1,3 +1,4 @@
+from django.core.exceptions import ValidationError
 from django.shortcuts import render, redirect
 from django.views import View
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -64,7 +65,13 @@ class ClinicSettingsView(LoginRequiredMixin, View):
         clinic.working_days = ','.join(working_days)
 
         # ── Billing ──────────────────────────────
-        clinic.default_gst              = request.POST.get('default_gst', 18)
+        try:
+            for field in ('default_gst', 'consultation_gst'):
+                value = request.POST.get(field, getattr(clinic, field))
+                setattr(clinic, field, clinic._meta.get_field(field).clean(value, clinic))
+        except ValidationError:
+            messages.error(request, 'Enter GST rates between 0 and 100 with up to two decimal places.')
+            return redirect('clinic:settings')
         clinic.default_consultation_fee = request.POST.get('default_consultation_fee', 0)
         clinic.bill_prefix              = request.POST.get('bill_prefix', 'BILL').strip()
         clinic.bill_footer_note         = request.POST.get('bill_footer_note', '').strip()

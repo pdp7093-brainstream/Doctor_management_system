@@ -1,0 +1,62 @@
+<div class="modal fade" id="paymentDialog" tabindex="-1" aria-labelledby="paymentTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <form class="modal-content" id="receiptForm" method="post">
+            <div class="modal-header">
+                <div>
+                    <h3 class="modal-title" id="paymentTitle">Collect Payment</h3>
+                    <small class="dc-muted">{{ bill.bill_number }}</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="receipt-amount">
+                    <span>Amount due</span>
+                    <output id="collectionTotal">₹{{ bill.total|floatformat:2 }}</output>
+                </div>
+                <div id="paymentLoading" class="text-center p-3" role="status"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Checking total…</div>
+                <div id="paymentChoices" hidden>
+                    <fieldset>
+                        <legend class="dc-label">Payment method</legend>
+                        <div class="receipt-methods">
+                            {% for key, label in payment_methods %}
+                            <input class="btn-check" type="radio" name="payment_method" value="{{ key }}" id="method-{{ key }}" {% if forloop.first %}checked{% endif %}>
+                            <label for="method-{{ key }}"><i class="bi {% if key == 'upi' %}bi-qr-code{% else %}bi-cash-stack{% endif %}"></i>{{ label }}</label>
+                            {% endfor %}
+                        </div>
+                    </fieldset>
+                    <div id="cashFields" hidden>
+                        <label for="cashReceived" class="dc-label">Amount received <span class="dc-muted">(optional)</span></label>
+                        <div class="input-group">
+                            <span class="input-group-text">₹</span>
+                            <input class="form-control" id="cashReceived" name="amount_received" type="number" inputmode="decimal" step="0.01" min="0" max="9999999999.99">
+                        </div>
+                        <div class="d-flex justify-content-between mt-3"><span>Change to return</span><strong id="cashChange" aria-live="polite">—</strong></div>
+                    </div>
+                    <div id="upiFields" hidden>
+                        <div id="upiReady">
+                            <figure class="text-center">
+                                <img id="collectionQR" alt="Scan to pay this bill by UPI">
+                                <figcaption class="text-break"><span id="collectionUPI"></span> · <strong id="upiAmount"></strong></figcaption>
+                            </figure>
+                            <label for="paymentRef" class="dc-label">UTR / Ref no. <span class="dc-muted">(optional)</span></label>
+                            <input id="paymentRef" class="form-control" autocomplete="off" name="payment_ref" maxlength="100">
+                        </div>
+                        <div class="dc-callout" id="upiMissing" hidden>
+                            <a href="{% url 'billing:payment_settings' %}">Set UPI in Payment Settings</a>
+                        </div>
+                    </div>
+                    {% if not payment_methods %}<p>Cash and UPI are disabled in Payment Settings.</p>{% endif %}
+                </div>
+                <div id="confirmReceipt" class="dc-callout" hidden>
+                    <strong id="confirmationText"></strong>
+                    <div class="mt-2">Confirm only after you have received the payment.</div>
+                </div>
+                <div class="invalid-feedback d-block" id="collectionError" role="alert"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn-ghost" id="paymentBack">Cancel</button>
+                <button type="submit" class="btn-page btn-page-primary" id="paymentSubmit" disabled>Payment Received</button>
+            </div>
+        </form>
+    </div>
+</div>

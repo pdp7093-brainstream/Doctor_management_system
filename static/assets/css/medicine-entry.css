@@ -1,0 +1,20 @@
+.medicine-entry.dc-form-shell { max-width: 920px; margin-inline: auto; }
+.medicine-entry .dc-card { border-radius: 16px; margin: 0; box-shadow: 0 4px 16px rgba(1,83,21,.06); }
+.medicine-entry .dc-card-body { padding: 24px; }
+.medicine-entry .dc-section-title { font: 700 1.5rem/1.2 "Cormorant Garamond", serif; color: #015315; margin: 0 0 16px; }
+.medicine-entry summary.dc-section-title { display: list-item; cursor: pointer; padding: 16px 24px; margin: 0; }
+.medicine-entry .form-control, .medicine-entry .form-select,
+#restockModal .form-control, #restockModal .form-select { min-height: 48px; font-size: 16px; min-width: 0; }
+.medicine-entry .input-group .form-select { flex: 0 0 38%; }
+.medicine-entry .dc-hint { display: block; margin-top: 4px; }
+.medicine-entry .stock-preview:not([hidden]), #restockModal .stock-preview:not([hidden]) {
+    display: block; margin-top: 16px; padding: 12px 16px; background: rgba(1,83,21,.06);
+    color: #015315; border-radius: 14px; font-weight: 600; overflow-wrap: anywhere;
+}
+.medicine-entry .errorlist, #restockModal .errorlist { list-style: none; padding: 0; margin: 8px 0 0; font-size: .875rem; color: var(--bs-danger); }
+.medicine-entry [aria-invalid=true] { border-color: var(--bs-danger); }
+@media (max-width: 767px) {
+    .medicine-entry .dc-card-body, .medicine-entry summary.dc-section-title { padding: 16px; }
+    .medicine-entry .d-grid { grid-template-columns: minmax(0,1fr); }
+    .medicine-entry .btn { min-height: 48px; flex: 1 1 auto; }
+}

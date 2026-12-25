@@ -25,6 +25,7 @@ from django.views.decorators.http import require_POST
 from django.views.decorators.csrf import csrf_protect
 from django.http import JsonResponse
 from notifications.emails import appointment_email, send, staff_invite
+from accounts.services.case_numbers import validate_case_number
 from accounts.models import Patient
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -46,7 +47,7 @@ logger = logging.getLogger(__name__)
 def update_case_no(request, person_type, hid):
     if not InnerMember.objects.filter(user=request.user, role='doctor').exists():
         return JsonResponse({'ok': False, 'error': 'Forbidden.'}, status=403)
-    return JsonResponse({'ok': False, 'error': 'Patient case numbers are assigned automatically.'}, status=403)
+    return JsonResponse({'ok': False, 'error': 'Edit the patient or family member to change the case number.'}, status=403)
 
 
 def login_view(request):
@@ -196,27 +197,34 @@ def logout_view(request):
 def _clinic_sessions_due(today):
     courses = (
         PrescriptionTherapy.objects.filter(status='active')
-        .exclude(session_records__date=today)
+        .exclude(pk__in=TherapySession.objects.filter(date=today).exclude(
+            status=TherapySession.STATUS_SCHEDULED).values('prescription_therapy_id'))
         .annotate(done=Count('session_records', filter=Q(session_records__status=TherapySession.STATUS_DONE)))
         .filter(done__lt=F('total_sessions'))
         .select_related('prescription__visit__patient__user', 'prescription__visit__appointment__family_member', 'therapy')
         .order_by('start_date', 'pk')
     )
+    scheduled = set(TherapySession.objects.filter(
+        date=today, status=TherapySession.STATUS_SCHEDULED).values_list('prescription_therapy_id', flat=True))
     due = []
     for course in courses:
         visit = course.prescription.visit
         appointment = visit.appointment
-        start = course.start_date or (appointment.appointment_date if appointment else timezone.localdate(visit.created_at))
-        days = (today - start).days
-        if days < 0:
-            continue
-        if course.frequency == course.FREQUENCY_ALTERNATE and days % 2:
-            continue
-        if course.frequency == course.FREQUENCY_WEEKLY and days % 7:
-            continue
-        # Twice weekly follows the start weekday and three days later.
-        if course.frequency == course.FREQUENCY_TWICE_WEEK and days % 7 not in (0, 3):
-            continue
+        if course.start_time:
+            if course.pk not in scheduled:
+                continue
+        else:
+            start = course.start_date or (appointment.appointment_date if appointment else timezone.localdate(visit.created_at))
+            days = (today - start).days
+            if days < 0:
+                continue
+            if course.frequency == course.FREQUENCY_ALTERNATE and days % 2:
+                continue
+            if course.frequency == course.FREQUENCY_WEEKLY and days % 7:
+                continue
+            # Twice weekly follows the start weekday and three days later.
+            if course.frequency == course.FREQUENCY_TWICE_WEEK and days % 7 not in (0, 3):
+                continue
         user = visit.patient.user
         name = appointment.family_member.name if appointment and appointment.family_member else user.get_full_name() or user.username
         due.append((name, course.therapy.name))
@@ -609,6 +617,7 @@ def send_patient_invite(request, hid):
 
 @never_cache
 @role_required('doctor')
+@transaction.atomic
 def edit_patient(request, hid):
     from . import hashid as _hashid
     from accounts.services.invites import send_patient_invite_email
@@ -620,6 +629,13 @@ def edit_patient(request, hid):
     patient = get_object_or_404(Patient, pk=patient_id)
 
     if request.method == 'POST':
+        try:
+            case_no = validate_case_number(request.POST.get('case_no', patient.case_no), patient)
+        except ValidationError as exc:
+            return render(request, 'doctor/edit_patient.html', {
+                'patient': patient, 'form_data': request.POST, 'case_no_error': exc.message,
+            })
+
 
         name      = request.POST.get('name', '').strip()
         email     = request.POST.get('email', '').strip().lower()
@@ -691,6 +707,7 @@ def edit_patient(request, hid):
         patient.dob       = dob if dob else None
         patient.gender    = gender
         patient.bld_grop  = bld_grop
+        patient.case_no = case_no
         patient.save()
 
         if request.POST.get('send_login_invite') == 'on' and not active_login and email:
@@ -732,6 +749,7 @@ def delete_patient(request, hid):
 
 @never_cache
 @role_required('doctor')
+@transaction.atomic
 def add_patient(request):
     all_patients = Patient.objects.all().select_related('user').order_by('user__first_name')
 
@@ -747,6 +765,14 @@ def add_patient(request):
         address   = request.POST.get('address')
         parent_id = request.POST.get('parent_patient')
         relation  = request.POST.get('relation', '').strip()
+
+        try:
+            case_no = validate_case_number(request.POST.get('case_no'))
+        except ValidationError as exc:
+            return render(request, 'doctor/add_patient.html', {
+                'patients': all_patients, 'form_data': request.POST, 'case_no_error': exc.message,
+                'selected_parent': all_patients.filter(pk=parent_id).first() if parent_id and parent_id.isdigit() else None,
+            })
 
         if not name:
 
@@ -775,6 +801,7 @@ def add_patient(request):
 
                 FamilyMember.objects.create(
                     patient  = parent_patient,
+                    case_no  = case_no,
                     name     = name,
                     relation = relation,
                     phone    = phone or None,  # optional — parent ka nahi, jo dala woh
@@ -834,6 +861,7 @@ def add_patient(request):
                 # The Patient object is auto-created via a post_save signal on the User model.
                 # So we fetch it and update it, rather than creating a duplicate.
                 patient = user.patient
+                patient.case_no = case_no
                 patient.phone    = phone or None
                 patient.address  = address
                 patient.dob      = dob or None
@@ -1064,6 +1092,7 @@ def delete_staff(request, member_id):
 
 @never_cache
 @role_required('doctor')
+@transaction.atomic
 def edit_family(request, hid):
     from . import hashid as _hashid
     try:
@@ -1074,6 +1103,13 @@ def edit_family(request, hid):
     member = get_object_or_404(FamilyMember, id=member_id)
 
     if request.method == 'POST':
+        try:
+            case_no = validate_case_number(request.POST.get('case_no', member.case_no), member)
+        except ValidationError as exc:
+            return render(request, 'doctor/edit_family.html', {
+                'member': member, 'form_data': request.POST, 'case_no_error': exc.message,
+            })
+
         name     = request.POST.get('name', '').strip()
         phone    = (request.POST.get('phone') or '').strip()
         if phone.lower() == 'none':
@@ -1106,6 +1142,7 @@ def edit_family(request, hid):
         member.dob      = dob if dob else None
         member.bld_grop = bld_grop if bld_grop else None
 
+        member.case_no = case_no
         member.save()
 
         return redirect('doctor:manage_patients')

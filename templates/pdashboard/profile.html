@@ -20,7 +20,6 @@
     <div class="pp-identity">
       <h1>{{ user.get_full_name|default:user.username }}</h1>
       <div class="pp-actions">
-        <span class="pp-chip">Case No. {{ patient.case_no }}</span>
         {% if patient.phone %}<span class="pp-chip"><i class="bi bi-telephone"></i>{{ patient.phone }}</span>{% endif %}
         {% if user.email %}<span class="pp-chip"><i class="bi bi-envelope"></i>{{ user.email }}</span>{% endif %}
       </div>

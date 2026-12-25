@@ -56,6 +56,12 @@
                         <div class="dc-muted small">Vendor Name</div>
                         <div class="dc-name">{{ purchase.vendor.name|default:"—" }}</div>
                     </div>
+                    {% if purchase.vendor.gstin %}
+                    <div class="mb-3">
+                        <div class="dc-muted small">GSTIN</div>
+                        <div class="dc-mono">{{ purchase.vendor.gstin }}</div>
+                    </div>
+                    {% endif %}
                     {% if purchase.vendor.phone %}
                     <div class="mb-3">
                         <div class="dc-muted small">Phone</div>
@@ -122,13 +128,13 @@
                     {% for item in purchase.items.all %}
                     <tr>
                         <td class="dc-name">
-                            {{ item.medicine_variant.medicine.name }}
+                            {{ item.medicine_variant.medicine.name }} {{ item.medicine_variant.power }}
                             {% if item.batch_no %}<div class="small text-muted">Batch {{ item.batch_no }}</div>{% endif %}
                             {% if item.expiry_date %}<div class="small text-muted">Expiry {{ item.expiry_date|date:"d M Y" }}</div>{% endif %}
                         </td>
 
                         <td>
-                            <span class="dc-badge grey">{{ item.medicine_variant.power }}</span>
+                            {{ item.medicine_variant.pack_label }}
                         </td>
 
                         <td class="text-end dc-mono">

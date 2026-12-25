@@ -466,7 +466,6 @@ def create_patients_from_rows(rows: List[Dict[str, Any]], dry_run: bool = False)
                 patient.dob = dob
                 patient.gender = gender
                 patient.bld_grop = bld_grop
-                patient.case_no = case_no
                 patient.save()
 
             created_count += 1

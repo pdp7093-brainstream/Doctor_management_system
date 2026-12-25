@@ -1,0 +1,94 @@
+{% load static %}
+<main class="main-content" id="mainContent">
+    <div class="dc-form-shell medicine-entry">
+        <div class="page-head">
+            <h2 class="page-title">{% if medicine.pk %}Edit{% else %}Add{% endif %} Medicine</h2>
+            <a href="{% url 'medicine:manage_medicine' %}" class="btn-page btn-page-outline"><i class="bi bi-arrow-left"></i> Medicine Store</a>
+        </div>
+        <form method="post" id="medicineEntry" class="d-grid gap-3" novalidate>
+            {% csrf_token %}
+            {{ form.non_field_errors }}{{ inventory.non_field_errors }}
+            <section class="dc-card">
+                <div class="dc-card-body">
+                    <h3 class="dc-section-title"><i class="bi bi-capsule"></i> Medicine</h3>
+                    <div class="row g-3">
+                        {% for field in form %}
+                        <div class="col-md-4">
+                            <label class="dc-label" for="{{ field.id_for_label }}">{{ field.label }} *</label>
+                            {{ field }}{{ field.errors }}
+                        </div>
+                        {% endfor %}
+                        <div class="col-md-4">
+                            <label class="dc-label" for="id_power">Strength (optional)</label>
+                            {{ inventory.power }}{{ inventory.power.errors }}
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section class="dc-card">
+                <div class="dc-card-body">
+                    <h3 class="dc-section-title"><i class="bi bi-box-seam"></i> Packing &amp; Stock</h3>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="dc-label" for="id_unit">Comes in</label>
+                            {{ inventory.unit }}{{ inventory.unit.errors }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="dc-label" for="id_pack_size">One <span data-pack>bottle</span> contains</label>
+                            <div class="input-group">{{ inventory.pack_size }}{{ inventory.pack_unit }}</div>
+                            {{ inventory.pack_size.errors }}{{ inventory.pack_unit.errors }}
+                            <small class="dc-hint">Use the amount printed on the label.</small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="dc-label" for="id_stock">How many <span data-packs>bottles</span> received? *</label>
+                            {{ inventory.stock }}{{ inventory.stock.errors }}
+                            <small class="dc-hint">{% if medicine.pk %}Enter the total now in stock, including any new arrivals.{% else %}Enter 0 if none have arrived.{% endif %}</small>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="dc-label" for="id_low_stock_alert">Alert me when below *</label>
+                            <div class="input-group">{{ inventory.low_stock_alert }}<span class="input-group-text" data-packs>bottles</span></div>
+                            {{ inventory.low_stock_alert.errors }}
+                        </div>
+                    </div>
+                    <output class="stock-preview" id="stockPreview" hidden></output>
+                </div>
+            </section>
+            <section class="dc-card">
+                <div class="dc-card-body">
+                    <h3 class="dc-section-title"><i class="bi bi-currency-rupee"></i> Price</h3>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="dc-label" for="id_cost_price">Buying price per <span data-pack>bottle</span> *</label>
+                            <div class="input-group"><span class="input-group-text">₹</span>{{ inventory.cost_price }}</div>
+                            {{ inventory.cost_price.errors }}
+                        </div>
+                        <div class="col-md-6">
+                            <label class="dc-label" for="id_selling_price">Selling price per <span data-pack>bottle</span> *</label>
+                            <div class="input-group"><span class="input-group-text">₹</span>{{ inventory.selling_price }}</div>
+                            {{ inventory.selling_price.errors }}
+                        </div>
+                    </div>
+                    <div class="form-check form-switch mt-3">
+                        {{ inventory.free_sample }}<label class="form-check-label" for="id_free_sample">Free / sample</label>
+                        <small class="dc-hint d-block">Allows a selling price below cost.</small>
+                    </div>
+                    <output class="stock-preview" id="profitPreview" hidden></output>
+                </div>
+            </section>
+            <details class="dc-card" {% if inventory.mfg_date.errors or inventory.exp_date.errors %}open{% endif %}>
+                <summary class="dc-section-title">Dates (optional)</summary>
+                <div class="dc-card-body pt-0">
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="dc-label" for="id_mfg_date">Mfg</label>{{ inventory.mfg_date }}{{ inventory.mfg_date.errors }}</div>
+                        <div class="col-md-6"><label class="dc-label" for="id_exp_date">Expiry</label>{{ inventory.exp_date }}{{ inventory.exp_date.errors }}</div>
+                    </div>
+                </div>
+            </details>
+            <div class="d-flex flex-wrap justify-content-end gap-2">
+                <a href="{% url 'medicine:manage_medicine' %}" class="btn btn-outline-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary px-4">Save Medicine</button>
+            </div>
+        </form>
+    </div>
+</main>
+<script src="{% static 'assets/js/medicine-entry.js' %}?v=1" defer></script>

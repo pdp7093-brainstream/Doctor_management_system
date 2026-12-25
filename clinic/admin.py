@@ -15,7 +15,7 @@ class ClinicSettingsAdmin(ModelAdmin):
         ('Clinic Info', {'fields': ('clinic_name', 'tagline', 'logo', 'address', 'city', 'state', 'pincode', 'phone', 'email', 'website')}),
         ('Doctor Info', {'fields': ('doctor_name', 'specialization', 'qualification', 'registration_no')}),
         ('Schedule Settings', {'fields': ('start_time', 'end_time', 'slot_duration', 'lunch_start', 'lunch_end', 'working_days')}),
-        ('Billing Settings', {'fields': ('default_gst', 'default_consultation_fee', 'phone_consultation_fee', 'video_consultation_fee', 'bill_prefix', 'bill_footer_note')}),
+        ('Billing Settings', {'fields': ('default_gst', 'consultation_gst', 'default_consultation_fee', 'phone_consultation_fee', 'video_consultation_fee', 'bill_prefix', 'bill_footer_note')}),
         ('System', {'fields': ('updated_at',)}),
     )
 

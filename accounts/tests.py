@@ -12,7 +12,7 @@ from django.http import HttpResponse
 from django.test import RequestFactory
 from django.core import signing
 from django.core.cache import cache
-from accounts.models import CaseNumberSequence, FamilyMember, Patient, PatientFeedback
+from accounts.models import FamilyMember, Patient, PatientFeedback
 import time
 from accounts.middleware import RoleRedirectMiddleware
 from doctor.models import InnerMember
@@ -232,7 +232,7 @@ class PatientImportTests(TestCase):
         self.assertEqual(result["created_count"], 2)
         self.assertEqual(
             set(Patient.objects.filter(user__first_name="Same", user__last_name="Name Patient").values_list("case_no", flat=True)),
-            {"REG-100", "REG-101"},
+            {None},
         )
 
     def test_same_case_number_is_skipped_in_file_and_against_database(self):
@@ -250,7 +250,7 @@ class PatientImportTests(TestCase):
         result = create_patients_from_rows(validated)
         self.assertEqual(result["created_count"], 1)
         self.assertEqual(result["duplicate_count"], 2)
-        self.assertEqual(Patient.objects.get(user__first_name="File").case_no, "FILE-100")
+        self.assertIsNone(Patient.objects.get(user__first_name="File").case_no)
 
     def test_case_number_column_aliases_are_normalized(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
@@ -602,7 +602,6 @@ class CaseNoTests(TestCase):
         self.patient1.case_no = '1194'
         self.patient1.save()
 
-        # A patient with an automatically assigned number
         self.user2 = User.objects.create_user(
             username='caseno-patient2@example.com',
             email='caseno-patient2@example.com',
@@ -610,8 +609,6 @@ class CaseNoTests(TestCase):
         )
         self.patient2 = self.user2.patient
         self.original_number = self.patient2.case_no
-        sequence = CaseNumberSequence.objects.get(pk=1)
-        self.next_number = f'{sequence.prefix}{sequence.last_number + 1:0{sequence.number_width}d}'
 
     def test_case_no_saved_on_patient(self):
         self.patient1.refresh_from_db()
@@ -652,7 +649,8 @@ class CaseNoTests(TestCase):
             reverse('doctor:edit_patient', args=[encode_id(self.patient1.pk)]),
         )
         self.assertEqual(patient_response.status_code, 200)
-        self.assertContains(patient_response, 'id="patient-case-no" type="text" class="form-control" value="1194" readonly')
+        self.assertContains(patient_response, 'name="case_no"')
+        self.assertContains(patient_response, 'value="1194"')
 
         member = FamilyMember.objects.create(
             patient=self.patient1,
@@ -664,7 +662,8 @@ class CaseNoTests(TestCase):
             reverse('doctor:edit_family', args=[encode_id(member.pk)]),
         )
         self.assertEqual(family_response.status_code, 200)
-        self.assertContains(family_response, f'id="family-case-no" type="text" class="form-control" value="{member.case_no}" readonly')
+        self.assertContains(family_response, 'name="case_no"')
+        self.assertContains(family_response, 'value="9999"')
 
     def test_case_no_search_finds_patient_in_manage_patients(self):
         response = self.client.get(reverse('doctor:manage_patients'), {'search': '1194'})
@@ -695,7 +694,7 @@ class CaseNoTests(TestCase):
                 'case_no': ' abc-1194 ',
             },
         )
-        self.assertRedirects(response, reverse('doctor:manage_patients'))
+        self.assertContains(response, 'Case No. abc-1194 is already used by Ravi Kumar')
         self.patient2.refresh_from_db()
         self.assertEqual(self.patient2.case_no, self.original_number)
 
@@ -704,9 +703,9 @@ class CaseNoTests(TestCase):
             reverse('doctor:edit_family', args=[encode_id(member.pk)]),
             {'name': member.name, 'relation': member.relation, 'case_no': ' abc-1194 '},
         )
-        self.assertRedirects(response, reverse('doctor:manage_patients'))
+        self.assertContains(response, 'Case No. abc-1194 is already used by Ravi Kumar')
         member.refresh_from_db()
-        self.assertEqual(member.case_no, self.next_number)
+        self.assertEqual(member.case_no, 'FM-1')
 
     def test_family_duplicate_name_and_relation_shows_error(self):
 
@@ -740,7 +739,7 @@ class CaseNoTests(TestCase):
             })
 
         self.assertEqual(response.status_code, 302)
-        patient = Patient.objects.get(case_no=self.next_number)
+        patient = Patient.objects.get(case_no='NO-EMAIL-100')
         self.assertEqual(patient.user.get_full_name(), 'No Email Patient')
         self.assertEqual(patient.user.email, '')
         self.assertTrue(patient.user.username.startswith('pt-'))
@@ -759,12 +758,12 @@ class CaseNoTests(TestCase):
             })
 
         self.assertEqual(response.status_code, 302)
-        patient = Patient.objects.get(case_no=self.next_number)
+        patient = Patient.objects.get(case_no='EMAIL-100')
         self.assertEqual(patient.user.email, 'email-patient@example.com')
         self.assertEqual(patient.user.username, 'email-patient@example.com')
         send_welcome.assert_called_once()
 
-    def test_automatic_numbers_survive_blank_edits(self):
+    def test_optional_forms_store_blank_as_null(self):
 
         add_patient_response = self.client.post(reverse('doctor:add_patient'), {
             'name': 'New Patient',
@@ -773,7 +772,7 @@ class CaseNoTests(TestCase):
         })
         self.assertRedirects(add_patient_response, reverse('doctor:manage_patients'))
         patient = Patient.objects.get(user__username='new-case-required@example.com')
-        self.assertEqual(patient.case_no, self.next_number)
+        self.assertIsNone(patient.case_no)
 
         edit_patient_response = self.client.post(
             reverse('doctor:edit_patient', args=[encode_id(self.patient2.pk)]),
@@ -793,7 +792,7 @@ class CaseNoTests(TestCase):
         self.assertRedirects(add_family_response, reverse('doctor:manage_patients'))
         self.assertEqual(FamilyMember.objects.count(), family_count + 1)
         added = FamilyMember.objects.get(patient=self.patient1, name='New Family Member')
-        self.assertTrue(added.case_no)
+        self.assertIsNone(added.case_no)
 
         member = FamilyMember.objects.create(
             patient=self.patient1,
@@ -801,14 +800,13 @@ class CaseNoTests(TestCase):
             relation='Other',
             case_no='FM-100',
         )
-        assigned = member.case_no
         edit_family_response = self.client.post(
             reverse('doctor:edit_family', args=[encode_id(member.pk)]),
             {'name': member.name, 'relation': member.relation, 'case_no': ''},
         )
         self.assertRedirects(edit_family_response, reverse('doctor:manage_patients'))
         member.refresh_from_db()
-        self.assertEqual(member.case_no, assigned)
+        self.assertIsNone(member.case_no)
 
     def test_inline_patient_number_is_read_only(self):
         response = self.client.post(
@@ -816,27 +814,32 @@ class CaseNoTests(TestCase):
             {'case_no': '264'},
         )
         self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.json(), {'ok': False, 'error': 'Patient case numbers are assigned automatically.'})
+        self.assertEqual(response.json(), {'ok': False, 'error': 'Edit the patient or family member to change the case number.'})
         self.patient2.refresh_from_db()
         self.assertEqual(self.patient2.case_no, self.original_number)
 
-    def test_family_number_is_automatic_and_immutable(self):
-        member = FamilyMember.objects.create(patient=self.patient2, name='Child', relation='Other')
-        self.assertEqual(member.case_no, self.next_number)
-        member.case_no = '264'
-        member.save()
-        for value in ('264', '', '1194'):
-            response = self.client.post(
-                reverse('doctor:update_case_no', args=['family', encode_id(member.pk)]),
-                {'case_no': value},
-            )
-            self.assertEqual(response.status_code, 403)
+    def test_add_and_edit_family_number(self):
+        url = reverse('doctor:add_patient')
+        data = {'name': 'Renu Shah', 'relation': 'Sister', 'parent_patient': self.patient1.pk}
+        self.client.post(url, {**data, 'case_no': ' 1039 '})
+        member = FamilyMember.objects.get(case_no='1039')
+        response = self.client.post(url, {'name': 'New Patient', 'case_no': '1039'})
+        self.assertContains(response, 'Case No. 1039 is already used by Renu Shah')
+        self.client.post(reverse('doctor:edit_family', args=[encode_id(member.pk)]), {**data, 'case_no': '1040'})
         member.refresh_from_db()
-        self.assertEqual(member.case_no, self.next_number)
+        self.assertEqual(member.case_no, '1040')
+
+    def test_admin_family_form_uses_shared_validation(self):
+        self.client.force_login(User.objects.create_superuser('case-admin'))
+        data = {'patient': self.patient1.pk, 'name': 'Renu Shah', 'relation': 'Sister', 'case_no': ' 1194 '}
+        url = reverse('admin:accounts_familymember_add')
+        self.assertContains(self.client.post(url, data), 'Case No. 1194 is already used by Ravi Kumar')
+        self.client.post(url, {**data, 'case_no': ' 1020 '})
+        self.assertEqual(self.patient1.members.get().case_no, '1020')
 
     def test_admin_family_search(self):
         self.client.force_login(User.objects.create_superuser('family-admin'))
-        member = FamilyMember.objects.create(patient=self.patient1, name='Renu Shah', relation='Sister', phone='9876543210')
+        member = FamilyMember.objects.create(patient=self.patient1, name='Renu Shah', relation='Sister', phone='9876543210', case_no='F-30')
         for query in (member.name, member.phone, member.case_no):
             response = self.client.get(reverse('admin:accounts_patient_changelist'), {'q': query})
             self.assertContains(response, 'Family of Ravi Kumar')
@@ -867,9 +870,6 @@ class ImportCaseNumbersTests(TestCase):
             last_name="Verma",
         )
         self.patient1 = self.user1.patient
-        # Simulate a legacy record without triggering automatic numbering on save.
-        Patient.objects.filter(pk=self.patient1.pk).update(case_no="")
-        self.patient1.refresh_from_db()
 
     def tearDown(self):
         import os
@@ -895,14 +895,14 @@ class ImportCaseNumbersTests(TestCase):
         self.temp_files.append(temp_path)
         return temp_path
 
-    def test_single_match_sets_case_no(self):
+    def test_single_match_does_not_assign_case_no(self):
         from django.core.management import call_command
         xlsx = self._create_xlsx([
             ["Ravi Verma", "1194", "", "1"],
         ])
         call_command("import_case_numbers", xlsx, "--apply", f"--report={self.report_path}")
         self.patient1.refresh_from_db()
-        self.assertEqual(self.patient1.case_no, "1194")
+        self.assertIsNone(self.patient1.case_no)
 
     def test_duplicate_names_skipped(self):
         from django.core.management import call_command
@@ -921,7 +921,7 @@ class ImportCaseNumbersTests(TestCase):
         call_command("import_case_numbers", xlsx, "--apply", f"--report={self.report_path}")
         self.patient1.refresh_from_db()
         patient2.refresh_from_db()
-        self.assertEqual(self.patient1.case_no, "")
+        self.assertIsNone(self.patient1.case_no)
         self.assertEqual(patient2.case_no, original_number)
 
     def test_existing_case_no_not_overwritten(self):
@@ -943,7 +943,7 @@ class ImportCaseNumbersTests(TestCase):
         ])
         call_command("import_case_numbers", xlsx, "--apply", f"--report={self.report_path}")
         self.patient1.refresh_from_db()
-        self.assertEqual(self.patient1.case_no, "")
+        self.assertIsNone(self.patient1.case_no)
 
     def test_dry_run_changes_nothing(self):
         from django.core.management import call_command
@@ -952,16 +952,16 @@ class ImportCaseNumbersTests(TestCase):
         ])
         call_command("import_case_numbers", xlsx, f"--report={self.report_path}")
         self.patient1.refresh_from_db()
-        self.assertEqual(self.patient1.case_no, "")
+        self.assertIsNone(self.patient1.case_no)
 
-    def test_multi_number_value_saved_as_is(self):
+    def test_multi_number_value_is_not_assigned(self):
         from django.core.management import call_command
         xlsx = self._create_xlsx([
             ["Ravi Verma", "1691 / 1745", "", "4"],
         ])
         call_command("import_case_numbers", xlsx, "--apply", f"--report={self.report_path}")
         self.patient1.refresh_from_db()
-        self.assertEqual(self.patient1.case_no, "1691 / 1745")
+        self.assertIsNone(self.patient1.case_no)
 
     def test_family_member_import_preserves_number(self):
         from django.core.management import call_command
@@ -988,7 +988,7 @@ class ImportCaseNumbersTests(TestCase):
         )
         call_command("import_case_numbers", xlsx, "--apply", f"--report={self.report_path}")
         self.patient1.refresh_from_db()
-        self.assertEqual(self.patient1.case_no, "7777")
+        self.assertIsNone(self.patient1.case_no)
 
     def test_check_note_same_name_appears_ignored(self):
         import csv
@@ -998,13 +998,13 @@ class ImportCaseNumbersTests(TestCase):
         ])
         call_command("import_case_numbers", xlsx, "--apply", f"--report={self.report_path}")
         self.patient1.refresh_from_db()
-        self.assertEqual(self.patient1.case_no, "8888")
+        self.assertIsNone(self.patient1.case_no)
 
         # Verify original check note is kept in report.csv
         with open(self.report_path, "r", encoding="utf-8") as f:
             reader = list(csv.DictReader(f))
             self.assertEqual(len(reader), 1)
-            self.assertEqual(reader[0]["status"], "will set")
+            self.assertEqual(reader[0]["status"], "missing")
             self.assertEqual(reader[0]["check_note"], "same name appears 2 times")
 
     def test_check_note_mixed_retains_needs_check(self):
@@ -1014,7 +1014,7 @@ class ImportCaseNumbersTests(TestCase):
         ])
         call_command("import_case_numbers", xlsx, "--apply", f"--report={self.report_path}")
         self.patient1.refresh_from_db()
-        self.assertEqual(self.patient1.case_no, "")
+        self.assertIsNone(self.patient1.case_no)
 
     def test_duplicate_in_register_not_set(self):
         import csv
@@ -1025,7 +1025,7 @@ class ImportCaseNumbersTests(TestCase):
         ])
         call_command("import_case_numbers", xlsx, "--apply", f"--report={self.report_path}")
         self.patient1.refresh_from_db()
-        self.assertEqual(self.patient1.case_no, "")
+        self.assertIsNone(self.patient1.case_no)
 
         with open(self.report_path, "r", encoding="utf-8") as f:
             reader = list(csv.DictReader(f))
@@ -1053,21 +1053,47 @@ class ImportCaseNumbersTests(TestCase):
         send_invite.assert_not_called()
 
 
-class AutomaticPatientCaseNumberTests(TestCase):
-    def test_patient_save_generates_unique_case_numbers_and_preserves_existing_value(self):
-        first_user = User.objects.create_user(username='case-auto-one')
-        first_patient = first_user.patient
-        second_user = User.objects.create_user(username='case-auto-two')
-        second_patient = second_user.patient
+class ManualCaseNumberTests(TestCase):
+    def test_empty_numbers_are_null_and_do_not_collide(self):
+        for index, value in enumerate(('', '   ', None)):
+            patient = User.objects.create_user(username=f'manual-{index}').patient
+            patient.case_no = value
+            patient.save()
+            member = FamilyMember.objects.create(patient=patient, name='Child', relation='Child', case_no=value)
+            patient.refresh_from_db()
+            member.refresh_from_db()
+            self.assertIsNone(patient.case_no)
+            self.assertIsNone(member.case_no)
 
-        self.assertTrue(first_patient.case_no)
-        self.assertTrue(second_patient.case_no)
-        self.assertNotEqual(first_patient.case_no, second_patient.case_no)
-
-        original_case_no = first_patient.case_no
-        first_patient.phone = '9876543210'
-        first_patient.save()
-        first_patient.refresh_from_db()
-        self.assertEqual(first_patient.case_no, original_case_no)
-
-
+    def test_signup_and_family_booking_ignore_case_number(self):
+        from datetime import time, timedelta
+        from django.utils import timezone
+        from appointment.models import Appointment
+        doctor = User.objects.create_user(username='booking-doc')
+        InnerMember.objects.create(user=doctor, role='doctor', is_owner=True)
+        self.client.post(reverse('signup'), {
+            'name': 'Renu Shah', 'email': 'renu@example.com', 'phone': '9876543210',
+            'password': 'SecretPass!20', 'case_no': '1039',
+        })
+        patient = Patient.objects.get(user__email='renu@example.com')
+        self.assertIsNone(patient.case_no)
+        response = self.client.post(reverse('add_family_member'), {
+            'name': 'Eva Shah', 'relation': 'Sister', 'case_no': '1039',
+        }, content_type='application/json')
+        self.assertTrue(response.json()['success'])
+        member = FamilyMember.objects.get(patient=patient)
+        self.assertIsNone(member.case_no)
+        with patch('appointment.views.get_available_slots', return_value=[time(10)]):
+            self.client.post(reverse('appointment:appointment'), {
+                'date': timezone.localdate() + timedelta(days=1), 'time_slot': '10:00',
+                'family_member_id': member.pk, 'case_no': '1039',
+            })
+        self.assertEqual(Appointment.objects.get().family_member, member)
+        member.refresh_from_db()
+        patient.refresh_from_db()
+        self.assertIsNone(patient.case_no)
+        self.assertIsNone(member.case_no)
+        patient.case_no = 'PRIVATE-1039'
+        patient.save()
+        for url in ('profile', 'appointment:appointment'):
+            self.assertNotContains(self.client.get(reverse(url)), 'PRIVATE-1039')

@@ -1,32 +1,12 @@
-from django.db import models, transaction
+from django.db import models
 from django.contrib.auth.models import User
-from django.db.models.signals import post_save
-from django.dispatch import receiver
 from appointment.upload_paths import patient_profile_picture_upload_path
+
 
 class CaseNumberMixin:
     def save(self, *args, **kwargs):
-        if isinstance(self, Patient) and self.case_no:
-            with transaction.atomic():
-                CaseNumberSequence.objects.select_for_update().get(pk=1)
-                if FamilyMember.objects.filter(case_no__iexact=self.case_no).exists():
-                    raise ValueError("Case number already assigned to a family member.")
-                return super().save(*args, **kwargs)
-        if isinstance(self, FamilyMember) and not self._state.adding:
-            self.case_no = type(self).objects.values_list('case_no', flat=True).get(pk=self.pk)
-            return super().save(*args, **kwargs)
-
-        with transaction.atomic():
-            sequence = CaseNumberSequence.objects.select_for_update().get(pk=1)
-            while True:
-                sequence.last_number += 1
-                number = f"{sequence.prefix}{sequence.last_number:0{sequence.number_width}d}"
-                if not any(model.objects.filter(case_no__iexact=number).exists()
-                           for model in (Patient, FamilyMember)):
-                    break
-            sequence.save(update_fields=['last_number'])
-            self.case_no = number
-            return super().save(*args, **kwargs)
+        self.case_no = (self.case_no or '').strip() or None
+        return super().save(*args, **kwargs)
 
 
 class Patient(CaseNumberMixin, models.Model):
@@ -46,7 +26,7 @@ class Patient(CaseNumberMixin, models.Model):
     created_at = models.DateTimeField(auto_now_add=True, null=True)
     updated_at = models.DateTimeField(auto_now=True)
     invite_sent_at = models.DateTimeField(null=True, blank=True)
-    case_no = models.CharField("Case No.", max_length=50, blank=True, default="", db_index=True)
+    case_no = models.CharField("Case No.", max_length=50, null=True, blank=True, unique=True)
 
     @property
     def login_status(self):
@@ -63,7 +43,6 @@ class Patient(CaseNumberMixin, models.Model):
         db_table = 'accounts_patient'
         verbose_name = 'Patient'
         verbose_name_plural = 'Patients'
-        constraints = [models.UniqueConstraint(fields=['case_no'], name='accounts_patient_case_no_uniq')]
 
 
 class CaseNumberSequence(models.Model):
@@ -92,10 +71,9 @@ class FamilyMember(CaseNumberMixin, models.Model):
     dob = models.DateField(null=True, blank=True)
     bld_grop = models.CharField(max_length=10, choices=BLOOD_GROUP_CHOICES, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, null=True)
-    case_no = models.CharField("Case No.", max_length=50, blank=True, default="", db_index=True)
+    case_no = models.CharField("Case No.", max_length=50, null=True, blank=True, unique=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=['case_no'], name='accounts_family_case_no_uniq')]
         unique_together = ('patient', 'name', 'relation')
         db_table = 'accounts_familymember'
         verbose_name = 'Family Member'

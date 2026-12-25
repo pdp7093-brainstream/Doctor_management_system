@@ -13,7 +13,7 @@
                 <p class="page-subtitle">Document visit details and create prescription</p>
             </div>
             <div class="d-flex gap-2 flex-wrap">
-                {% if visit_completed %}
+                {% if visit_completed and patient_record.case_no %}
                 <a href="{% url 'appointment:print_prescription' visit.id|hid %}" target="_blank"
                     class="btn-page btn-page-outline">
                     <i class="bi bi-printer me-2"></i>Print
@@ -59,9 +59,11 @@
                                         readonly>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label fw-semibold text-dark mb-2">Case No.</label>
-                                    <input type="text" class="form-control bg-secondary-subtle"
-                                        value="{{ patient_record.case_no|default:'—' }}" readonly>
+                                    <label class="form-label fw-semibold text-dark mb-2" for="visitCaseNo">Case No.</label>
+                                    <input type="text" name="case_no" id="visitCaseNo" maxlength="50" required autocomplete="off"
+                                        class="form-control{% if case_no_error %} is-invalid{% endif %}"
+                                        value="{{ case_no|default_if_none:'' }}" aria-describedby="caseNoError">
+                                    <div class="invalid-feedback" id="caseNoError">{{ case_no_error }}</div>
                                 </div>
                             </div>
                         </div>
@@ -200,9 +202,11 @@
                 <div class="col-12">
                     <div class="card border-0 shadow-sm rounded-3 prescription-list-card">
                         <div
-                            class="card-header bg-white border-0 px-4 py-3 d-flex justify-content-between align-items-center border-bottom">
-                            <div class="d-flex align-items-center gap-2"><h5 class="card-title mb-0 fw-semibold text-dark">Prescription List</h5><span class="badge rounded-pill text-bg-light" id="prescriptionListCount">{{ items|length }} {% if items|length == 1 %}medicine{% else %}medicines{% endif %}</span></div>
-                            <div class="d-flex align-items-center gap-2">
+                            class="card-header bg-white border-0 px-4 py-3 d-flex flex-wrap gap-2 justify-content-between align-items-center border-bottom">
+                            <div class="d-flex align-items-center gap-2"><h5 class="card-title mb-0 fw-semibold text-dark">Prescription List</h5><span class="badge rounded-pill text-bg-light" id="prescriptionListCount">{{ items|length }} item{{ items|length|pluralize }}{% if mix_count %} · {{ mix_count }} mix{{ mix_count|pluralize:"es" }}{% endif %}</span></div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                {% if previous_rx and not items %}<a class="btn btn-light rounded-pill" href="?copy=previous">Copy previous</a>{% endif %}
+                                <button type="button" class="btn btn-outline-success rounded-pill" data-bs-toggle="modal" data-bs-target="#medicineModal" data-create-mix>+ Create Mix</button>
                                 <button type="button" id="bulkDeletePrescriptionBtn" class="btn btn-danger d-none rounded-pill px-3" onclick="bulkRemoveMedicineRows()">
                                     <i class="bi bi-trash"></i> Delete Selected
                                 </button>
@@ -236,14 +240,23 @@
                                                 <input type="checkbox" class="form-check-input prescription-checkbox" onchange="updatePrescriptionBulkDeleteBtn()">
                                             </td>
                                             <td class="medicine-cell" data-label="Medicine">
-                                                <div class="medicine-name"><span class="medicine-title">{{ item.medicine_variant.medicine.name }}</span> <span class="medicine-strength">{{ item.medicine_variant.power|default:"" }}</span></div>
-                                                <div class="medicine-meta"><span>{{ item.medicine_variant.medicine.medicine_type.name|default:"—" }}</span>
+                                                <div class="medicine-name">
+                                                    <span class="medicine-title">{% if item.mix %}{{ item.mix.name }}{% else %}{{ item.medicine_variant.medicine.name }}{% endif %}</span>
+                                                    {% if item.mix %}<span class="mix-pill">MIX</span>{% if item.mix.hide_on_print %} <small class="text-muted fw-normal text-nowrap" title="Ingredients are not printed or shown to the patient/biller"><i class="bi bi-lock" aria-hidden="true"></i> Hidden on print</small>{% endif %}{% endif %}
+                                                </div>
+                                                <div class="medicine-meta">
+                                                    {% if item.mix %}
+                                                    <div class="mix-parts">{% for part in item.mix.ingredients.all %}<span class="mix-chip" title="{{ part.medicine.medicine.name }}">{{ part.medicine.medicine.name }} {{ part.quantity|dose_number }} {{ part.unit }}</span>{% endfor %}</div>
+                                                    {% else %}
+                                                    <span class="medicine-strength">{{ item.medicine_variant.power|default:"" }}</span><span class="medicine-type">{{ item.medicine_variant.medicine.medicine_type.name|default:"" }}</span>
+                                                    {% endif %}
                                                 {% if item.notes %}
                                                 <span class="medicine-notes" title="{{ item.notes }}"><i class="bi bi-journal-text"></i> {{ item.notes }}</span>
                                                 {% endif %}</div>
                                                 <input type="hidden" name="variant_id[]"
-                                                    value="{{ item.medicine_variant.id }}">
-                                                <input type="hidden" name="item_id[]" value="{{ item.id }}">
+                                                    value="{% if item.mix %}mix{% else %}{{ item.medicine_variant.id }}{% endif %}">
+                                                <input type="hidden" name="mix[]" value="{{ item.mix.editor_json }}">
+                                                <input type="hidden" name="item_id[]" value="{% if not item.copying %}{{ item.id }}{% endif %}">
                                                 <input type="hidden" name="medicine_notes"
                                                     value="{{ item.notes|default:'' }}">
                                             </td>
@@ -260,32 +273,30 @@
                                                 <input type="hidden" name="anupana" value="{{ item.anupana }}">
                                             </td>
                                             <td class="duration-cell" data-label="Duration">
-                                                <div>{{ item.days }} day{{ item.days|pluralize }}</div><div class="duration-total">Qty: {{ item.quantity_display }}</div>
+                                                <div>{{ item.days }} day{{ item.days|pluralize }}</div><div class="duration-total">{{ item.quantity_display }}{% if item.mix %} · ₹{{ item.mix.price|floatformat:"-2u" }}{% endif %}</div>
                                                 <input type="hidden" name="days" value="{{ item.days }}">
                                             </td>
 
                                             <!-- ✅ TOGGLE COLUMN — existing items -->
                                             <td class="stock-cell" data-label="Stock">
-                                                <label class="toggle-switch">
+                                                <label class="toggle-switch" title="Deduct stock">
                                                     <input type="checkbox" name="should_deduct[]"
-                                                        value="{{ forloop.counter0 }}" class="toggle-input"
+                                                        value="{{ forloop.counter0 }}" class="toggle-input" aria-label="Deduct stock"
                                                         {% if item.should_deduct or item.was_deducted %}checked{% endif %}
                                                         {% if item.was_deducted %}disabled{% endif %}
-                                                        onchange="updateCounts()">
+                                                        onchange="changeStockToggle(this)">
                                                     <span class="toggle-slider"></span>
                                                 </label>
                                                 {% if item.was_deducted %}
                                                 {% if item.should_deduct %}<input type="hidden" name="should_deduct[]" value="{{ forloop.counter0 }}">{% endif %}
-                                                <span class="stock-status is-deducted" title="Stock already deducted for this item"><i class="bi bi-lock-fill" aria-hidden="true"></i> Deducted</span>
-                                                {% else %}
-                                                <span class="stock-status {% if item.should_deduct %}will-deduct{% else %}is-skipped{% endif %}">{% if item.should_deduct %}Will deduct{% else %}Skip{% endif %}</span>
                                                 {% endif %}
+                                                <span class="stock-status"{% if item.should_deduct or item.was_deducted %} hidden{% endif %}>Skip</span>
                                             </td>
                                             <td class="action-cell" data-label="Action">
                                                 <div class="action-btns">
                                                     {% if item.was_deducted %}
                                                     <span title="Stock already deducted"><button type="button" class="btn-act" disabled aria-label="Edit dose" title="Stock already deducted"><i class="bi bi-pencil"></i></button></span>
-                                                    {% elif item.medicine_variant and not item.dose_locked %}
+                                                    {% elif not item.dose_locked and item.display_name %}
                                                     <button type="button" class="btn-act" data-bs-toggle="modal" data-bs-target="#medicineModal" data-edit-dose aria-label="Edit dose"><i class="bi bi-pencil"></i></button>
                                                     {% endif %}
                                                     <button type="button" class="btn-act btn-act-delete" title="Delete" aria-label="Delete"
@@ -319,8 +330,11 @@
                             <thead><tr><th>Therapy</th><th>Billing</th><th>Sessions</th><th>Price</th><th>Amount</th><th>Frequency</th><th>Start date</th><th>Notes</th><th>Progress</th><th class="text-end">Action</th></tr></thead>
                             <tbody id="therapyList">
                                 {% for item in prescription_therapies %}
-                                <tr class="therapy-prescription-row" data-billing-type="{{ item.billing_type }}">
-                                    <td data-label="Therapy"><div class="fw-semibold">{{ item.therapy.name }}</div><small class="text-muted">{{ item.therapy.duration_minutes }} min</small><input type="hidden" name="therapy_id[]" value="{{ item.therapy_id }}"><input type="hidden" name="therapy_item_id[]" value="{{ item.id }}"></td>
+                                <tr class="therapy-prescription-row" data-billing-type="{{ item.billing_type }}" data-recorded="{{ item.recorded_json }}">
+                                    <td data-label="Therapy"><button type="button" class="btn btn-link text-start fw-semibold p-0 text-decoration-none" onclick="editTherapy(this)" title="Edit therapy">{{ item.therapy.name }} <i class="bi bi-pencil small"></i></button>
+                                        <input type="hidden" name="therapy_schedule[]" value="{{ item.schedule_json }}">
+                                        <input type="hidden" name="therapy_materials[]" value="{{ item.materials_json }}">
+                                        <div class="material-lines">{% for material in item.materials.all %}<small class="d-block text-muted">Material: {{ material.label }}</small>{% endfor %}</div><small class="text-muted">{{ item.duration_minutes|default:item.therapy.duration_minutes }} min{% if item.time_label %}<span class="course-time d-block">{{ item.get_frequency_display }} · {{ item.time_label }}</span>{% endif %}</small><input type="hidden" name="therapy_id[]" value="{{ item.therapy_id }}"><input type="hidden" name="therapy_item_id[]" value="{{ item.id }}"></td>
                                     <td data-label="Billing"><select class="form-select form-select-sm therapy-billing-select" name="therapy_billing_type[]"><option value="per_session" {% if item.billing_type == 'per_session' %}selected{% endif %}>Per session</option><option value="package" {% if item.billing_type == 'package' %}selected{% endif %}>Package</option></select></td>
                                     <td data-label="Sessions"><input class="form-control form-control-sm therapy-sessions-input" type="number" name="therapy_sessions[]" value="{{ item.total_sessions }}" min="1" max="60" required></td>
                                     <td data-label="Price">
@@ -377,7 +391,7 @@
     </div>
     </style>
     <div class="modal fade" id="therapyModal" tabindex="-1" aria-labelledby="therapyModalTitle" aria-hidden="true" data-visit-date="{{ visit.appointment.appointment_date|date:'Y-m-d' }}">
-        <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content border-0 shadow-lg rounded-4" style="max-height:90vh;display:flex;flex-direction:column;">
                 <div class="modal-header border-bottom-0 px-4 pt-4 sticky-top bg-white"><h5 class="modal-title fw-bold" id="therapyModalTitle">Add Therapy</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
                 <div class="modal-body px-4" style="overflow-y:auto;flex:1 1 auto;">
@@ -394,10 +408,37 @@
                         <div class="col-6"><label class="form-label" style="font-size:13px;color:#3D4B40;">Sessions</label><input type="number" class="form-control" id="therapySessionsInput" value="1" min="1" max="60" style="height:40px;border-radius:8px;"></div>
                         <div class="col-6" id="sessionPriceWrap"><label class="form-label" style="font-size:13px;color:#3D4B40;">Session price</label><input type="number" class="form-control" id="therapySessionPriceInput" value="0.00" min="0" step="0.01" style="height:40px;border-radius:8px;"></div>
                         <div class="col-6" id="packagePriceWrap" style="display:none;"><label class="form-label" style="font-size:13px;color:#3D4B40;">Package price</label><input type="number" class="form-control" id="therapyPackagePriceInput" min="0" step="0.01" style="height:40px;border-radius:8px;"></div>
-                        <div class="col-6"><label class="form-label" style="font-size:13px;color:#3D4B40;">Frequency</label><select class="form-select" id="therapyFrequencyInput" style="height:40px;border-radius:8px;"><option value="daily">Daily</option><option value="alternate">Alternate days</option><option value="twice_week">Twice a week</option><option value="weekly">Weekly</option></select></div>
-                        <div class="col-6"><label class="form-label" style="font-size:13px;color:#3D4B40;">Start date</label><input type="date" class="form-control" id="therapyStartInput" value="{{ visit.appointment.appointment_date|date:'Y-m-d' }}" style="height:40px;border-radius:8px;"></div>
+                        <div class="col-12"><label class="form-label" style="font-size:13px;color:#3D4B40;">Frequency</label><select class="form-select" id="therapyFrequencyInput" style="height:40px;border-radius:8px;"><option value="daily">Daily</option><option value="alternate">Alternate days</option><option value="twice_week">Twice a week</option><option value="weekly">Weekly</option></select></div>
+                        <div class="col-6"><label class="form-label" style="font-size:13px;color:#3D4B40;">Start date</label><input type="date" class="form-control" id="therapyStartInput" required value="{{ visit.appointment.appointment_date|date:'Y-m-d' }}" style="height:40px;border-radius:8px;"></div>
+                        <label class="col-6 small">Start time
+                            <input id="courseStartTime" type="time" step="900" required class="form-control mt-2" value="{{ visit.appointment.time_slot|time:'H:i'|default:'10:00' }}">
+                        </label>
+                        <label class="col-6 small">Duration
+                            <span class="input-group mt-2"><input id="courseDuration" type="number" min="1" max="1439" step="1" required class="form-control"><span class="input-group-text">min</span></span>
+                        </label>
+                        <div class="col-6 small">Session time
+                            <output id="courseRange" class="form-control bg-light mt-2" for="courseStartTime courseDuration"></output>
+                        </div>
+                        <section class="col-12 mt-3 border-top pt-3" aria-labelledby="scheduleHeading">
+                            <h6 class="fw-semibold" id="scheduleHeading">Schedule</h6>
+                            <div id="courseSlots" class="d-flex flex-column gap-2"></div>
+                            <div id="courseWarnings" class="alert alert-warning small mt-2 mb-0" role="status" hidden></div>
+                            <label id="courseOverride" class="form-check mt-2" hidden>
+                                <input type="checkbox" class="form-check-input" id="bookAnyway"> Book anyway
+                            </label>
+                        </section>
                         <div class="col-12"><label class="form-label" style="font-size:13px;color:#3D4B40;">Notes</label><textarea class="form-control" id="therapyNotesInput" rows="2" style="border-radius:8px;"></textarea></div>
                     </div>
+                    {{ material_catalog|json_script:"materialCatalog" }}
+                    <section class="mt-3 pt-3 border-top" aria-labelledby="materialsHeading">
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <h6 class="mb-0 fw-semibold" id="materialsHeading">Material used</h6>
+                            <button type="button" id="addMaterial" class="btn btn-sm btn-outline-success rounded-pill">+ Material</button>
+                        </div>
+                        <p class="small text-muted mt-2 mb-2">Enter packs for the whole course. Billed once. Leave the price blank for automatic pricing.</p>
+                        <datalist id="materialOptions"></datalist>
+                        <div id="materialRows"></div>
+                    </section>
                     <div id="therapyTotalPreview" class="mt-3 p-2 rounded" style="background:#EAF4EA;color:#015315;font-size:13px;"></div>
                 </div>
                 <div class="modal-footer border-top-0 px-4 pb-4 sticky-bottom bg-white" style="justify-content:flex-end;gap:8px;">
@@ -417,6 +458,28 @@
                 </div>
 
                 <div class="modal-body px-4">
+                    {{ mix_catalog|json_script:"mixCatalog" }}
+                    {{ mix_units|json_script:"mixUnits" }}
+                    <section id="mixEditor" hidden class="mb-4">
+                        <label class="form-label fw-bold" for="mixName">Mix name <small class="text-muted fw-normal">(optional)</small></label>
+                        <input id="mixName" class="form-control mb-3" maxlength="100">
+                        <strong>Ingredients</strong>
+                        <p class="small text-muted mb-2">Choose two or more medicines with pack contents in g or ml.</p>
+                        <datalist id="mixChoices"></datalist>
+                        <div id="mixParts"></div>
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                            <button id="addPart" type="button" class="btn btn-sm btn-outline-success rounded-pill">+ Ingredient</button>
+                            <strong id="mixTotal" aria-live="polite"></strong>
+                        </div>
+                        <div class="row g-2 align-items-end">
+                            <label class="col-sm-5">Bill price
+                                <span class="input-group"><span class="input-group-text">₹</span><input class="form-control" id="mixPrice" type="number" min="0" max="999999.99" step="0.01"></span>
+                            </label>
+                            <div class="col-sm-7"><label class="form-check form-switch"><input id="mixHidden" type="checkbox" class="form-check-input"> Hide ingredients on print</label></div>
+                        </div>
+                        <small class="text-muted">Leave price blank to use the ingredient cost.</small>
+                        <hr><strong>Dose for the whole mix</strong>
+                    </section>
                     <!-- Search -->
                     <div class="search-box mb-4">
                         <div class="input-group input-group-lg shadow-sm rounded-3 overflow-hidden border">
@@ -560,7 +623,7 @@
 
     <!-- ===== STYLES ===== -->
 
-    <link rel="stylesheet" href="{% static 'assets/css/prescription.css' %}?v=12">
+    <link rel="stylesheet" href="{% static 'assets/css/prescription.css' %}?v=13">
 
 
     <!-- ===== Toast Notification Container ===== -->
@@ -572,7 +635,8 @@
     <template id="doseFractions">{{ "¼½¾"|dose_fractions }}</template>
     {{ dose_format|json_script:"doseFormat" }}
     {{ dose_configs|json_script:"doseConfigs" }}
-    <script src="{% static 'assets/js/prescription.js' %}?v=12"></script>
+    <script src="{% static 'assets/js/therapy-schedule.js' %}?v=2"></script>
+    <script src="{% static 'assets/js/prescription.js' %}?v=18"></script>
     {% if submitted_form_data %}
     {{ submitted_form_data|json_script:"prescriptionSubmittedFormData" }}
     <script>

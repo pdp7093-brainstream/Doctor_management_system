@@ -45,7 +45,7 @@
                 </div>
                 <div class="patient-profile-case-row">
                     <div class="case-no-cell" id="profileCaseNoCell">
-                        <span class="profile-case-pill">Case No. {% if is_family %}{{ member.case_no }}{% else %}{{ patient.case_no }}{% endif %}</span>
+                        <span class="profile-case-pill">Case No. {% if is_family %}{{ member.case_no|default:'—' }}{% else %}{{ patient.case_no|default:'—' }}{% endif %}</span>
                     </div>
                 </div>
                 <div class="patient-profile-actions">

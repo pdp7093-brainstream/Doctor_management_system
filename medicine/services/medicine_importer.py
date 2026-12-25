@@ -189,7 +189,10 @@ def _classify_row(row):
         medicine = Medicine.objects.filter(short_name__iexact=row['short_name']).first()
         if medicine:
             variant_exists = medicine.variants.filter(power=row['pack_size']).exists()
-            row['status'] = 'Update existing' if variant_exists else 'New variant'
+            if not variant_exists and not medicine.variants.filter(power="", selling_price=0, stock=0).exists():
+                row.update(status="Error", reason="Use a separate medicine code for a different strength.")
+                return row
+            row['status'] = 'Update existing' if variant_exists else 'New strength'
         else:
             row['status'] = 'New medicine'
 
@@ -495,18 +498,11 @@ def import_medicine_rows(rows, stock_option='add'):
                 packs = row['packs']
                 stock_units = packs * units_per_pack if units_per_pack is not None else packs
                 if variant is None:
-                    MedicineVariant.objects.create(
-                        medicine=medicine,
-                        power=row['pack_size'],
-                        cost_price=Decimal(row['cost_price']),
-                        selling_price=Decimal(row['selling_price']),
-                        stock=stock_units,
-                        unit=row['unit'],
-                        unit_per_strip=units_per_pack,
-                        low_stock_alert=row['low_stock_alert'],
-                        mfg_date=date.fromisoformat(row['mfg_date']) if row['mfg_date'] else None,
-                        exp_date=date.fromisoformat(row['exp_date']) if row['exp_date'] else None,
-                    )
+                    variant = medicine.variants.filter(power="", selling_price=0, stock=0).first()
+                    if variant is None:
+                        raise ValueError("Use a separate medicine code for a different strength.")
+                    variant.power = row['pack_size']
+                    variant.stock = stock_units
                 else:
                     if stock_option == 'add':
                         variant.stock += stock_units
@@ -514,14 +510,14 @@ def import_medicine_rows(rows, stock_option='add'):
                         variant.stock = stock_units
                     elif stock_option != 'keep':
                         raise ValueError('Invalid stock option')
-                    variant.cost_price = Decimal(row['cost_price'])
-                    variant.selling_price = Decimal(row['selling_price'])
-                    variant.unit = row['unit']
-                    variant.unit_per_strip = units_per_pack
-                    variant.low_stock_alert = row['low_stock_alert']
-                    variant.mfg_date = date.fromisoformat(row['mfg_date']) if row['mfg_date'] else None
-                    variant.exp_date = date.fromisoformat(row['exp_date']) if row['exp_date'] else None
-                    variant.save()
+                variant.cost_price = Decimal(row['cost_price'])
+                variant.selling_price = Decimal(row['selling_price'])
+                variant.unit = row['unit']
+                variant.unit_per_strip = units_per_pack
+                variant.low_stock_alert = row['low_stock_alert']
+                variant.mfg_date = date.fromisoformat(row['mfg_date']) if row['mfg_date'] else None
+                variant.exp_date = date.fromisoformat(row['exp_date']) if row['exp_date'] else None
+                variant.save()
             success_count += 1
         except Exception as exc:
             error_rows.append({**row, 'status': 'Error', 'reason': str(exc)})

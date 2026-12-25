@@ -79,9 +79,9 @@
                     {% for v in variants %}
                     <tr class="lowstock-row{% if v.stock == 0 %} is-out{% endif %}">
                         <td class="col-index desktop-only">{{ forloop.counter }}</td>
-                        <td class="desktop-only" data-label="Medicine"><span class="dc-name">{{ v.medicine.name }}</span></td>
-                        <td class="dc-muted desktop-only" data-label="Pack Size">{{ v.power }}</td>
-                        <td class="text-end dc-mono desktop-only" data-label="Current Stock">{{ v.stock }}<div class="stock-bar"><span style="width:{{ v.stock_bar_pct }}%"></span></div></td>
+                        <td class="desktop-only" data-label="Medicine"><span class="dc-name">{{ v.medicine.name }} {{ v.power }}</span></td>
+                        <td class="dc-muted desktop-only" data-label="Pack Size">{{ v.pack_label }}</td>
+                        <td class="text-end dc-mono desktop-only" data-label="Current Stock">{{ v.stock_packs }}<div class="stock-bar"><span style="width:{{ v.stock_bar_pct }}%"></span></div></td>
                         <td class="text-end dc-mono desktop-only" data-label="Low Alert At">{{ v.low_stock_alert }}</td>
                         <td class="desktop-only" data-label="Status">
                             {% if v.stock == 0 %}
@@ -103,10 +103,10 @@
                         </td>
                         <td class="lowstock-mobile-cell mobile-only" colspan="7">
                             <div class="lowstock-mobile-card">
-                                <span class="lowstock-mobile-name">{{ v.medicine.name }}</span>
+                                <span class="lowstock-mobile-name">{{ v.medicine.name }} {{ v.power }}</span>
                                 <span class="lowstock-mobile-status dc-badge {% if v.stock == 0 %}red{% else %}peach{% endif %}">{% if v.stock == 0 %}Out of Stock{% else %}Low Stock{% endif %}</span>
                                 <div class="lowstock-mobile-meta">
-                                    <span class="lowstock-mobile-meta-text">{{ v.power }} · Stock {{ v.stock }} / {{ v.low_stock_alert }}</span>
+                                    <span class="lowstock-mobile-meta-text">Stock {{ v.stock_packs }} / {{ v.low_stock_alert }}</span>
                                     <div class="stock-bar"><span style="width:{{ v.stock_bar_pct }}%"></span></div>
                                 </div>
                                 <div class="lowstock-mobile-action">

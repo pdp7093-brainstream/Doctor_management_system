@@ -28,7 +28,9 @@
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="dc-label" for="caseNoInput">Case No.</label>
-                                <input type="text" id="caseNoInput" class="form-control" value="" placeholder="Generated automatically when saved" readonly>
+                                <input id="caseNoInput" type="text" name="case_no" maxlength="50" autocomplete="off"
+                                    class="form-control{% if case_no_error %} is-invalid{% endif %}" value="{{ form_data.case_no|default:'' }}" aria-describedby="caseNoError">
+                                <div class="invalid-feedback" id="caseNoError">{{ case_no_error }}</div>
                             </div>
                             <div class="col-md-6" id="phoneField">
                                 <label class="dc-label" id="phoneLabel">Phone <small id="phoneHint">(optional)</small></label>
@@ -198,9 +200,9 @@
 
         const casePill = byId('previewCaseNo');
         const caseRow = byId('previewCaseRow');
-        casePill.textContent = 'Assigned automatically';
+        casePill.textContent = caseInput.value.trim();
         casePill.classList.remove('is-empty');
-        casePill.style.display = 'inline-flex';
+        casePill.style.display = casePill.textContent ? 'inline-flex' : 'none';
         caseRow.style.display = 'none';
 
         const phone = phoneInput.value.trim();

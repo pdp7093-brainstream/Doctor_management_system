@@ -147,7 +147,7 @@
                                 <td class="col-num">{{ forloop.counter }}</td>
                                 <td class="dc-mono bill-number-cell" data-label="Bill No.">
                                     <span class="desktop-only">{{ bill.bill_number }}</span>
-                                    <div class="bill-mobile-meta mobile-only"><span class="bill-mobile-number">{{ bill.bill_number }}</span><span>{{ bill.bill_date|date:"d M" }}</span><span class="bill-mobile-method">{% if bill.payment_method == 'cash' %}<i class="bi bi-cash"></i>{% elif bill.payment_method == 'card' %}<i class="bi bi-credit-card"></i>{% elif bill.payment_method == 'upi' %}<i class="bi bi-phone"></i>{% else %}<i class="bi bi-globe"></i>{% endif %} {{ bill.get_payment_method_display }}</span></div>
+                                    <div class="bill-mobile-meta mobile-only"><span class="bill-mobile-number">{{ bill.bill_number }}</span><span>{{ bill.bill_date|date:"d M" }}</span>{% if bill.payment_status == 'paid' %}<span class="bill-mobile-method">{% if bill.payment_method == 'cash' %}<i class="bi bi-cash"></i>{% elif bill.payment_method == 'card' %}<i class="bi bi-credit-card"></i>{% elif bill.payment_method == 'upi' %}<i class="bi bi-phone"></i>{% else %}<i class="bi bi-globe"></i>{% endif %} {{ bill.get_payment_method_display }}</span>{% endif %}</div>
                                 </td>
                                 <td data-label="Patient">
                                     {% with display_name=bill.visit.appointment.family_member.name|default:bill.visit.patient.user.get_full_name|default:bill.visit.patient.user.username %}
@@ -161,6 +161,7 @@
                                 <td class="dc-mono desktop-only" data-label="Date">{{ bill.bill_date|date:"d M Y" }}</td>
                                 <td class="text-end dc-mono bill-total-cell" data-label="Total"><span class="bill-desktop-total desktop-only">₹{{ bill.total|floatformat:2 }}</span><span class="bill-mobile-total mobile-only" data-amount="{{ bill.total }}">₹{{ bill.total|floatformat:2 }}</span></td>
                                 <td class="desktop-only" data-label="Method">
+                                    {% if bill.payment_status == 'paid' %}
                                     <span class="dc-muted">
                                         {% if bill.payment_method == 'cash' %}
                                             <i class="bi bi-cash"></i>
@@ -173,6 +174,7 @@
                                         {% endif %}
                                         {{ bill.get_payment_method_display }}
                                     </span>
+                                    {% else %}—{% endif %}
                                 </td>
                                 <td class="desktop-only" data-label="Status">
                                     {% if bill.payment_status == 'paid' %}
@@ -188,9 +190,11 @@
                                         <a href="{% url 'billing:bill_detail' bill.visit.id|hid %}?bill_id={{ bill.id|hid }}" class="btn-act btn-act-view" title="View" aria-label="View">
                                             <i class="bi bi-eye"></i>
                                         </a>
-                                        <a href="{% url 'billing:print_bill' bill.visit.id|hid %}" target="_blank" class="btn-act btn-act-view" title="Print" aria-label="Print">
+                                        {% if bill.payment_status == 'paid' %}
+                                        <a href="{% url 'billing:print_bill' bill.visit.id|hid %}?bill_id={{ bill.id|hid }}" target="_blank" class="btn-act btn-act-view" title="Print" aria-label="Print">
                                             <i class="bi bi-printer"></i>
                                         </a>
+                                        {% endif %}
                                         {% if request.user.innermember.role != 'biller' %}<form action="{% url 'billing:delete_bill' bill.id|hid %}" method="POST" class="m-0">
                                             {% csrf_token %}
                                             <button type="button" class="btn-act btn-act-delete delete-btn" title="Delete" aria-label="Delete">
@@ -253,26 +257,33 @@
                                     <div class="row g-3 bill-date-time-row">
                                         <div class="col-12">
                                             <label class="dc-label" for="patientSearch">Patient Name <span class="dc-muted">*</span></label>
-                                            <input type="text" id="patientSearch" name="name" class="form-control" placeholder="Full name" autocomplete="off" required>
+                                            <input type="text" id="patientSearch" value="{{ new_patient.name }}" name="name" class="form-control" placeholder="Full name" autocomplete="off" required>
                                             <div id="patientSuggestions" class="list-group position-absolute w-100 mt-1" style="z-index:1050; display:none;"></div>
                                             <input type="hidden" name="patient_id" id="patient_id">
                                             <input type="hidden" name="family_member_id" id="family_member_id">
                                         </div>
                                         <div class="col-12">
                                             <label class="dc-label" for="patientPhone">Mobile <span class="dc-muted">*</span></label>
-                                            <input type="text" id="patientPhone" name="phone" class="form-control" placeholder="Mobile number" inputmode="tel" autocomplete="tel" required>
+                                            <input type="text" id="patientPhone" value="{{ new_patient.phone }}" name="phone" class="form-control" placeholder="Mobile number" inputmode="tel" autocomplete="tel" required>
                                         </div>
                                         <div class="col-12">
                                             <label class="dc-label" for="patientEmail">Email <span class="dc-muted">*</span></label>
-                                            <input type="email" id="patientEmail" name="email" class="form-control" placeholder="name@example.com" autocomplete="off" readonly required>
+                                            <input type="email" id="patientEmail" value="{{ new_patient.email }}" name="email" class="form-control" placeholder="name@example.com" autocomplete="off" readonly required>
+                                        </div>
+                                        <div class="col-12" id="newPatientCase">
+                                            <label class="dc-label" for="billCaseNo">Case No. (new patient only)</label>
+                                            <input id="billCaseNo" name="case_no" maxlength="50" autocomplete="off"
+                                                class="form-control{% if case_no_error %} is-invalid{% endif %}"
+                                                value="{{ new_patient.case_no }}" aria-describedby="billCaseError">
+                                            <div class="invalid-feedback" id="billCaseError">{{ case_no_error }}</div>
                                         </div>
                                         <div class="col-md-6 bill-date-field">
                                             <label class="dc-label"><span class="bill-label-desktop">Appointment Date</span><span class="bill-label-mobile">Date</span> <span class="dc-muted">*</span></label>
-                                            <input type="date" id="billAppointmentDate" name="appointment_date" class="form-control" required>
+                                            <input type="date" id="billAppointmentDate" value="{{ new_patient.appointment_date }}" name="appointment_date" class="form-control" required>
                                         </div>
                                         <div class="col-md-6 bill-time-field">
                                             <label class="dc-label"><span class="bill-label-desktop">Appointment Time</span><span class="bill-label-mobile">Time</span> <span class="dc-muted">*</span></label>
-                                            <input type="time" id="billAppointmentTime" name="appointment_time" class="form-control" required>
+                                            <input type="time" id="billAppointmentTime" value="{{ new_patient.appointment_time }}" name="appointment_time" class="form-control" required>
                                         </div>
                                         <div class="col-12">
                                             <label class="dc-label">Consultation Mode</label>
@@ -313,6 +324,9 @@
                 timeInput.value = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
             }
         }
+        {% if case_no_error %}
+        document.addEventListener('DOMContentLoaded', () => bootstrap.Modal.getOrCreateInstance(modal).show());
+        {% endif %}
         setEmptyDefaults();
         modal?.addEventListener('show.bs.modal', setEmptyDefaults);
     })();

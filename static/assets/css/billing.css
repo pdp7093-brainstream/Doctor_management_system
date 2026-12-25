@@ -352,3 +352,66 @@ body .prescribed-medicines-scroll,
        word-break: normal !important;
    }
 }
+
+/* Collect payment */
+#paymentDialog .modal-dialog { max-width: min(460px, calc(100% - 24px)); margin-inline: auto; }
+#paymentDialog.fade .modal-dialog {
+    transform: translateY(12px) scale(.97);
+    transition: transform .2s ease-out;
+}
+#paymentDialog.show .modal-dialog { transform: none; }
+#paymentDialog .modal-content { border: 0; border-radius: 16px; box-shadow: var(--shadow); }
+#paymentDialog .modal-header, #paymentDialog .modal-body, #paymentDialog .modal-footer { padding: 16px 24px; }
+#paymentDialog .modal-title {
+    font: 700 1.75rem/1.1 "Cormorant Garamond", serif;
+    color: #015315;
+}
+#paymentDialog .receipt-amount {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 16px;
+    border-radius: 14px;
+    color: #015315;
+    background: #EAF4EA;
+    font-weight: 600;
+    margin-bottom: 16px;
+}
+#collectionTotal { font: 700 1.5rem/1.2 Roboto, sans-serif; font-variant-numeric: tabular-nums; }
+#paymentDialog legend { float: none; font-size: .875rem; }
+.receipt-methods { display: flex; gap: 8px; margin-bottom: 16px; }
+.receipt-methods label {
+    cursor: pointer;
+    flex: 1;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    border-radius: 14px;
+    border: 1px solid var(--border-light);
+    font-weight: 600;
+    transition: color .15s, border-color .15s, background .15s;
+}
+.receipt-methods input:checked + label {
+    color: #015315;
+    border-color: #015315;
+    background: #EAF4EA;
+}
+.receipt-methods input:focus-visible + label { outline: 2px solid #015315; outline-offset: 2px; }
+#collectionQR { display: block; width: min(224px, 100%); margin: 0 auto 8px; border: 1px solid var(--border-light); border-radius: 16px; }
+#cashChange, #upiReady figcaption, #upiMissing a, .bill-detail-page .payment-paid { color: #015315; }
+#paymentDialog .modal-footer { gap: 8px; }
+#paymentDialog .modal-footer > * { margin: 0; }
+#paymentDialog button:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 480px) {
+    #paymentDialog .modal-header, #paymentDialog .modal-body, #paymentDialog .modal-footer { padding: 16px; }
+    #paymentDialog .modal-footer { flex-wrap: nowrap; }
+    #paymentDialog .modal-footer button { width: auto; padding-inline: 12px; }
+    #paymentDialog #paymentSubmit { flex: 1; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #paymentDialog.fade .modal-dialog, .receipt-methods label { transition: none; }
+}

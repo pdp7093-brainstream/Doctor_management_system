@@ -72,9 +72,13 @@
                     <div class="foot">
                         <div class="ty">Thank You!<small>Wishing you good health — <span lang="sa">आरोग्यं परमं भाग्यम्</span></small></div>
                         <div class="tot">
+                            {% if bill.discount > 0 %}
+                            <div><span class="k">Charges</span><span>{{ bill.gross_charges|invoice_money }}</span></div>
+                            <div><span class="k">Discount</span><span>− {{ bill.discount|invoice_money }}</span></div>
+                            {% endif %}
                             <div><span class="k">Subtotal</span><span>{{ subtotal|invoice_money }}</span></div>
-                            {% if bill.discount > 0 %}<div><span class="k">Discount</span><span>− {{ bill.discount|invoice_money }}</span></div>{% endif %}
-                            {% if bill.gst_amount > 0 %}<div><span class="k">GST</span><span>{{ bill.gst_amount|invoice_money }}</span></div>{% endif %}
+                            {% if bill.medicine_gst_amount or bill.gst_percent %}<div><span class="k">GST on medicines{% if legacy_tax %} and therapy{% endif %} ({{ bill.gst_percent|floatformat:"-2" }}%)</span><span>{{ bill.medicine_gst_amount|invoice_money }}</span></div>{% endif %}
+                            {% if bill.consultation_gst_percent %}<div><span class="k">GST on consultation ({{ bill.consultation_gst_percent|floatformat:"-2" }}%)</span><span>{{ bill.consultation_gst_amount|invoice_money }}</span></div>{% endif %}
                             <div class="big"><span class="k">Total</span><span>{{ bill.total|invoice_money }}</span></div>
                             <div><span class="k">Paid</span><span>{{ paid|invoice_money }}</span></div>
                             {% if balance > 0 %}<div class="due"><span class="k">Balance due</span><span>{{ balance|invoice_money }}</span></div>{% endif %}
@@ -82,6 +86,7 @@
                     </div>
                     {% if bill.payment_status != 'unpaid' and bill.payment_method %}
                     <div class="pay">Payments: {{ bill.get_payment_method_display }}{% if paid != None %} · {{ paid|invoice_money }}{% endif %}</div>
+                    {% if bill.payment_ref %}<div class="pay text-break">UTR / Ref no. {{ bill.payment_ref }}</div>{% endif %}
                     {% endif %}
                 </div>
             </div>

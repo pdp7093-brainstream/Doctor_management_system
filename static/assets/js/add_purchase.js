@@ -71,11 +71,14 @@ function renderMedicineResults(row, medicines) {
         item.type = 'button';
         item.className = 'autocomplete-item';
         item.dataset.variantId = medicine.id;
-        item.dataset.medicineName = medicine.name;
+        const label = [medicine.name, medicine.power].filter(Boolean).join(' ');
+        const duplicate = medicines.some(other => other.id !== medicine.id &&
+            other.name === medicine.name && other.power === medicine.power);
+        item.dataset.medicineName = duplicate ? label + ' #' + medicine.id : label;
         item.style.cssText = 'width:100%; border:0; background:#fff; padding:10px 12px; text-align:left; cursor:pointer; border-bottom:1px solid #eef2f7;';
 
         const title = document.createElement('div');
-        title.textContent = `${medicine.name}${medicine.power ? ' - ' + medicine.power : ''}`;
+        title.textContent = item.dataset.medicineName;
         title.style.cssText = 'font-weight:700; color:#1f2937; font-size:0.9rem;';
 
         const meta = document.createElement('div');
@@ -149,9 +152,6 @@ document.addEventListener('click', function (e) {
         const row = item.closest('.purchase-item-row');
         const variantId = item.dataset.variantId;
         const variantInput = row.querySelector('.variant-id');
-
-        console.log("Selected Variant:", variantId);
-        console.log(variantInput);
 
         row.querySelector('.medicine-search').value = item.dataset.medicineName;
         variantInput.value = variantId;

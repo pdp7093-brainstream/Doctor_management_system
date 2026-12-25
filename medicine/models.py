@@ -1,7 +1,7 @@
 from django.db import models, transaction
 from django.utils import timezone
 from datetime import date
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from decimal import Decimal
 from .doses import UNIT_CHOICES as DOSE_CHOICES, PACK_CHOICES
 
@@ -37,6 +37,12 @@ class Medicine(models.Model):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if not self.variants.exists():
+            MedicineVariant.objects.create(medicine=self, power="", cost_price=0)
+
     def __str__(self):
         return f"{self.name} ({self.short_name})"
 
@@ -50,17 +56,23 @@ class MedicineVariant(models.Model):
         related_name='variants'
     )
 
-    power = models.CharField(max_length=50)
+    power = models.CharField(max_length=50, blank=True)
+    free_sample = models.BooleanField(default=False)
 
     cost_price = models.DecimalField(max_digits=8, decimal_places=2)
     selling_price = models.DecimalField(max_digits=8, decimal_places=2,default=0)
 
-    stock = models.PositiveIntegerField(default=0)
+    # Pack balance is used by the store's existing stock filters.
+    stock = models.DecimalField(max_digits=22, decimal_places=12, default=0,
+                                validators=[MinValueValidator(0)])
+    stock_qty_base = models.DecimalField(max_digits=26, decimal_places=10, default=0,
+                                         editable=False, validators=[MinValueValidator(0)])
 
     UNIT_CHOICES = [
         ('piece', 'Piece'),
         ('tablet', 'Tablet'),
         ('bottle', 'Bottle'),
+        ('strip', 'Strip'),
         ('jar', 'Jar'),
         ('box', 'Box'),
         ('packet', 'Packet'),
@@ -81,7 +93,10 @@ class MedicineVariant(models.Model):
 
     def save(self, *args, **kwargs):
         fields = kwargs.get('update_fields')
-        if self._state.adding or (fields is not None and 'stock' not in fields):
+        if self._state.adding:
+            self.stock_qty_base = Decimal(str(self.stock)) * Decimal(str(self.pack_size or 1))
+            return super().save(*args, **kwargs)
+        if fields is not None and not {'stock', 'stock_qty_base', 'pack_size'}.intersection(fields):
             return super().save(*args, **kwargs)
 
         from notifications.emails import low_stock
@@ -93,7 +108,25 @@ class MedicineVariant(models.Model):
             self.low_stock_alert_sent_at = previous.low_stock_alert_sent_at
             level = (previous.low_stock_alert if fields is not None and 'low_stock_alert' not in fields
                      else int(self.low_stock_alert))
-            stock = int(self.stock)
+            size = Decimal(str(self.pack_size or 1))
+            stock = Decimal(str(self.stock))
+            if fields and 'stock_qty_base' in fields:
+                stock = (self.stock_qty_base / size).quantize(Decimal('1e-12'))
+            elif size != (previous.pack_size or 1) or stock == 0:
+                self.stock_qty_base = stock * size
+            elif stock != previous.stock:
+                # Keep the exact remainder when adding packs to a repeating fraction.
+                delta = stock - previous.stock
+                if delta == int(delta):
+                    self.stock_qty_base = previous.stock_qty_base + delta * size
+                else:
+                    self.stock_qty_base = stock * size
+            else:
+                self.stock_qty_base = previous.stock_qty_base
+            self.stock = stock
+            if fields is not None:
+                fields = set(fields) | {'stock', 'stock_qty_base'}
+                kwargs['update_fields'] = fields
             notify = stock < previous.stock and stock <= level and not self.low_stock_alert_sent_at
             if stock > level:
                 self.low_stock_alert_sent_at = None
@@ -121,6 +154,35 @@ class MedicineVariant(models.Model):
     # ------------------------------------------------------------------
     # Strip / unit computed properties (no extra DB fields)
     # ------------------------------------------------------------------
+
+    PACK_NAMES = ("bottle", "strip", "box", "jar", "tube", "packet")
+
+    @property
+    def pack_name(self):
+        return self.unit if self.unit in self.PACK_NAMES else "pack"
+
+    @property
+    def pack_plural(self):
+        return "boxes" if self.pack_name == "box" else self.pack_name + "s"
+
+    @property
+    def stock_packs(self):
+        return f"{Decimal(self.stock).normalize():f}"
+
+    @property
+    def stock_label(self):
+        name = self.pack_name if self.stock == 1 else self.pack_plural
+        size = f" ({self.pack_label} each)" if self.pack_size and self.pack_unit else ""
+        if self.stock != int(self.stock) and self.pack_size and self.pack_unit:
+            packs = f"{self.stock:,.12f}".rstrip("0").rstrip(".")
+            return f"{packs} {name} ({self.stock_qty_base.normalize():f} {self.pack_unit})"
+        return f"{int(self.stock):,} {name}{size}"
+
+    @property
+    def pack_label(self):
+        if not self.pack_size or not self.pack_unit:
+            return "—"
+        return f"{Decimal(self.pack_size).normalize():f} {self.pack_unit}"
 
     @property
     def stock_breakdown(self):
@@ -180,6 +242,25 @@ class Vendor(models.Model):
     phone = models.CharField(max_length=10,blank=True,null=True)
     email = models.EmailField(blank=True,null=True)
     address = models.TextField(blank=True, null=True)
+    gstin = models.CharField(
+        "GSTIN", max_length=15, blank=True, null=True, unique=True,
+        validators=[RegexValidator(
+            r"\A[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]\Z",
+            "Enter a valid GSTIN, e.g. 24ABCDE1234F1Z5.",
+        )],
+    )
+    drug_license_no = models.TextField("Drug License No.", blank=True)
+
+    def normalize_gstin(self):
+        self.gstin = (self.gstin or "").strip().upper() or None
+
+    def clean_fields(self, exclude=None):
+        self.normalize_gstin()
+        super().clean_fields(exclude=exclude)
+
+    def save(self, *args, **kwargs):
+        self.normalize_gstin()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.name

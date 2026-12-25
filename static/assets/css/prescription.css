@@ -934,3 +934,52 @@ textarea.form-control {
         .prescription-table th:nth-child(3) { width: 162px; }
     }
 }
+
+/* Prescription list detail lines and compact stock controls */
+#medicineList .medicine-title { font-weight: 700; }
+#medicineList .medicine-meta, #medicineList .mix-parts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    overflow: visible;
+}
+#medicineList .mix-pill, #medicineList .mix-chip {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 14px;
+    background: #e2f5e9;
+    color: #015315;
+    font-size: 11px;
+    font-weight: 700;
+    vertical-align: middle;
+}
+#medicineList .mix-chip {
+    background: #eef2f4;
+    color: #64736d;
+    font-size: 12px;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+#medicineList .mix-chip + .mix-chip::before { content: "· "; }
+#medicineList .medicine-strength, #medicineList .stock-status {
+    background: transparent;
+    color: #64736d;
+    font-size: 12px;
+    font-weight: 400;
+    padding: 0;
+    width: auto;
+    height: auto;
+}
+#medicineList .medicine-type:empty, #medicineList .stock-status[hidden] { display: none; }
+#medicineList .toggle-switch { width: 36px; height: 20px; margin-bottom: 0; }
+#medicineList .toggle-slider::before { width: 14px; height: 14px; }
+#medicineList .toggle-input:checked + .toggle-slider { background: #015315; }
+#medicineList .toggle-input:checked + .toggle-slider::before { transform: translateX(16px); }
+#medicineList .toggle-input:focus-visible + .toggle-slider { outline: 2px solid #015315; outline-offset: 2px; }
+#medicineList .prescription-row:hover > td { background-color: rgba(1, 83, 21, .04); }
+@media (min-width: 992px) {
+    #medicineList .prescription-row > td { padding-block: 16px; vertical-align: middle; }
+    .prescription-table th.stock-heading { width: 76px; }
+    .prescription-table thead th:nth-child(5) { width: 110px; }
+}

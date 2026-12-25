@@ -1,3 +1,7 @@
+import json
+from decimal import Decimal, ROUND_HALF_UP
+
+from medicine.doses import fraction, number
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -65,6 +69,8 @@ class PrescriptionTherapy(models.Model):
         default=FREQUENCY_DAILY,
     )
     start_date = models.DateField(null=True, blank=True)
+    start_time = models.TimeField(null=True, blank=True)
+    duration_minutes = models.PositiveSmallIntegerField(null=True, blank=True)
     notes = models.TextField(blank=True)
     price_per_session = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     billing_type = models.CharField(
@@ -126,14 +132,52 @@ class PrescriptionTherapy(models.Model):
             return 0
         return min(int(self.sessions_done * 100 / self.total_sessions), 100)
 
+    @property
+    def recorded_json(self):
+        if self.start_time:
+            return '[]'
+        return json.dumps([{'number': s.session_no, 'date': s.date.isoformat(), 'start': '',
+                            'locked': True, 'status': s.get_status_display()}
+                           for s in self.session_records.all() if s.status != TherapySession.STATUS_SCHEDULED])
+
+    @property
+    def schedule_json(self):
+        if not self.start_time:
+            return ''
+        return json.dumps({
+            'start': self.start_time.strftime('%H:%M'),
+            'duration': self.duration_minutes,
+            'rows': [{'date': s.date.isoformat(), 'start': s.start_time.strftime('%H:%M') if s.start_time else '',
+                      'locked': s.status != TherapySession.STATUS_SCHEDULED,
+                      'status': s.get_status_display(), 'label': s.time_label}
+                     for s in self.session_records.all() if s.session_no <= self.total_sessions],
+        })
+
+    @property
+    def time_label(self):
+        if not self.start_time:
+            return ''
+        from .scheduling import time_label, end_time
+        return time_label(self.start_time, end_time(self.start_time, self.duration_minutes))
+
+    @property
+    def materials_json(self):
+        return json.dumps([{
+            'id': row.medicine_id, 'packs': number(row.packs),
+            'price': number(row.price_override) if row.price_override is not None else '',
+            'deduct': row.should_deduct, 'used': number(row.deducted_base),
+            'size': number(row.pack_size), 'rate': number(row.unit_price),
+        } for row in self.materials.all()])
+
     def __str__(self):
         return f'{self.therapy.name} ({self.sessions} sessions)'
 
 
 class TherapySession(models.Model):
+    STATUS_SCHEDULED = 'scheduled'
     STATUS_DONE = 'done'
     STATUS_MISSED = 'missed'
-    STATUS_CHOICES = [(STATUS_DONE, 'Done'), (STATUS_MISSED, 'Missed')]
+    STATUS_CHOICES = [(STATUS_SCHEDULED, 'Scheduled'), (STATUS_DONE, 'Done'), (STATUS_MISSED, 'Missed')]
 
     prescription_therapy = models.ForeignKey(
         PrescriptionTherapy,
@@ -142,6 +186,14 @@ class TherapySession(models.Model):
     )
     session_no = models.PositiveIntegerField()
     date = models.DateField(default=timezone.localdate)
+    start_time = models.TimeField(null=True, blank=True)
+    end_time = models.TimeField(null=True, blank=True)
+
+    @property
+    def time_label(self):
+        from .scheduling import time_label
+        return time_label(self.start_time, self.end_time) if self.start_time and self.end_time else ''
+
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_DONE)
     notes = models.TextField(blank=True)
     done_by = models.ForeignKey(
@@ -185,6 +237,12 @@ class TherapyBillItem(models.Model):
     sessions = models.PositiveIntegerField(default=1)
     unit_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    material_lines = models.JSONField(default=list, blank=True)
+
+    @property
+    def session_amount(self):
+        return self.amount - sum(Decimal(line['amount']) for line in self.material_lines)
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -198,3 +256,30 @@ class TherapyBillItem(models.Model):
 
     def __str__(self):
         return f'{self.therapy_name} - {self.get_billing_type_display()}'
+
+
+class TherapyMaterial(models.Model):
+    therapy_item = models.ForeignKey(PrescriptionTherapy, on_delete=models.CASCADE, related_name='materials')
+    medicine = models.ForeignKey('medicine.MedicineVariant', on_delete=models.PROTECT)
+    packs = models.DecimalField(max_digits=10, decimal_places=4, validators=[MinValueValidator(Decimal('0.0001'))])
+    pack_size = models.DecimalField(max_digits=12, decimal_places=6)
+    pack_unit = models.CharField(max_length=8, blank=True)
+    should_deduct = models.BooleanField(default=True)
+    deducted_base = models.DecimalField(max_digits=26, decimal_places=10, default=0)
+    unit_price = models.DecimalField(max_digits=8, decimal_places=2)
+    price_override = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+
+    class Meta:
+        ordering = ['pk']
+        unique_together = [('therapy_item', 'medicine')]
+
+    @property
+    def amount(self):
+        if self.price_override is not None:
+            return self.price_override
+        return (self.packs * self.unit_price).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+    @property
+    def label(self):
+        pack = self.medicine.pack_name if self.packs <= 1 else self.medicine.pack_plural
+        return f'{self.medicine.medicine.name} {fraction(self.packs)} {pack}'

@@ -13,11 +13,13 @@ from django.core.validators import validate_email
 from decimal import Decimal
 
 logger = logging.getLogger(__name__)
-from .models import Bill, BillItem
+from .models import Bill, BillItem, PaymentSettings, gst_for
+from .collection import review_payment, collect_payment
 from appointment.models import Visit, Appointment, Prescription, PrescriptionItem
 from django.contrib.auth.models import User
 from notifications.emails import appointment_email
 from accounts.models import Patient, FamilyMember
+from accounts.services.case_numbers import validate_case_number
 from doctor.models import InnerMember
 from clinic.models import ClinicSettings
 from doctor.mixins import BillingAccessMixin
@@ -63,10 +65,10 @@ def generate_bill_from_visit(visit):
     partial/incomplete bills.
     """
     from django.utils import timezone
+    from therapy.materials import create_therapy_line
     from therapy.models import (
         BILLING_TYPE_PACKAGE,
         BILLING_TYPE_PER_SESSION,
-        TherapyBillItem,
         TherapySession,
     )
 
@@ -126,6 +128,7 @@ def generate_bill_from_visit(visit):
                     visit=visit,
                     subtotal=0,
                     gst_percent=clinic.default_gst,
+                    consultation_gst_percent=clinic.consultation_gst,
                     consultation_fee=consultation_fee,
                     is_addon=False,
                 )
@@ -141,6 +144,7 @@ def generate_bill_from_visit(visit):
                     visit=visit,
                     subtotal=0,
                     gst_percent=clinic.default_gst,
+                    consultation_gst_percent=clinic.consultation_gst,
                     consultation_fee=0,
                     is_addon=True,
                     parent_bill=existing_bill,
@@ -152,6 +156,7 @@ def generate_bill_from_visit(visit):
                     visit=visit,
                     subtotal=0,
                     gst_percent=clinic.default_gst,
+                    consultation_gst_percent=clinic.consultation_gst,
                     consultation_fee=consultation_fee,
                     is_addon=False,
                 )
@@ -161,6 +166,16 @@ def generate_bill_from_visit(visit):
             for item in new_items:
                 variant = item.medicine_variant
 
+                if not variant and hasattr(item, 'mix'):
+                    mix = item.mix
+                    BillItem.objects.create(
+                        bill=bill, medicine_name=mix.name, power=mix.weight,
+                        quantity=1, unit_price=mix.price, total_price=mix.price,
+                    )
+                    subtotal += mix.price
+                    item.billed_on, item.bill_id = timezone.now(), bill.id
+                    item.save(update_fields=['billed_on', 'bill_id', 'updated_at'])
+                    continue
                 if not variant:
                     logger.warning(
                         "PrescriptionItem id=%s has no medicine_variant — skipping.",
@@ -196,7 +211,7 @@ def generate_bill_from_visit(visit):
                 if therapy_row['billing_type'] == BILLING_TYPE_PACKAGE:
                     if prescribed.package_billed_id or prescribed.therapy_bill_items.filter(billing_type=BILLING_TYPE_PACKAGE).exists():
                         continue
-                    therapy_line = TherapyBillItem.objects.create(
+                    therapy_line = create_therapy_line(
                         bill=bill,
                         prescription_therapy=prescribed,
                         therapy_name=prescribed.therapy.name,
@@ -219,7 +234,7 @@ def generate_bill_from_visit(visit):
                         continue
                     session_price = prescribed.session_price or Decimal('0')
                     amount = len(unbilled_sessions) * session_price
-                    therapy_line = TherapyBillItem.objects.create(
+                    therapy_line = create_therapy_line(
                         bill=bill,
                         prescription_therapy=prescribed,
                         therapy_name=prescribed.therapy.name,
@@ -282,62 +297,48 @@ class BillDetailView(LoginRequiredMixin,BillingAccessMixin, View):
 
         # Bill summary - with all bills
         bill_summary = get_bill_summary(visit)
-        from django.db.models import Sum
-        medicine_subtotal = bill.items.aggregate(total=Sum('total_price'))['total'] or Decimal('0')
-        therapy_subtotal = bill.therapy_items.aggregate(total=Sum('amount'))['total'] or Decimal('0')
-        combined_subtotal = (bill.subtotal or Decimal('0')) + (bill.consultation_fee or Decimal('0'))
-
+        therapy_items = list(bill.therapy_items.all())
+        therapy_subtotal = sum((item.amount for item in therapy_items), Decimal('0'))
+        medicine_subtotal = bill.subtotal - therapy_subtotal
         return render(request, 'billing/bill_detail.html', {
             'bill': bill,
             'visit': visit,
             'bill_summary': bill_summary,
-            'combined_subtotal': combined_subtotal,
+            'payment_methods': PaymentSettings.get().methods() if bill.payment_status == 'unpaid' else [],
+            'medicine_items': bill.items.select_related('medicine_variant__medicine__medicine_type'),
+            'legacy_tax': bill.medicine_gst_amount != gst_for(medicine_subtotal, bill.gst_percent),
             'medicine_subtotal': medicine_subtotal,
             'therapy_subtotal': therapy_subtotal,
-            'therapy_bill_items': bill.therapy_items.all(),
+            'therapy_bill_items': therapy_items,
         })
 
+    @transaction.atomic
     def post(self, request, hid):
         from appointment.views import resolve_hid
-        vid = resolve_hid(hid)
-        if vid is None:
-            return get_object_or_404(Visit, id=0)
-
-        visit = get_object_or_404(Visit, id=vid)
-
-        bill_id = request.POST.get('bill_id')
-        if bill_id:
-            from appointment.views import resolve_hid
-            bid = resolve_hid(bill_id)
-
-            if bid is None:
-                bill = None
-            else:
-                bill = get_object_or_404(Bill, id=bid, visit=visit, is_archived=False)
-        else:
-            bill = Bill.objects.filter(visit=visit, is_addon=False, is_archived=False).first()
-
-        # Update fields
-        bill.gst_percent    = Decimal(request.POST.get('gst_percent', 18))
-        bill.consultation_fee = Decimal(request.POST.get('consultation_fee', 0))
-        bill.discount       = Decimal(request.POST.get('discount', 0))
-        bill.payment_method = request.POST.get('payment_method', 'cash')
-        bill.payment_status = request.POST.get('payment_status', 'unpaid')
-        bill_notes = (request.POST.get('notes') or '').strip()
-        bill.notes = '' if bill_notes.casefold() == 'none' else bill_notes
-        bill.subtotal       = bill.subtotal  # same rakho
-        bill.save()  # GST + total auto calculate hoga
-
-        # Redirect back to bill detail using encoded hid
-        from doctor import hashid as _hashid
-        return redirect('billing:bill_detail', hid=_hashid.encode_id(visit.id))
+        bill = get_object_or_404(
+            Bill.objects.select_for_update(),
+            pk=resolve_hid(request.POST.get('bill_id')),
+            visit_id=resolve_hid(hid),
+            is_archived=False,
+        )
+        if bill.payment_status != 'unpaid':
+            return JsonResponse({'error': 'This bill is no longer unpaid.'}, status=409)
+        settings = PaymentSettings.get()
+        try:
+            if request.POST.get('action') == 'review':
+                return review_payment(request, bill, settings)
+            if request.POST.get('action') == 'collect':
+                return collect_payment(request, bill, settings)
+        except ValidationError as exc:
+            return JsonResponse({'error': exc.messages[0]}, status=400)
+        return JsonResponse({'error': 'Invalid payment action.'}, status=400)
 
 
 @method_decorator(never_cache, name='dispatch')
 class BillListView(LoginRequiredMixin, BillingAccessMixin, View):
     login_url = 'doctor:login'
 
-    def get(self, request):
+    def get(self, request, *, case_no_error=None):
         
         search         = request.GET.get('search', '')
         bill_date      = request.GET.get('bill_date', '')
@@ -427,6 +428,8 @@ class BillListView(LoginRequiredMixin, BillingAccessMixin, View):
             })
 
         context_data = {
+            'case_no_error': case_no_error,
+            'new_patient': request.POST if case_no_error else {},
             'month_data':     month_data,
             'page_obj':       month_page_obj,
             'search':         search,
@@ -453,8 +456,8 @@ class BillListView(LoginRequiredMixin, BillingAccessMixin, View):
 class AddBillView(LoginRequiredMixin, BillingAccessMixin, View):
     login_url = 'doctor:login'
 
+    @transaction.atomic
     def post(self, request):
-        # Only collect minimal info: name, phone, appointment_date, appointment_time
         name = (request.POST.get('name') or '').strip()
         phone = (request.POST.get('phone') or '').strip()
         email = (request.POST.get('email') or '').strip().lower()
@@ -502,6 +505,11 @@ class AddBillView(LoginRequiredMixin, BillingAccessMixin, View):
                 messages.error(request, 'Email already in use.')
                 return redirect('billing:bill_list')
 
+            try:
+                case_no = validate_case_number(request.POST.get('case_no'))
+            except ValidationError as exc:
+                return BillListView().get(request, case_no_error=exc.message)
+
             # create new User
             parts = name.split()
             first_name = parts[0] if parts else ''
@@ -512,11 +520,12 @@ class AddBillView(LoginRequiredMixin, BillingAccessMixin, View):
             user.save()
             try:
                 patient = user.patient
+                patient.case_no = case_no
                 patient.phone = phone
                 patient.save()
             except Patient.DoesNotExist:
                 try:
-                    patient = Patient.objects.create(user=user, phone=phone)
+                    patient = Patient.objects.create(user=user, phone=phone, case_no=case_no)
                 except Exception:
                     logger.exception('Failed to create patient for new billing user')
                     messages.error(request, 'Could not save the patient. Please try again.')
@@ -605,6 +614,9 @@ class PrintBillView(LoginRequiredMixin,BillingAccessMixin,View):
         if bill is None:
             raise Http404("Bill not found")
 
+        if bill.payment_status != 'paid':
+            return HttpResponseForbidden('Payment is required before printing.')
+
         from doctor.utils import get_default_doctor
         from therapy.models import BILLING_TYPE_PACKAGE
 
@@ -626,12 +638,17 @@ class PrintBillView(LoginRequiredMixin,BillingAccessMixin,View):
         for item in bill.items.select_related('medicine_variant__medicine__medicine_type').order_by('pk'):
             variant = item.medicine_variant
             kind = variant.medicine.medicine_type if variant else None
-            detail = ' · '.join(filter(None, [kind.name if kind else '', item.power]))
-            rows.append((item.medicine_name, detail, item.unit_price, item.quantity, item.total_price))
+            detail = ' · '.join(filter(None, [kind.name if kind else '', f'Pack: {item.pack_label}']))
+            rows.append((f'{item.medicine_name} {item.power}'.strip(), detail, item.unit_price, item.quantity, item.total_price))
+        therapy_total = Decimal('0')
         for item in bill.therapy_items.order_by('pk'):
+            therapy_total += item.amount
             package = item.billing_type == BILLING_TYPE_PACKAGE
             detail = f'Therapy package · {item.sessions} sessions' if package else 'Therapy session'
-            rows.append((item.therapy_name, detail, item.unit_price, 1 if package else item.sessions, item.amount))
+            rows.append((item.therapy_name, detail, item.unit_price, 1 if package else item.sessions, item.session_amount))
+            for material in item.material_lines:
+                amount = Decimal(material['amount'])
+                rows.append(('Material: ' + material['label'], '', amount, 1, amount))
 
         # Partial bills store a status only. Neither payment amount can be inferred.
         paid = {'paid': bill.total, 'unpaid': Decimal('0')}.get(bill.payment_status)
@@ -643,7 +660,8 @@ class PrintBillView(LoginRequiredMixin,BillingAccessMixin,View):
             'consultant': consultant,
             'registration': clinic.registration_no,
             'rows': rows,
-            'subtotal': bill.subtotal + bill.consultation_fee,
+            'legacy_tax': bill.medicine_gst_amount != gst_for(bill.subtotal - therapy_total, bill.gst_percent),
+            'subtotal': bill.net_subtotal,
             'paid': paid,
             'balance': bill.total - paid if paid is not None else None,
         })

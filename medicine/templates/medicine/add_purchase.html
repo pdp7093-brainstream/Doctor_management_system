@@ -65,7 +65,7 @@
                                         {% else %}
                                         <span class="dc-badge peach"><i class="bi bi-exclamation-triangle me-1"></i>Low Stock Order</span>
                                         {% endif %}
-                                        <span class="ms-2 dc-muted small">Current Stock: <span class="dc-mono">{{ preselected_variant.stock }}</span> (Alert at {{ preselected_variant.low_stock_alert }})</span>
+                                        <span class="ms-2 dc-muted small">Current Stock: <span class="dc-mono">{{ preselected_variant.stock_packs }}</span> (Alert at {{ preselected_variant.low_stock_alert }})</span>
                                     </div>
                                     {% endif %}
                                     <div class="row g-3 align-items-end">
@@ -73,7 +73,7 @@
                                             <label class="dc-label">Medicine <span class="dc-muted">*</span></label>
                                             <input type="text" class="form-control patient-input medicine-search"
                                                 placeholder="Name, short name, or company..." autocomplete="off" required
-                                                value="{% if preselected_variant %}{{ preselected_variant.medicine.name }}{% endif %}">
+                                                value="{% if preselected_variant %}{{ preselected_variant.medicine.name }} {{ preselected_variant.power }}{% endif %}">
                                             <input type="hidden" name="variant_id[]" class="variant-id" value="{% if preselected_variant %}{{ preselected_variant.pk }}{% endif %}">
                                             <input type="hidden" name="strip_price[]" value="0">
                                             <input type="hidden" name="tax_percent[]" value="0">
@@ -110,7 +110,7 @@
     </div>
 </main>
 
-<script src="{% static 'assets/js/add_purchase.js' %}"></script>
+<script src="{% static 'assets/js/add_purchase.js' %}?v=2"></script>
 <script>
 (function () {
     const container = document.getElementById('itemsContainer');

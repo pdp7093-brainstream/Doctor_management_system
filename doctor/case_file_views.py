@@ -76,7 +76,7 @@ def _serialize_visit_for_case_file(visit, visit_no):
     for idx, item in enumerate(prescription.items.all(), start=1):
         variant = item.medicine_variant
         med = variant.medicine if variant else None
-        med_name = med.name if med else 'Medicine'
+        med_name = item.display_name or 'Medicine'
         med_type = med.medicine_type.name if (med and med.medicine_type) else ''
         power = variant.power if variant else ''
         type_strength = ' · '.join(part for part in (med_type, power) if part)
@@ -234,8 +234,8 @@ def case_file_visits(request, hid):
             'print_url': reverse('appointment:print_prescription', args=[key]),
         }
     items = PrescriptionItem.objects.filter(prescription__visit_id__in=rows.keys())
-    for pk, name in items.values_list('prescription__visit_id', 'medicine_variant__medicine__name'):
-        rows[pk]['medicines'].append(name or 'Medicine')
+    for item in items.select_related('prescription', 'medicine_variant__medicine', 'mix'):
+        rows[item.prescription.visit_id]['medicines'].append(item.display_name or 'Medicine')
     return JsonResponse({'visits': list(reversed(rows.values()))})
 
 

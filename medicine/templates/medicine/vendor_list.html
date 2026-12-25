@@ -73,7 +73,7 @@
                                 <div class="dc-avatar">
                                     {{ vendor.name|first|upper }}
                                 </div>
-                                <span class="dc-name">{{ vendor.name }}</span>
+                                <div><div class="dc-name">{{ vendor.name }}</div>{% if vendor.gstin %}<small class="dc-muted dc-mono">GSTIN {{ vendor.gstin }}</small>{% endif %}</div>
                             </div>
                         </td>
 
@@ -144,6 +144,7 @@
                                     </form>
                                 </div>
                                 <div class="vendor-mobile-meta">
+                                    {% if vendor.gstin %}<small class="dc-muted dc-mono">GSTIN {{ vendor.gstin }}</small>{% endif %}
                                     {% if vendor.phone %}
                                     <a href="tel:{{ vendor.phone }}" class="vendor-contact"><i class="bi bi-telephone me-1"></i>{{ vendor.phone }}</a>
                                     {% else %}

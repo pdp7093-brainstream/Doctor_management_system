@@ -59,7 +59,7 @@
             <h6>Patient Details</h6>
             <div class="info-row">
                 <span class="info-label">Name</span>
-                <span class="info-value">{{ visit.appointment.family_member.name|default:visit.patient.user.get_full_name }} · Case {{ visit.appointment.family_member.case_no|default:visit.patient.case_no }}</span>
+                <span class="info-value">{{ visit.appointment.family_member.name|default:visit.patient.user.get_full_name }} · Case {% if visit.appointment.family_member_id %}{{ visit.appointment.family_member.case_no|default:"—" }}{% else %}{{ visit.patient.case_no|default:"—" }}{% endif %}</span>
             </div>
             <div class="info-row">
                 <span class="info-label">Phone</span>
@@ -121,14 +121,14 @@
                 <tr>
                     <td>{{ forloop.counter }}</td>
                     <td>
-                        <div><strong>{{ item.medicine_name }}</strong></div>
+                        <div><strong>{{ item.medicine_name }} {{ item.power|default:"" }}</strong></div>
                         {% if item.medicine_variant and item.medicine_variant.medicine.medicine_type %}
                             <small style="color:#888;">{{ item.medicine_variant.medicine.medicine_type.name }}</small>
                         {% elif item.medicine_variant and item.medicine_variant.get_unit_display %}
                             <small style="color:#888;">{{ item.medicine_variant.get_unit_display }}</small>
                         {% endif %}
                     </td>
-                    <td>{{ item.power }}</td>
+                    <td>{{ item.pack_label }}</td>
                     <td style="text-align:right; font-variant-numeric: tabular-nums;">{{ item.quantity }}</td>
                     <td style="text-align:right; font-variant-numeric: tabular-nums;">₹{{ item.unit_price }}</td>
                     <td style="text-align:right; font-variant-numeric: tabular-nums;"><strong>₹{{ item.total_price }}</strong></td>
@@ -155,7 +155,7 @@
         <h3>Therapy</h3>
         <table class="medicines-table bill-prescribed-medicines">
             <thead><tr><th>#</th><th>Therapy</th><th>Billing</th><th style="text-align:right;">Sessions</th><th style="text-align:right;">Amount (₹)</th></tr></thead>
-            <tbody>{% for item in bill.therapy_items.all %}<tr><td>{{ forloop.counter }}</td><td><strong>{{ item.therapy_name }}</strong></td><td>{{ item.get_billing_type_display }}</td><td style="text-align:right;">{{ item.sessions }}</td><td style="text-align:right;"><strong>₹{{ item.amount|floatformat:2 }}</strong></td></tr>{% endfor %}</tbody>
+            <tbody>{% for item in bill.therapy_items.all %}<tr><td>{{ forloop.counter }}</td><td><strong>{{ item.therapy_name }}</strong>{% for material in item.material_lines %}<small class="d-block text-muted">Material: {{ material.label }} · ₹{{ material.amount }}</small>{% endfor %}</td><td>{{ item.get_billing_type_display }}</td><td style="text-align:right;">{{ item.sessions }}</td><td style="text-align:right;"><strong>₹{{ item.amount|floatformat:2 }}</strong></td></tr>{% endfor %}</tbody>
             <tfoot><tr><td colspan="4" style="text-align:right;font-weight:600;">Therapy total</td><td style="text-align:right;font-weight:700;">₹{{ therapy_subtotal|floatformat:2 }}</td></tr></tfoot>
         </table>
     </div>

@@ -4,7 +4,7 @@
 {% block title %}Bill #{{ bill.bill_number }}{% endblock %}
 {% block page_title %}Bill Details{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'assets/css/billing.css' %}?v=3">
+<link rel="stylesheet" href="{% static 'assets/css/billing.css' %}?v=4">
 <main class="main-content bill-detail-page" id="mainContent">
     <div class="page-head">
         <div>
@@ -18,16 +18,13 @@
             </p>
         </div>
         <div class="page-btn-group bill-detail-actions">
-            <a href="{% url 'billing:print_bill' visit.id|hid %}?bill_id={{ bill.id|hid }}" target="_blank" class="btn-page btn-page-outline bill-print-link">
-                <i class="bi bi-printer"></i> Print
-            </a>
             <a href="{% url 'billing:bill_list' %}" class="btn-page btn-page-outline bill-back-link">
                 <i class="bi bi-arrow-left"></i> Back
             </a>
         </div>
     </div>
 
-    <form method="post" class="dc-form-shell bill-form-shell">
+    <form method="post" id="billForm" class="dc-form-shell bill-form-shell">
         {% csrf_token %}
         <input type="hidden" name="bill_id" value="{{ bill.id|hid }}">
 
@@ -43,7 +40,7 @@
                                 <div class="dc-muted small fw-semibold mb-1">Patient Name</div>
                                 <div class="fw-semibold">
                                     {% with display_name=visit.appointment.family_member.name|default:visit.patient.user.get_full_name|default:visit.patient.user.username %}
-                                        {{ display_name }} · Case {{ visit.appointment.family_member.case_no|default:visit.patient.case_no }}
+                                        {{ display_name }} · Case {% if visit.appointment.family_member_id %}{{ visit.appointment.family_member.case_no|default:"—" }}{% else %}{{ visit.patient.case_no|default:"—" }}{% endif %}
                                     {% endwith %}
                                 </div>
                             </div>
@@ -62,7 +59,34 @@
                         </div>
                     </div>
                 </div>
-                {% if bill.items.exists %}
+                {% if bill.payment_status == 'paid' %}
+                <div class="dc-card mb-3">
+                    <div class="dc-card-header">
+                        <h3 class="dc-card-title"><i class="bi bi-receipt"></i> Payment Details</h3>
+                    </div>
+                    <div class="dc-card-body">
+                        <dl class="row g-3 mb-0 text-break">
+                            <div class="col-6">
+                                <dt class="dc-muted small fw-semibold mb-1">Method</dt>
+                                <dd class="fw-semibold mb-0">{{ bill.get_payment_method_display|default:"—" }}</dd>
+                            </div>
+                            <div class="col-6">
+                                <dt class="dc-muted small fw-semibold mb-1">UTR / Ref</dt>
+                                <dd class="fw-semibold dc-mono mb-0">{{ bill.payment_ref|default:"—" }}</dd>
+                            </div>
+                            <div class="col-6">
+                                <dt class="dc-muted small fw-semibold mb-1">Collected by</dt>
+                                <dd class="fw-semibold mb-0">{{ bill.collected_by.get_full_name|default:bill.collected_by.username|default:"—" }}</dd>
+                            </div>
+                            <div class="col-6">
+                                <dt class="dc-muted small fw-semibold mb-1">Paid at</dt>
+                                <dd class="fw-semibold mb-0">{{ bill.paid_at|date:"j M Y, g:i A"|default:"—" }}</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </div>
+                {% endif %}
+                {% if medicine_items %}
                 <div class="dc-card mb-3 bill-medicines-card">
                     <div class="dc-card-header">
                         <h3 class="dc-card-title"><i class="bi bi-capsule"></i> Prescribed Medicines</h3>
@@ -80,18 +104,18 @@
                                 </tr>
                             </thead>
                             <tbody>
-                                {% for item in bill.items.all %}
+                                {% for item in medicine_items %}
                                 <tr>
                                     <td class="col-num" data-label="#">{{ forloop.counter }}</td>
                                     <td class="dc-name" data-label="Medicine">
-                                        <div>{{ item.medicine_name }}</div>
+                                        <div>{{ item.medicine_name }} {{ item.power|default:"" }}</div>
                                         {% if item.medicine_variant and item.medicine_variant.medicine.medicine_type %}
                                             <small class="text-muted d-block">{{ item.medicine_variant.medicine.medicine_type.name }}</small>
                                         {% elif item.medicine_variant and item.medicine_variant.get_unit_display %}
                                             <small class="text-muted d-block">{{ item.medicine_variant.get_unit_display }}</small>
                                         {% endif %}
                                     </td>
-                                    <td data-label="Pack Size"><span class="dc-badge grey">{{ item.power }}</span></td>
+                                    <td data-label="Pack Size"><span class="dc-badge grey">{{ item.pack_label }}</span></td>
                                     <td class="text-end dc-mono" data-label="Qty">{{ item.quantity }}</td>
                                     <td class="text-end dc-mono" data-label="Rate">₹{{ item.unit_price|floatformat:2 }}</td>
                                     <td class="text-end dc-mono" data-label="Amount">₹{{ item.total_price|floatformat:2 }}</td>
@@ -114,6 +138,8 @@
                         </table>
                     </div>
                 </div>
+                {% elif not therapy_bill_items %}
+                <p class="dc-muted small mb-3">Consultation only</p>
                 {% endif %}
 
                 {% if therapy_bill_items %}
@@ -134,7 +160,7 @@
                                 {% for item in therapy_bill_items %}
                                 <tr>
                                     <td class="col-num" data-label="#">{{ forloop.counter }}</td>
-                                    <td class="dc-name" data-label="Therapy">{{ item.therapy_name }}</td>
+                                    <td class="dc-name" data-label="Therapy">{{ item.therapy_name }}{% for material in item.material_lines %}<small class="d-block text-muted">Material: {{ material.label }} · ₹{{ material.amount }}</small>{% endfor %}</td>
                                     <td data-label="Billing">{{ item.get_billing_type_display }}</td>
                                     <td class="text-end dc-mono" data-label="Sessions">{{ item.sessions }}</td>
                                     <td class="text-end dc-mono" data-label="Amount">₹{{ item.amount|floatformat:2 }}</td>
@@ -149,10 +175,11 @@
                 </div>
                 {% endif %}
 
+                {% if bill.payment_status == 'unpaid' %}
                 <div class="dc-card bill-amounts-card">
                     <div class="dc-card-body">
                         <section class="dc-section">
-                            <h3 class="dc-section-title"><i class="bi bi-receipt"></i> Amounts & payment</h3>
+                            <h3 class="dc-section-title"><i class="bi bi-receipt"></i> Bill amounts</h3>
                             <div class="row g-3">
                                 <div class="col-12 col-sm-6">
                                     <label class="dc-label">Consultation Fee</label>
@@ -163,11 +190,19 @@
                                     </div>
                                 </div>
                                 <div class="col-12 col-sm-6">
-                                    <label class="dc-label">GST (%) <span class="dc-muted">*</span></label>
+                                    <label class="dc-label">Medicine GST <span class="dc-muted">*</span></label>
                                     <div class="input-group">
                                         <input type="number" name="gst_percent" class="form-control text-end dc-mono"
                                             value="{{ bill.gst_percent }}" min="0" max="100" step="0.01"
                                             oninput="calculateTotal()" required>
+                                        <span class="input-group-text">%</span>
+                                    </div>
+                                </div>
+                                <div class="col-12 col-sm-6">
+                                    <label class="dc-label" for="consultationGst">Consultation GST</label>
+                                    <div class="input-group">
+                                        <input type="number" name="consultation_gst_percent" id="consultationGst" class="form-control text-end dc-mono"
+                                            value="{{ bill.consultation_gst_percent }}" min="0" max="100" step="0.01" required oninput="calculateTotal()">
                                         <span class="input-group-text">%</span>
                                     </div>
                                 </div>
@@ -179,31 +214,17 @@
                                             value="{{ bill.discount }}" min="0" step="0.01" oninput="calculateTotal()">
                                     </div>
                                 </div>
-                                <div class="col-12 col-sm-6">
-                                    <label class="dc-label">Method</label>
-                                    <select name="payment_method" class="form-select">
-                                        <option value="cash" {% if bill.payment_method == 'cash' %}selected{% endif %}>Cash</option>
-                                        <option value="card" {% if bill.payment_method == 'card' %}selected{% endif %}>Card</option>
-                                        <option value="upi" {% if bill.payment_method == 'upi' %}selected{% endif %}>UPI</option>
-                                        <option value="online" {% if bill.payment_method == 'online' %}selected{% endif %}>Online</option>
-                                    </select>
-                                </div>
-                                <div class="col-12 col-sm-6">
-                                    <label class="dc-label">Status</label>
-                                    <select name="payment_status" class="form-select" id="paymentStatusSelect" onchange="updateStatusBadge()">
-                                        <option value="unpaid" {% if bill.payment_status == 'unpaid' %}selected{% endif %}>Unpaid</option>
-                                        <option value="paid" {% if bill.payment_status == 'paid' %}selected{% endif %}>Paid</option>
-                                        <option value="partial" {% if bill.payment_status == 'partial' %}selected{% endif %}>Partial</option>
-                                    </select>
-                                </div>
+                                {% if request.user.innermember.role == 'doctor' %}
                                 <div class="col-12">
-                                    <label class="dc-label">Additional Notes</label>
+                                    <label class="dc-label">Billing notes</label>
                                     <textarea name="notes" class="form-control" rows="3" placeholder="Type any additional remarks or notes here...">{% if bill.notes and bill.notes|lower != "none" %}{{ bill.notes }}{% endif %}</textarea>
                                 </div>
+                                {% endif %}
                             </div>
                         </section>
                     </div>
                 </div>
+                {% endif %}
             </div>
 
             <div class="col-12 col-lg-4">
@@ -213,12 +234,14 @@
                     </div>
                     <div class="dc-card-body">
                         <div class="mb-4 text-center">
-                            <span id="statusBadge" class="badge w-100 py-2 fs-6 rounded-pill
-                                {% if bill.payment_status == 'paid' %}bg-success
-                                {% elif bill.payment_status == 'partial' %}bg-warning text-dark
-                                {% else %}bg-danger{% endif %}">
-                                {{ bill.get_payment_status_display }}
+                            {% if bill.payment_status == 'paid' %}
+                            <span class="dc-badge green payment-paid"><i class="bi bi-check-circle-fill"></i>
+                                Paid · {{ bill.get_payment_method_display }}{% if bill.paid_at %} · {{ bill.paid_at|date:"j M, g:i A" }}{% endif %}
                             </span>
+                            {% if bill.payment_ref %}<div class="dc-muted small mt-2 text-break">UTR / Ref no. {{ bill.payment_ref }}</div>{% endif %}
+                            {% else %}
+                            <span class="dc-badge peach">{{ bill.get_payment_status_display }}</span>
+                            {% endif %}
                         </div>
                         {% if medicine_subtotal %}<div class="d-flex justify-content-between align-items-center mb-3">
                             <span class="dc-muted fw-semibold">Medicines</span>
@@ -229,23 +252,31 @@
                             <span class="dc-muted fw-semibold">Consultation Fee</span>
                             <span class="fw-semibold dc-mono text-end" id="summaryConsultation">₹{{ bill.consultation_fee|floatformat:2 }}</span>
                         </div>
-                        <hr class="my-2 border-secondary-subtle">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="dc-muted fw-semibold">Subtotal</span>
-                            <span class="fw-semibold dc-mono text-end" id="summarySubtotal">₹{{ combined_subtotal|floatformat:2 }}</span>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="dc-muted fw-semibold">GST (<span id="summaryGstPercent">{{ bill.gst_percent }}</span>%)</span>
-                            <span class="fw-semibold dc-mono text-end" id="summaryGst">₹{{ bill.gst_amount|floatformat:2 }}</span>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center mb-3" id="summaryDiscountRow" {% if not bill.discount or bill.discount <= 0 %}style="display: none !important;"{% endif %}>
+                        <div class="d-flex justify-content-between mb-3" id="summaryDiscountRow" {% if not bill.discount %}style="display:none!important"{% endif %}>
                             <span class="dc-muted fw-semibold">Discount</span>
-                            <span class="fw-semibold dc-mono text-end" id="summaryDiscount">-₹{{ bill.discount }}</span>
+                            <span class="fw-semibold dc-mono" id="summaryDiscount">−₹{{ bill.discount|floatformat:2 }}</span>
+                        </div>
+                        <hr class="my-2 border-secondary-subtle">
+                        <div class="d-flex justify-content-between mb-3">
+                            <span class="dc-muted fw-semibold">Subtotal</span>
+                            <span class="fw-semibold dc-mono" id="summarySubtotal">₹{{ bill.net_subtotal|floatformat:2 }}</span>
+                        </div>
+                        <div id="medicineTaxRow" {% if not bill.medicine_gst_amount %}hidden{% endif %}>
+                            <div class="d-flex justify-content-between mb-3">
+                                <span class="dc-muted fw-semibold" id="medicineTaxLabel">GST on medicines{% if legacy_tax %} and therapy{% endif %} ({{ bill.gst_percent|floatformat:"-2" }}%)</span>
+                                <span class="fw-semibold dc-mono" id="summaryGst">₹{{ bill.medicine_gst_amount|floatformat:2 }}</span>
+                            </div>
+                        </div>
+                        <div id="consultTaxRow" {% if not bill.consultation_gst_amount %}hidden{% endif %}>
+                            <div class="d-flex justify-content-between mb-3">
+                                <span class="dc-muted fw-semibold" id="consultTaxLabel">GST on consultation ({{ bill.consultation_gst_percent|floatformat:"-2" }}%)</span>
+                                <span class="fw-semibold dc-mono" id="consultTax">₹{{ bill.consultation_gst_amount|floatformat:2 }}</span>
+                            </div>
                         </div>
                         <hr class="my-2 border-secondary-subtle">
                         <div class="dc-callout d-flex justify-content-between align-items-center mb-4">
                             <span class="fw-semibold">Total</span>
-                            <span class="fw-bold fs-4 dc-mono text-end" id="summaryTotal">₹{{ bill.total }}</span>
+                            <span class="fw-bold fs-4 dc-mono text-end" id="summaryTotal">₹{{ bill.total|floatformat:2 }}</span>
                         </div>
 
                         {% if bill.is_addon %}
@@ -273,10 +304,12 @@
                     </div>
                     <div class="dc-form-footer">
                         {% if bill.payment_status == 'unpaid' %}
-                        <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle-fill"></i> Generate Bill</button>
-                        {% else %}
-                        <a href="{% url 'billing:print_bill' visit.id|hid %}?bill_id={{ bill.id|hid }}" target="_blank" class="btn-ghost">
-                            <i class="bi bi-printer-fill"></i> Print Invoice
+                        <button type="submit" class="btn-page btn-page-primary w-100 justify-content-center" id="collectPayment">
+                            <i class="bi bi-wallet2"></i> Collect Payment
+                        </button>
+                        {% elif bill.payment_status == 'paid' %}
+                        <a href="{% url 'billing:print_bill' visit.id|hid %}?bill_id={{ bill.id|hid }}" target="_blank" rel="noopener" class="btn-page btn-page-primary w-100 justify-content-center">
+                            <i class="bi bi-printer"></i> Print Invoice
                         </a>
                         {% endif %}
                     </div>
@@ -287,60 +320,38 @@
 </main>
 
 <script>
-    const medicinesTotal = parseFloat("{{ bill.subtotal }}") || 0;
-
+    // Paise and hundredths of a percent keep both taxes rounded like the invoice.
     function calculateTotal() {
-        const consultInput = document.querySelector('[name=consultation_fee]') ? document.querySelector('[name=consultation_fee]').value : 0;
-        const gstInput = document.querySelector('[name=gst_percent]').value;
-        const discountInput = document.querySelector('[name=discount]').value;
-
-        const consultation = parseFloat(consultInput) || 0;
-        const gst = parseFloat(gstInput) || 0;
-        const discount = parseFloat(discountInput) || 0;
-
-        const combinedSubtotal = medicinesTotal + consultation;
-        const gstAmt = (medicinesTotal * gst) / 100;
-        const total = medicinesTotal + consultation + gstAmt - discount;
-
-        if (document.getElementById('summaryConsultation')) {
-            document.getElementById('summaryConsultation').textContent = '₹' + consultation.toFixed(2);
-        }
-        if (document.getElementById('summarySubtotal')) {
-            document.getElementById('summarySubtotal').textContent = '₹' + combinedSubtotal.toFixed(2);
-        }
-        if (document.getElementById('summaryGstPercent')) {
-            document.getElementById('summaryGstPercent').textContent = gst;
-        }
-        if (document.getElementById('summaryGst')) {
-            document.getElementById('summaryGst').textContent = '₹' + gstAmt.toFixed(2);
-        }
-        const discountRow = document.getElementById('summaryDiscountRow');
-        if (discountRow) {
-            discountRow.style.setProperty('display', discount > 0 ? 'flex' : 'none', 'important');
-        }
-        if (document.getElementById('summaryDiscount')) {
-            document.getElementById('summaryDiscount').textContent = '-₹' + discount.toFixed(2);
-        }
-        if (document.getElementById('summaryTotal')) {
-            document.getElementById('summaryTotal').textContent = '₹' + total.toFixed(2);
-        }
+        const field = name => document.querySelector('[name="' + name + '"]');
+        const units = value => Math.round(Number(value || 0) * 100);
+        const money = amount => '₹' + (amount / 100).toFixed(2);
+        const set = (id, text) => document.getElementById(id).textContent = text;
+        const charges = units('{{ bill.subtotal|floatformat:"2u" }}');
+        const medicines = units('{{ medicine_subtotal|floatformat:"2u" }}');
+        const consultation = units(field('consultation_fee').value);
+        const discount = units(field('discount').value);
+        const medicineRate = units(field('gst_percent').value);
+        const consultRate = units(field('consultation_gst_percent').value);
+        const medicineTax = Math.round(medicines * medicineRate / 10000);
+        const consultTax = Math.round(consultation * consultRate / 10000);
+        const subtotal = charges + consultation - discount;
+        field('discount').max = ((charges + consultation) / 100).toFixed(2);
+        set('summaryConsultation', money(consultation));
+        set('summarySubtotal', money(subtotal));
+        set('medicineTaxLabel', 'GST on medicines (' + medicineRate / 100 + '%)');
+        set('consultTaxLabel', 'GST on consultation (' + consultRate / 100 + '%)');
+        document.getElementById('medicineTaxRow').hidden = !medicineTax;
+        document.getElementById('consultTaxRow').hidden = !consultTax;
+        set('summaryGst', money(medicineTax));
+        set('consultTax', money(consultTax));
+        document.getElementById('summaryDiscountRow').style.setProperty('display', discount ? 'flex' : 'none', 'important');
+        set('summaryDiscount', '−' + money(discount));
+        set('summaryTotal', money(subtotal + medicineTax + consultTax));
     }
 
-    function updateStatusBadge() {
-        const status = document.getElementById('paymentStatusSelect').value;
-        const badge = document.getElementById('statusBadge');
-
-        // Match the select box's display text nicely
-        const statusMap = {
-            'paid': { text: 'Paid', class: 'bg-success' },
-            'partial': { text: 'Partial', class: 'bg-warning text-dark' },
-            'unpaid': { text: 'Unpaid', class: 'bg-danger' }
-        };
-
-        const currentStatus = statusMap[status] || statusMap['unpaid'];
-
-        badge.className = `badge w-100 py-3 fs-6 rounded-3 shadow-sm text-uppercase tracking-wider ${currentStatus.class}`;
-        badge.textContent = currentStatus.text;
-    }
 </script>
+{% if bill.payment_status == 'unpaid' %}
+{% include "billing/collect_payment.html" %}
+<script src="{% static 'assets/js/collect-payment.js' %}?v=1" defer></script>
+{% endif %}
 {% endblock %}

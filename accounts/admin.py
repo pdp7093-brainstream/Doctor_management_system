@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin
 from django.contrib.auth.forms import UserChangeForm, UserCreationForm
 from django.contrib.auth.models import Group, User
@@ -9,7 +10,8 @@ from unfold.admin import ModelAdmin
 from unfold.contrib.filters.admin import DropdownFilter, RangeDateFilter
 from unfold.decorators import display
 
-from .models import CaseNumberSequence, FamilyMember, Patient, PatientFeedback
+from .models import FamilyMember, Patient, PatientFeedback
+from .services.case_numbers import validate_case_number
 from appointment.models import Appointment
 from billing.models import Bill
 
@@ -43,8 +45,15 @@ class PatientLoginStatusFilter(DropdownFilter):
         return queryset
 
 
+class ManualCaseNumberForm(forms.ModelForm):
+    def clean_case_no(self):
+        return validate_case_number(self.cleaned_data['case_no'], self.instance)
+
+
 @admin.register(Patient)
 class PatientAdmin(ModelAdmin):
+    form = ManualCaseNumberForm
+
     def changelist_view(self, request, extra_context=None):
         params = request.GET.copy()
         page = params.get('family_page')
@@ -66,7 +75,7 @@ class PatientAdmin(ModelAdmin):
     list_per_page = 50
     list_select_related = ('user',)
     autocomplete_fields = ('user',)
-    readonly_fields = ('case_no', 'created_at', 'updated_at')
+    readonly_fields = ('created_at', 'updated_at')
     fieldsets = (
         ('Details', {'classes': ('tab',), 'fields': ('user', 'case_no', 'phone', 'address', 'dob', 'gender', 'bld_grop', 'profile_picture', 'invite_sent_at', 'created_at', 'updated_at')}),
         ('Appointments', {'classes': ('tab',), 'fields': ('appointments_inline',)}),
@@ -78,7 +87,7 @@ class PatientAdmin(ModelAdmin):
     @display(description='Case No.')
     def case_number(self, obj):
         url = reverse('admin:accounts_patient_change', args=(obj.pk,))
-        return format_html('<strong><a href="{}">{}</a></strong>', url, obj.case_no)
+        return format_html('<strong><a href="{}">{}</a></strong>', url, obj.case_no or '—')
 
     @admin.display(description='Name', ordering='user__first_name')
     def full_name(self, obj):
@@ -117,6 +126,7 @@ class PatientAdmin(ModelAdmin):
 
 @admin.register(FamilyMember)
 class FamilyMemberAdmin(ModelAdmin):
+    form = ManualCaseNumberForm
     list_display = ('case_no', 'name', 'relation', 'patient', 'phone', 'gender', 'created_at')
     search_fields = ('case_no', 'name', 'phone', 'patient__phone', 'patient__user__first_name', 'patient__user__last_name')
     list_filter = ('gender', 'relation', 'created_at')
@@ -125,7 +135,7 @@ class FamilyMemberAdmin(ModelAdmin):
     list_per_page = 50
     list_select_related = ('patient__user',)
     autocomplete_fields = ('patient',)
-    readonly_fields = ('case_no', 'created_at')
+    readonly_fields = ('created_at',)
 
 
 @admin.register(PatientFeedback)
@@ -135,12 +145,6 @@ class PatientFeedbackAdmin(ModelAdmin):
     list_filter = ('rating', 'is_read', 'created_at')
     date_hierarchy = 'created_at'
     ordering = ('-created_at',)
-    list_per_page = 50
-
-
-@admin.register(CaseNumberSequence)
-class CaseNumberSequenceAdmin(ModelAdmin):
-    list_display = ('prefix', 'last_number', 'number_width')
     list_per_page = 50
 
 

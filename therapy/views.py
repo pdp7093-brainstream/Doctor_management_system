@@ -15,13 +15,13 @@ from django.views import View
 from billing.models import Bill
 from doctor.hashid import encode_id
 from doctor.mixins import BillingAccessMixin, StaffRequiredMixin
+from .materials import create_therapy_line, sync_materials
 from .models import (
     BILLING_TYPE_CHOICES,
     BILLING_TYPE_PACKAGE,
     BILLING_TYPE_PER_SESSION,
     PrescriptionTherapy,
     Therapy,
-    TherapyBillItem,
     TherapySession,
 )
 
@@ -31,14 +31,13 @@ def _is_doctor_or_owner(user):
     return bool(member and (member.role == 'doctor' or member.is_owner))
 
 
-def create_direct_therapy_bill(visit, payment_method, line_items, notes=''):
+@transaction.atomic
+def create_direct_therapy_bill(visit, line_items, notes=''):
     original_bill = Bill.objects.filter(visit=visit, is_addon=False, is_archived=False).first()
     is_addon = bool(original_bill)
     parent_bill = original_bill if is_addon else None
 
-    subtotal = sum((item['amount'] for item in line_items), Decimal('0'))
-    valid_payment_methods = dict(Bill.PAYMENT_METHOD)
-    method = payment_method if payment_method in valid_payment_methods else 'cash'
+    subtotal = Decimal('0')
 
     bill = Bill.objects.create(
         visit=visit,
@@ -50,13 +49,12 @@ def create_direct_therapy_bill(visit, payment_method, line_items, notes=''):
         gst_amount=Decimal('0'),
         discount=Decimal('0'),
         total=subtotal,
-        payment_method=method,
-        payment_status='paid',
+        payment_status='unpaid',
         notes=notes or '',
     )
 
     for item in line_items:
-        TherapyBillItem.objects.create(
+        line = create_therapy_line(
             bill=bill,
             prescription_therapy=item['prescribed'],
             therapy_name=item['name'],
@@ -66,6 +64,9 @@ def create_direct_therapy_bill(visit, payment_method, line_items, notes=''):
             amount=item['amount'],
         )
 
+        subtotal += line.amount
+    bill.subtotal = subtotal
+    bill.save(update_fields=['subtotal'])
     return bill
 
 
@@ -204,8 +205,8 @@ class TherapySessionsView(LoginRequiredMixin, BillingAccessMixin, View):
             'package_billed__visit',
             'prescription__visit__patient__user',
             'prescription__visit__appointment__family_member',
-        ).prefetch_related('session_records__bill', 'therapy_bill_items__bill__visit').annotate(
-            last_session_date=Max('session_records__date')
+        ).prefetch_related('session_records__bill', 'therapy_bill_items__bill__visit', 'materials__medicine__medicine').annotate(
+            last_session_date=Max('session_records__date', filter=~Q(session_records__status='scheduled'))
         )
 
         if search:
@@ -245,9 +246,9 @@ class TherapySessionsView(LoginRequiredMixin, BillingAccessMixin, View):
             item.unbilled_count = len(unbilled)
             item.unbilled_total = (item.session_price or Decimal('0')) * item.unbilled_count
             item.unbilled_session_numbers = [s.session_no for s in unbilled]
-            item.next_session_no = max(
-                (session.session_no for session in records), default=0
-            ) + 1
+            pending = [s for s in records if s.status == TherapySession.STATUS_SCHEDULED]
+            item.next_session_no = (min(pending, key=lambda s: (s.date, s.start_time)).session_no
+                                    if pending else max((s.session_no for s in records), default=0) + 1)
             if not item.package_billed_id:
                 pkg_item = next(
                     (bi for bi in item.therapy_bill_items.all() if bi.billing_type == BILLING_TYPE_PACKAGE),
@@ -342,19 +343,19 @@ class MarkTherapySessionDoneView(LoginRequiredMixin, BillingAccessMixin, View):
                 messages.error(request, error_msg)
                 return redirect(return_to)
 
-            latest_number = prescribed.session_records.aggregate(number=Max('session_no'))['number'] or 0
-            session = TherapySession.objects.create(
-                prescription_therapy=prescribed,
-                session_no=latest_number + 1,
-                date=session_date,
-                status=status,
-                notes=notes,
-                done_by=request.user.innermember,
-            )
+            pending = prescribed.session_records.select_for_update().filter(
+                status=TherapySession.STATUS_SCHEDULED
+            ).order_by('date', 'start_time', 'session_no')
+            session = pending.filter(date=session_date).first() or pending.first()
+            if not session:
+                latest = prescribed.session_records.aggregate(number=Max('session_no'))['number'] or 0
+                session = TherapySession(prescription_therapy=prescribed, session_no=latest + 1)
+            session.date, session.status = session_date, status
+            session.notes, session.done_by = notes, request.user.innermember
+            session.save()
 
             bill = None
             if create_bill:
-                payment_method = request.POST.get('payment_method', 'cash')
                 session_price = prescribed.session_price or Decimal('0')
                 line_items = [
                     {
@@ -368,7 +369,6 @@ class MarkTherapySessionDoneView(LoginRequiredMixin, BillingAccessMixin, View):
                 ]
                 bill = create_direct_therapy_bill(
                     visit=prescribed.prescription.visit,
-                    payment_method=payment_method,
                     line_items=line_items,
                 )
                 session.bill = bill
@@ -379,8 +379,8 @@ class MarkTherapySessionDoneView(LoginRequiredMixin, BillingAccessMixin, View):
                 prescribed.save(update_fields=['status', 'updated_at'])
 
         if create_bill and bill:
-            print_url = (
-                reverse('billing:print_bill', args=[encode_id(prescribed.prescription.visit.id)])
+            bill_url = (
+                reverse('billing:bill_detail', args=[encode_id(prescribed.prescription.visit.id)])
                 + f'?bill_id={encode_id(bill.id)}'
             )
             if is_ajax:
@@ -388,19 +388,22 @@ class MarkTherapySessionDoneView(LoginRequiredMixin, BillingAccessMixin, View):
                     'ok': True,
                     'message': f'{prescribed.therapy.name} session {session.session_no} saved and billed ({bill.bill_number}).',
                     'bill_id': bill.id,
-                    'bill_url': print_url,
+                    'bill_url': bill_url,
                 })
             messages.success(
                 request,
                 f'{prescribed.therapy.name} session {session.session_no} saved and billed ({bill.bill_number}).',
             )
-            return redirect(print_url)
+            return redirect(bill_url)
 
         result = 'marked done' if status == TherapySession.STATUS_DONE else 'recorded as missed'
         success_msg = f'{prescribed.therapy.name} session {session.session_no} {result}.'
 
         if is_ajax:
-            next_session_no = session.session_no + 1 if prescribed.status == 'active' else None
+            next_session_no = None
+            if prescribed.status == 'active':
+                upcoming = pending.first()
+                next_session_no = upcoming.session_no if upcoming else session.session_no + 1
             return JsonResponse({
                 'success': True,
                 'message': success_msg,
@@ -445,7 +448,6 @@ class BillTherapySessionsView(LoginRequiredMixin, BillingAccessMixin, View):
                 messages.error(request, error_msg)
                 return redirect('doctor:therapy:therapy_sessions')
 
-            payment_method = request.POST.get('payment_method', 'cash')
             session_price = prescribed.session_price or Decimal('0')
             line_items = [
                 {
@@ -460,25 +462,24 @@ class BillTherapySessionsView(LoginRequiredMixin, BillingAccessMixin, View):
             ]
             bill = create_direct_therapy_bill(
                 visit=prescribed.prescription.visit,
-                payment_method=payment_method,
                 line_items=line_items,
             )
             for s in unbilled_sessions:
                 s.bill = bill
                 s.save(update_fields=['bill'])
 
-        print_url = (
-            reverse('billing:print_bill', args=[encode_id(prescribed.prescription.visit.id)])
+        bill_url = (
+            reverse('billing:bill_detail', args=[encode_id(prescribed.prescription.visit.id)])
             + f'?bill_id={encode_id(bill.id)}'
         )
         if is_ajax:
             return JsonResponse({
                 'ok': True,
                 'bill_id': bill.id,
-                'bill_url': print_url,
+                'bill_url': bill_url,
             })
         messages.success(request, f'Bill {bill.bill_number} created successfully.')
-        return redirect(print_url)
+        return redirect(bill_url)
 
 
 class BillTherapyPackageView(LoginRequiredMixin, BillingAccessMixin, View):
@@ -503,7 +504,6 @@ class BillTherapyPackageView(LoginRequiredMixin, BillingAccessMixin, View):
                 messages.error(request, error_msg)
                 return redirect('doctor:therapy:therapy_sessions')
 
-            payment_method = request.POST.get('payment_method', 'cash')
             package_price = prescribed.package_price or Decimal('0')
             sessions_count = prescribed.total_sessions
             sessions_label = f"{sessions_count} session{'s' if sessions_count != 1 else ''}"
@@ -519,25 +519,24 @@ class BillTherapyPackageView(LoginRequiredMixin, BillingAccessMixin, View):
             ]
             bill = create_direct_therapy_bill(
                 visit=prescribed.prescription.visit,
-                payment_method=payment_method,
                 line_items=line_items,
             )
             prescribed.package_billed = bill
             prescribed.save(update_fields=['package_billed'])
 
-        print_url = (
-            reverse('billing:print_bill', args=[encode_id(prescribed.prescription.visit.id)])
+        bill_url = (
+            reverse('billing:bill_detail', args=[encode_id(prescribed.prescription.visit.id)])
             + f'?bill_id={encode_id(bill.id)}'
         )
         if is_ajax:
             return JsonResponse({
                 'success': True,
                 'message': f'Package bill {bill.bill_number} created successfully.',
-                'redirect_url': print_url,
+                'redirect_url': bill_url,
                 'bill_number': bill.bill_number,
             })
         messages.success(request, f'Package bill {bill.bill_number} created successfully.')
-        return redirect(print_url)
+        return redirect(bill_url)
 
 
 class TherapySessionDetailView(LoginRequiredMixin, BillingAccessMixin, View):
@@ -605,7 +604,11 @@ class UndoTherapySessionView(LoginRequiredMixin, BillingAccessMixin, View):
                 messages.error(request, 'Only the latest done session can be undone.')
                 return redirect(return_to)
 
-            session.delete()
+            if session.start_time:
+                session.status, session.notes, session.done_by = TherapySession.STATUS_SCHEDULED, '', None
+                session.save(update_fields=['status', 'notes', 'done_by'])
+            else:
+                session.delete()
             if prescribed.status == 'completed' and prescribed.sessions_done < prescribed.total_sessions:
                 prescribed.status = 'active'
                 prescribed.save(update_fields=['status', 'updated_at'])
@@ -634,11 +637,22 @@ class DeleteTherapySessionView(LoginRequiredMixin, View):
             if session.bill_id:
                 messages.error(request, 'Billed sessions cannot be deleted.')
                 return redirect(return_to)
-            session.delete()
-            for idx, s in enumerate(prescribed.session_records.order_by('date', 'pk'), start=1):
-                if s.session_no != idx:
-                    s.session_no = idx
-                    s.save(update_fields=['session_no'])
+            if session.start_time and session.status != TherapySession.STATUS_SCHEDULED:
+                session.status, session.notes, session.done_by = TherapySession.STATUS_SCHEDULED, '', None
+                session.save(update_fields=['status', 'notes', 'done_by'])
+            else:
+                if session.status == TherapySession.STATUS_SCHEDULED:
+                    if prescribed.total_sessions <= 1:
+                        messages.error(request, 'Remove the therapy to cancel its only session.')
+                        return redirect(return_to)
+                    prescribed.total_sessions -= 1
+                    prescribed.sessions = prescribed.total_sessions
+                    prescribed.save(update_fields=['sessions', 'total_sessions', 'updated_at'])
+                session.delete()
+                for idx, s in enumerate(prescribed.session_records.order_by('session_no'), start=1):
+                    if s.session_no != idx:
+                        s.session_no = idx
+                        s.save(update_fields=['session_no'])
             if prescribed.status == 'completed' and prescribed.sessions_done < prescribed.total_sessions:
                 prescribed.status = 'active'
                 prescribed.save(update_fields=['status', 'updated_at'])
@@ -667,12 +681,14 @@ class ReduceTherapyPlanView(LoginRequiredMixin, View):
             ).count()
             last_session_exists = prescribed.session_records.filter(
                 session_no=prescribed.total_sessions
-            ).exists()
+            ).exclude(status=TherapySession.STATUS_SCHEDULED).exists()
 
             if prescribed.status != 'active' or prescribed.total_sessions <= done_count or last_session_exists:
                 messages.error(request, 'There is no pending final session to remove.')
                 return redirect(detail_url)
 
+            prescribed.session_records.filter(session_no=prescribed.total_sessions,
+                                              status=TherapySession.STATUS_SCHEDULED).delete()
             prescribed.total_sessions -= 1
             fields = ['total_sessions', 'updated_at']
             if prescribed.total_sessions == done_count:
@@ -720,6 +736,12 @@ class RemoveTherapyView(LoginRequiredMixin, View):
 
             anything_billed = has_billed_sessions or has_billed_package or has_billed_items
 
+            try:
+                sync_materials(prescribed, {}, False)
+            except ValueError as exc:
+                messages.error(request, str(exc))
+                return redirect(return_to)
+            prescribed.session_records.filter(status=TherapySession.STATUS_SCHEDULED).delete()
             if not anything_billed:
                 therapy_name = prescribed.therapy.name
                 prescribed.session_records.all().delete()
@@ -768,6 +790,7 @@ class CompleteEarlyView(LoginRequiredMixin, View):
                 messages.error(request, 'At least one session must be done before completing early.')
                 return redirect(return_to)
 
+            prescribed.session_records.filter(status=TherapySession.STATUS_SCHEDULED).delete()
             prescribed.total_sessions = done_count
             prescribed.status = 'completed'
             prescribed.save(update_fields=['total_sessions', 'status', 'updated_at'])

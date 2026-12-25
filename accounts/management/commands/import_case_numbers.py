@@ -6,7 +6,6 @@ from typing import Any, Dict, List
 
 import openpyxl
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
 
 from accounts.models import FamilyMember, Patient
 
@@ -60,7 +59,7 @@ def has_effective_check_note(raw_note: str) -> bool:
 
 
 class Command(BaseCommand):
-    help = "Fill Case No. for existing patients from old register Excel file."
+    help = "Compare legacy register numbers with patients without modifying records."
 
     def add_arguments(self, parser):
         parser.add_argument("file", help="Path to the .xlsx file or file-like object")
@@ -68,7 +67,7 @@ class Command(BaseCommand):
             "--apply",
             action="store_true",
             default=False,
-            help="Apply changes to the database. Without this flag, a dry run is performed.",
+            help="Deprecated. This command only produces a report.",
         )
         parser.add_argument(
             "--report",
@@ -80,7 +79,6 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         file_input = options["file"]
-        apply_changes = options["apply"]
         report_path = options["report"] or "report.csv"
 
         if isinstance(file_input, (str, os.PathLike)):
@@ -138,7 +136,6 @@ class Command(BaseCommand):
                     "name": p_name,
                     "phone": p.phone or "",
                     "case_no": p.case_no or "",
-                    "instance": p,
                 })
 
         for m in FamilyMember.objects.all():
@@ -151,11 +148,10 @@ class Command(BaseCommand):
                     "name": m_name,
                     "phone": m.phone or "",
                     "case_no": m.case_no or "",
-                    "instance": m,
                 })
 
         counts = {
-            "will set": 0,
+            "missing": 0,
             "already set": 0,
             "conflict": 0,
             "multiple matches": 0,
@@ -175,7 +171,6 @@ class Command(BaseCommand):
                 excel_name_counts[norm] += 1
 
         report_rows = []
-        to_update = []
 
         for row_idx, row in enumerate(raw_rows[1:], start=2):
             if not any(cell is not None and str(cell).strip() for cell in row):
@@ -212,10 +207,7 @@ class Command(BaseCommand):
                 match = matches[0]
                 existing_case_no = (match["case_no"] or "").strip()
                 if not existing_case_no:
-                    status = "will set"
-                    to_update.append((match["instance"], case_no_str))
-                    # Update in-memory record so subsequent rows reflect this change
-                    match["case_no"] = case_no_str
+                    status = "missing"
                 elif existing_case_no == case_no_str:
                     status = "already set"
                 else:
@@ -232,13 +224,6 @@ class Command(BaseCommand):
                 "status": status,
                 "matched_patient": format_matched_patient(matches),
             })
-
-        # Apply updates if requested
-        if apply_changes and to_update:
-            with transaction.atomic():
-                for instance, target in to_update:
-                    instance.case_no = target
-                    instance.save(update_fields=["case_no"])
 
         # Write report.csv
         with open(report_path, "w", newline="", encoding="utf-8") as f:
@@ -265,13 +250,8 @@ class Command(BaseCommand):
 
         # Print summary
         self.stdout.write(self.style.SUCCESS("Import Case Numbers Summary:"))
-        for st in ("will set", "already set", "conflict", "multiple matches", "not found", "needs check", "duplicate in register"):
+        for st in ("missing", "already set", "conflict", "multiple matches", "not found", "needs check", "duplicate in register"):
             self.stdout.write(f"  {st}: {counts[st]}")
         self.stdout.write(f"Total rows: {len(report_rows)}")
 
-        if apply_changes:
-            self.stdout.write(self.style.SUCCESS(f"Applied case numbers to {counts['will set']} records."))
-        else:
-            self.stdout.write(self.style.WARNING("Dry run complete. No records modified. (Use --apply to commit changes.)"))
-
-        self.stdout.write(f"Report written to: {report_path}")
+        self.stdout.write(self.style.WARNING("Report only. No case numbers were changed."))

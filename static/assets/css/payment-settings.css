@@ -1,0 +1,64 @@
+.payment-page .payment-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr);
+    align-items: start;
+    gap: 24px;
+    max-width: 1120px;
+}
+.payment-page .dc-card { min-width: 0; border-radius: 16px; }
+.payment-page .dc-card-header, .payment-page .dc-card-footer { padding: 16px 24px; }
+.payment-page .payment-fields { display: grid; gap: 16px; padding: 24px; }
+.payment-fields > * { min-width: 0; overflow-wrap: anywhere; }
+.payment-fields .dc-section-title { margin: 0; padding-top: 16px; border-top: 1px solid var(--border-light); }
+.payment-fields .dc-hint { display: block; margin-top: 8px; }
+.payment-fields .errorlist { color: var(--bs-danger); padding: 0; margin: 8px 0 0; list-style: none; font-size: .875rem; }
+.payment-toggles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.payment-page .method-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    padding: 16px;
+    border: 1px solid var(--border-light);
+    border-radius: 14px;
+    font-weight: 600;
+    transition: background .2s, border-color .2s;
+}
+.method-toggle span { display: flex; gap: 8px; align-items: center; }
+.method-toggle i { color: #015315; }
+.method-toggle:has(input:checked) { background: #EAF4EA; }
+.payment-page .method-toggle input { margin: 0; flex-shrink: 0; cursor: pointer; }
+.payment-page .method-toggle input:checked { background-color: #015315; border-color: #015315; }
+.payment-slip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px;
+    gap: 16px;
+    text-align: center;
+    color: #015315;
+    overflow-wrap: anywhere;
+}
+.payment-slip h3 { font: 700 1.875rem/1.1 "Cormorant Garamond", serif; }
+.payment-slip > * { max-width: 100%; margin: 0; }
+.payment-slip .qr-frame {
+    display: grid;
+    place-items: center;
+    width: min(100%, 260px);
+    aspect-ratio: 1;
+    border-radius: 16px;
+    border: 1px solid var(--border-light);
+    box-shadow: var(--shadow);
+    background: #fff;
+}
+.qr-frame img { width: 100%; height: 100%; object-fit: contain; aspect-ratio: 1; border-radius: 16px; }
+.qr-frame i { font-size: 5rem; opacity: .22; }
+@media (max-width: 1100px) {
+    .payment-toggles { grid-template-columns: 1fr; }
+}
+@media (max-width: 767px), (min-width: 992px) and (max-width: 1024px) {
+    .payment-page .payment-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    .payment-page .payment-fields, .payment-page .dc-card-header, .payment-page .dc-card-footer { padding: 16px; }
+    .payment-page .btn-page { width: 100%; justify-content: center; }
+}

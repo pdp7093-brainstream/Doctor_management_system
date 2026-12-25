@@ -12,8 +12,19 @@
         else window.alert(message);
     }
 
+    function previewReceipt() {
+        const result = dialog.querySelector('[data-current]');
+        if (!result) return;
+        const received = dialog.querySelector('[name=quantity]').valueAsNumber;
+        const total = Number(result.dataset.current) + received;
+        result.hidden = !Number.isInteger(received) || received < 1 || total > 2147483647;
+        result.textContent = result.hidden ? '' :
+            `New total: ${total.toLocaleString('en-IN')} ${total === 1 ? result.dataset.one : result.dataset.many}`;
+    }
+    root.addEventListener('input', previewReceipt);
+
     async function openRestock(id, button) {
-        if (!/^[1-9]\d{0,17}$/.test(id)) return showError('Medicine variant not found');
+        if (!/^[1-9]\d{0,17}$/.test(id)) return showError('Medicine not found');
         loading?.abort();
         loading = new AbortController();
         const {signal} = loading;
@@ -27,7 +38,7 @@
             dialog.innerHTML = html;
             modal.show();
         } catch {
-            if (!signal.aborted) showError('Unable to load this medicine variant');
+            if (!signal.aborted) showError('Unable to load this medicine');
         }
     }
 
@@ -52,6 +63,7 @@
             });
             if (response.status === 400) {
                 dialog.innerHTML = await response.text();
+                previewReceipt();
                 dialog.querySelector('[aria-invalid=true]')?.focus();
                 return;
             }

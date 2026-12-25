@@ -19,7 +19,7 @@ from therapy.models import (
     TherapySession,
     TherapyBillItem,
 )
-from .models import Bill, BillItem
+from .models import Bill, BillItem, PaymentSettings
 from .views import generate_bill_from_visit
 
 
@@ -41,6 +41,26 @@ class BillingFlowTests(TestCase):
         )
         self.visit = Visit.objects.create(patient=self.patient, doctor=self.doctor, appointment=appointment)
         self.prescription = Prescription.objects.create(visit=self.visit)
+
+    def test_front_desk_case_number_for_new_patient_only(self):
+        biller = User.objects.create_user(username='manual-biller')
+        InnerMember.objects.create(user=biller, role='biller')
+        self.client.force_login(biller)
+        self.patient.case_no = '1039'
+        self.patient.save(update_fields=['case_no'])
+        data = {
+            'name': 'New Patient', 'email': 'new@example.org', 'phone': '9876543211',
+            'appointment_date': '2026-01-03', 'appointment_time': '10:00', 'case_no': ' 1039 ',
+        }
+        url = reverse('billing:add_bill')
+        self.assertContains(self.client.post(url, data), 'Case No. 1039 is already used by patient')
+        self.assertFalse(User.objects.filter(email=data['email']).exists())
+        self.client.post(url, {**data, 'case_no': ' 1040 '})
+        patient = Patient.objects.get(phone=data['phone'])
+        self.assertEqual(patient.case_no, '1040')
+        self.client.post(url, {**data, 'patient_id': patient.pk, 'appointment_time': '11:00'})
+        patient.refresh_from_db()
+        self.assertEqual(patient.case_no, '1040')
 
     def add_medicine_item(self, short_name, name, price, dosage='1-2', days=3):
         medicine = Medicine.objects.create(name=name, short_name=short_name)
@@ -163,26 +183,25 @@ class BillingFlowTests(TestCase):
         )
         self.client.force_login(self.doctor_user)
         url = reverse('billing:print_bill', args=[hashid.encode_id(self.visit.id)])
-        page = self.client.get(url)
-        for label in ['Consultation', 'In person', '₹1,20,300.00', '₹6,000.00', '₹1,26,200.00', 'Balance due']:
-            self.assertContains(page, label)
-        self.assertNotContains(page, 'PRIVATE_')
-        self.assertNotContains(page, 'Payments:')
-        bill.payment_status = 'partial'
-        bill.save()
-        page = self.client.get(url)
-        self.assertContains(page, 'Partially paid')
-        self.assertNotContains(page, 'Balance due')
+        for status in ('unpaid', 'partial'):
+            bill.payment_status = status
+            bill.save()
+            self.assertEqual(self.client.get(url).status_code, 403)
         bill.payment_status = 'paid'
         bill.save()
         page = self.client.get(url)
-        self.assertContains(page, 'Payments: UPI · ₹1,26,200.00')
+        for label in ['Consultation', 'In person', '₹1,20,300.00', '₹6,000.00', 'Payments: UPI · ₹1,26,200.00']:
+            self.assertContains(page, label)
+        self.assertNotContains(page, 'PRIVATE_')
         self.assertNotContains(page, 'Balance due')
 
     def test_printed_bill_does_not_show_diagnosis(self):
         self.visit.diagnosis = 'SECRET_CLINICAL_DIAGNOSIS'
         self.visit.save(update_fields=['diagnosis'])
         bill = generate_bill_from_visit(self.visit)
+        bill.payment_status = 'paid'
+        bill.payment_method = 'cash'
+        bill.save()
         biller_user = User.objects.create_user(username='biller-print', password='password')
         InnerMember.objects.create(user=biller_user, role='biller')
         url = (
@@ -238,3 +257,157 @@ class BillingFlowTests(TestCase):
         self.assertTrue(response.json()['success'])
         self.assertFalse(Bill.objects.filter(pk=bill.pk).exists())
         self.assertTrue(Appointment.objects.filter(pk=appointment_id).exists())
+
+    def test_separate_gst_and_pack_details_match_print(self):
+        clinic = ClinicSettings.get()
+        clinic.default_gst = Decimal('5')
+        clinic.consultation_gst = Decimal('2.50')
+        clinic.default_consultation_fee = Decimal('100.20')
+        clinic.save()
+        item = self.add_medicine_item('gst', 'Medicine', '10.10', dosage='1-0-0', days=1)
+        variant = item.medicine_variant
+        variant.power = '650mg'
+        variant.pack_size = 10
+        variant.save()
+        PrescriptionTherapy.objects.create(
+            prescription=self.prescription, therapy=Therapy.objects.create(name='Package'),
+            billing_type=BILLING_TYPE_PACKAGE, total_sessions=2, package_price=Decimal('40'),
+        )
+        bill = generate_bill_from_visit(self.visit)
+        self.assertEqual(bill.medicine_gst_amount, Decimal('0.51'))
+        self.assertEqual(bill.consultation_gst_amount, Decimal('2.51'))
+        self.assertEqual(bill.total, Decimal('153.32'))
+        self.client.force_login(self.doctor_user)
+        detail = reverse('billing:bill_detail', args=[hashid.encode_id(self.visit.pk)])
+        payload = self.review(bill, discount='2.00')
+        self.assertEqual(self.client.post(detail, {**payload, 'payment_method': 'cash'}).status_code, 200)
+        bill.refresh_from_db()
+        self.assertEqual(bill.net_subtotal + bill.gst_amount, bill.total)
+        for url in (detail, reverse('billing:print_bill', args=[hashid.encode_id(self.visit.pk)])):
+            page = self.client.get(url)
+            for value in ('650mg', '10 tab', 'GST on medicines (5%)', 'GST on consultation (2.50%)',
+                          '₹148.30', '₹0.51', '₹2.51', '₹151.32'):
+                self.assertContains(page, value)
+        variant.pack_size = None
+        variant.save()
+        self.assertEqual(bill.items.get().pack_label, '—')
+
+    def test_payment_access_preview_validation_and_switches(self):
+        from .payment_settings import upi_uri
+        url = reverse('billing:payment_settings')
+        user = User.objects.create_user(username='payment-biller')
+        InnerMember.objects.create(user=user, role='biller')
+        self.client.force_login(user)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url, {'preview': '1'}).status_code, 403)
+        self.client.force_login(self.doctor_user)
+        self.assertContains(self.client.get(url), 'Accept Cash')
+        settings = PaymentSettings.get()
+        self.assertTrue(settings.accept_upi and settings.accept_cash)
+        self.assertContains(self.client.post(url, {'upi_id': 'no-bank'}), 'Enter a valid UPI ID')
+        data = {'upi_id': 'test@bank', 'payee_name': 'A & B', 'accept_upi': 'on'}
+        self.assertEqual(upi_uri('test@bank', 'A & B'), 'upi://pay?pa=test%40bank&pn=A%20%26%20B&cu=INR')
+        preview = self.client.post(url, {**data, 'preview': '1'})
+        self.assertEqual(preview['Content-Type'], 'image/svg+xml')
+        self.assertContains(preview, '<svg')
+        self.assertFalse(PaymentSettings.get().upi_id)
+        self.assertRedirects(self.client.post(url, data), url)
+        self.assertEqual(PaymentSettings.objects.count(), 1)
+        self.assertNotIn('cash', dict(PaymentSettings.get().methods()))
+        detail = reverse('billing:bill_detail', args=[hashid.encode_id(self.visit.pk)])
+        self.assertNotContains(self.client.get(detail), 'option value="cash"')
+        self.client.post(detail, {'payment_method': 'cash', 'payment_status': 'paid'})
+        self.assertEqual(self.visit.bills.get().payment_status, 'unpaid')
+        self.client.force_login(User.objects.create_superuser('payment-admin'))
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.get(reverse('admin:billing_paymentsettings_change', args=[1])).status_code, 200)
+
+    def review(self, bill, **changes):
+        detail = reverse('billing:bill_detail', args=[hashid.encode_id(bill.visit_id)])
+        bill_id = hashid.encode_id(bill.pk)
+        result = self.client.post(detail, {'bill_id': bill_id, 'action': 'review', **changes})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.json()['amount'], f'{bill.total - Decimal(changes.get("discount", 0)):.2f}')
+        return {'action': 'collect', 'bill_id': bill_id, 'quote': result.json()['quote']}
+
+    def test_cash_payment_is_final_and_private(self):
+        biller = User.objects.create_user(username='cashier')
+        InnerMember.objects.create(user=biller, role='biller')
+        self.client.force_login(biller)
+        self.visit.diagnosis = self.visit.notes = 'PRIVATE_CLINICAL'
+        self.visit.save()
+        self.prescription.pathya = 'PRIVATE_RX'
+        self.prescription.save()
+        bill = Bill.objects.create(visit=self.visit, consultation_fee=Decimal('100.50'), notes='PRIVATE_NOTE')
+        args = [hashid.encode_id(self.visit.pk)]
+        detail = reverse('billing:bill_detail', args=args)
+        invoice = reverse('billing:print_bill', args=args)
+        page = self.client.get(detail)
+        self.assertContains(page, 'Collect Payment')
+        for text in ('PRIVATE_', invoice, 'Generate Bill', 'name="payment_status"'):
+            self.assertNotContains(page, text)
+        dialog = reverse('appointment:appointment_detail_modal', args=[hashid.encode_id(self.visit.appointment_id)])
+        self.assertNotContains(self.client.get(dialog), 'PRIVATE_')
+        self.assertEqual(self.client.get(invoice).status_code, 403)
+        self.assertNotContains(self.client.get(reverse('billing:bill_list')), invoice)
+        payload = self.review(bill)
+        payload['payment_method'] = 'cash'
+        self.assertEqual(self.client.post(detail, {**payload, 'amount_received': '100'}).status_code, 400)
+        bill.refresh_from_db()
+        self.assertEqual(bill.payment_status, 'unpaid')
+        response = self.client.post(detail, {**payload, 'amount_received': '200', 'total': '1.00'})
+        bill.refresh_from_db()
+        self.assertEqual(bill.payment_method, 'cash')
+        self.assertEqual(bill.payment_status, 'paid')
+        self.assertEqual(bill.total, Decimal('100.50'))
+        self.assertEqual(bill.collected_by, biller)
+        self.assertIsNotNone(bill.paid_at)
+        self.assertEqual(bill.notes, 'PRIVATE_NOTE')
+        paid_at = bill.paid_at
+        page = self.client.get(response.json()['url'])
+        self.assertContains(page, 'Paid · Cash')
+        self.assertContains(page, 'Print Invoice')
+        self.assertNotContains(page, 'Collect Payment')
+        self.assertContains(self.client.get(invoice), 'Payments: Cash')
+        self.assertEqual(self.client.post(detail, payload).status_code, 409)
+        bill.refresh_from_db()
+        self.assertEqual(bill.paid_at, paid_at)
+
+    def test_upi_quote_contains_exact_total_and_reference(self):
+        from unittest.mock import patch
+        from urllib.parse import parse_qs, urlsplit
+        import qrcode
+
+        self.client.force_login(self.doctor_user)
+        settings = PaymentSettings.get()
+        settings.accept_cash = False
+        settings.save()
+        bill = Bill.objects.create(visit=self.visit, consultation_fee=Decimal('234.50'))
+        args = [hashid.encode_id(self.visit.pk)]
+        detail = reverse('billing:bill_detail', args=args)
+        page = self.client.get(detail)
+        self.assertNotContains(page, 'id="method-cash"')
+        self.assertContains(page, 'Set UPI in Payment Settings')
+        payload = self.review(bill)
+        for method in ('cash', 'card', 'upi'):
+            self.assertEqual(self.client.post(detail, {**payload, 'payment_method': method}).status_code, 400)
+        settings.upi_id = 'clinic@bank'
+        settings.payee_name = 'Clinic & Care'
+        settings.save()
+        with patch('billing.payment_settings.qrcode.make', wraps=qrcode.make) as make:
+            payload = self.review(bill)
+        uri = urlsplit(make.call_args.args[0])
+        self.assertEqual((uri.scheme, uri.netloc), ('upi', 'pay'))
+        self.assertEqual(parse_qs(uri.query), {
+            'pa': ['clinic@bank'], 'pn': ['Clinic & Care'], 'am': ['234.50'],
+            'cu': ['INR'], 'tn': [bill.bill_number],
+        })
+        payload.update(payment_method='upi', payment_ref='  ABC123  ')
+        self.assertEqual(self.client.post(detail, payload).status_code, 200)
+        self.assertEqual(self.client.post(detail, payload).status_code, 409)
+        bill.refresh_from_db()
+        self.assertEqual(bill.payment_ref, 'ABC123')
+        self.assertEqual(bill.collected_by, self.doctor_user)
+        invoice = self.client.get(reverse('billing:print_bill', args=args))
+        self.assertContains(invoice, 'Payments: UPI')
+        self.assertContains(invoice, 'ABC123')

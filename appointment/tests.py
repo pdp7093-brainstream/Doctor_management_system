@@ -199,6 +199,8 @@ class PrescriptionAdviceTests(TestCase):
     def setUp(self):
         patient_user = User.objects.create_user(username='advice-patient', first_name='Test')
         patient, _ = Patient.objects.get_or_create(user=patient_user)
+        patient.case_no = 'RX-123'
+        patient.save(update_fields=['case_no'])
         self.doctor_user = User.objects.create_user(username='advice-doctor')
         from doctor.models import InnerMember
         doctor = InnerMember.objects.create(user=self.doctor_user, role='doctor', is_owner=True)
@@ -249,6 +251,8 @@ class PrescriptionAdviceTests(TestCase):
         self.client.force_login(self.visit.patient.user)
         owner_response = self.client.get(url)
         self.assertEqual(owner_response.status_code, 200)
+        self.assertNotContains(owner_response, 'RX-123')
+        self.assertNotContains(owner_response, 'Case No.')
 
         other_user = User.objects.create_user(username='other-patient')
         self.client.force_login(other_user)
@@ -256,7 +260,7 @@ class PrescriptionAdviceTests(TestCase):
         self.assertEqual(other_response.status_code, 404)
 
 
-    def test_prescription_pages_show_selected_patient_case_number_or_dash(self):
+    def test_prescription_uses_selected_person_and_requires_number_for_print(self):
         from accounts.models import FamilyMember
 
         self.client.force_login(self.doctor_user)
@@ -292,13 +296,10 @@ class PrescriptionAdviceTests(TestCase):
 
         family_member.case_no = ''
         family_member.save(update_fields=['case_no'])
-        for url in (prescription_url, print_url):
-            with self.subTest(person='family member without case number', url=url):
-                response = self.client.get(url)
-                self.assertEqual(response.status_code, 200)
-                self.assertContains(response, 'Case No.')
-                self.assertContains(response, '—')
-                self.assertNotContains(response, 'PAT-123')
+        response = self.client.get(prescription_url)
+        self.assertContains(response, 'name="case_no"')
+        self.assertNotContains(response, 'PAT-123')
+        self.assertRedirects(self.client.get(print_url), prescription_url)
 
     def test_advice_lines_are_normalized_and_saved(self):
         self.prescription.pathya = normalize_advice_lines(' Warm water \n\nMOONG DAL\nwarm water ')
@@ -520,6 +521,7 @@ class PrescriptionPostFailureTests(TestCase):
 
     def _post_data(self, **extra):
         data = {
+            'case_no': 'RX-100',
             'symptoms': 'Updated symptoms',
             'diagnosis': 'Updated diagnosis',
             'notes': 'Updated notes',
@@ -529,6 +531,43 @@ class PrescriptionPostFailureTests(TestCase):
         }
         data.update(extra)
         return data
+
+    def test_required_number_blocks_save_completion_and_print(self):
+        self.prescription.delete()
+        self.client.get(self.url)
+        for data in ({}, {'case_no': '  ', 'complete_visit': '1'}):
+            response = self.client.post(self.url, data)
+            self.assertContains(response, 'Case No. is required.')
+        self.visit.refresh_from_db()
+        self.assertEqual(self.visit.visted_status, 'in_progress')
+        self.assertFalse(Prescription.objects.filter(visit=self.visit).exists())
+        url = reverse('appointment:print_prescription', args=[encode_id(self.visit.pk)])
+        self.assertRedirects(self.client.get(url), self.url)
+        self.assertEqual(self.client.post(url, {}).status_code, 400)
+
+    def test_cross_table_duplicate_and_manual_change(self):
+        from accounts.models import FamilyMember
+        member = FamilyMember.objects.create(patient=self.visit.patient, name='Renu Shah', relation='Sister', case_no='1039')
+        response = self.client.post(self.url, self._post_data(case_no=' 1039 '))
+        self.assertContains(response, 'Case No. 1039 is already used by Renu Shah')
+        self.visit.patient.refresh_from_db()
+        self.assertIsNone(self.visit.patient.case_no)
+        for number in ('1040', '1040', '1041'):
+            response = self.client.post(self.url, self._post_data(case_no=f' {number} '))
+            self.assertEqual(response.status_code, 302)
+            self.visit.patient.refresh_from_db()
+            self.assertEqual(self.visit.patient.case_no, number)
+            self.assertContains(self.client.get(self.url), f'value="{number}"')
+        appointment = self.visit.appointment
+        appointment.family_member = member
+        appointment.save(update_fields=['family_member'])
+        response = self.client.post(self.url, self._post_data(case_no='1041'))
+        self.assertContains(response, 'Case No. 1041 is already used by post-patient')
+        self.client.post(self.url, self._post_data(case_no='1042'))
+        member.refresh_from_db()
+        self.assertEqual(member.case_no, '1042')
+        self.visit.patient.refresh_from_db()
+        self.assertEqual(self.visit.patient.case_no, '1041')
 
     def test_bill_failure_rolls_back_completion_and_returns_error(self):
         with patch(
@@ -547,6 +586,7 @@ class PrescriptionPostFailureTests(TestCase):
         self.assertEqual(self.visit.visted_status, 'in_progress')
         self.assertNotEqual(self.visit.appointment.status, 'completed')
         self.assertIsNone(self.visit.symptoms)
+        self.assertIsNone(self.visit.patient.case_no)
         self.assertEqual(self.prescription.pathya, '')
         self.assertTrue(any(
             'Bill could not be generated: test bill failure' in str(message)

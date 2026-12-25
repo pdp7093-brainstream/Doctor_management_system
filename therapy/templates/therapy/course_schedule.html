@@ -1,0 +1,8 @@
+{% if course.time_label %}
+<details class="small mt-1">
+    <summary>Schedule</summary>
+    {% for session in course.session_records.all %}
+    <div>{{ session.date|date:"d M Y" }} · {{ session.time_label }} · {{ session.get_status_display }}</div>
+    {% endfor %}
+</details>
+{% endif %}

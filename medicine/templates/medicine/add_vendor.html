@@ -26,26 +26,31 @@
                         <div class="row g-3">
                             <div class="col-12">
                                 <label class="dc-label" for="vendor-name">Vendor Name <span class="dc-muted">*</span></label>
-                                <input id="vendor-name" type="text" name="name" class="form-control patient-input"
+                                <input id="vendor-name" type="text" name="name" value="{{ vendor.name|default:"" }}" class="form-control patient-input"
                                     placeholder="Enter vendor company name" required>
+                                {{ form.name.errors }}
                                 <small class="dc-hint">Full name or company name of the medicine supplier</small>
                             </div>
                             <div class="col-md-6">
                                 <label class="dc-label" for="vendor-phone">Phone Number</label>
-                                <input id="vendor-phone" type="text" name="phone" class="form-control patient-input"
+                                <input id="vendor-phone" type="text" name="phone" value="{{ vendor.phone|default:"" }}" class="form-control patient-input"
                                     placeholder="Enter phone number" maxlength="10" inputmode="tel" autocomplete="tel">
+                                {{ form.phone.errors }}
                                 <small class="dc-hint">10 digit phone number</small>
                             </div>
                             <div class="col-md-6">
                                 <label class="dc-label" for="vendor-email">Email Address</label>
-                                <input id="vendor-email" type="email" inputmode="email" name="email" class="form-control patient-input"
+                                <input id="vendor-email" type="email" inputmode="email" name="email" value="{{ vendor.email|default:"" }}" class="form-control patient-input"
                                     placeholder="vendor@company.com">
+                                {{ form.email.errors }}
                                 <small class="dc-hint keep-mobile">For communication and invoices</small>
                             </div>
+                            {% include "medicine/vendor_registration_fields.html" %}
                             <div class="col-12">
                                 <label class="dc-label" for="vendor-address">Address</label>
                                 <textarea id="vendor-address" name="address" class="form-control patient-input patient-textarea"
-                                    rows="3" placeholder="Street, City, State, PIN"></textarea>
+                                    rows="3" placeholder="Street, City, State, PIN">{{ vendor.address|default:"" }}</textarea>
+                                {{ form.address.errors }}
                                 <small class="dc-hint">Complete address for delivery and official correspondence</small>
                             </div>
                         </div>

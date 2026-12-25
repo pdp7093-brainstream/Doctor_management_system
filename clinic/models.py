@@ -1,4 +1,7 @@
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
+
+GST_VALIDATORS = [MinValueValidator(0), MaxValueValidator(100)]
 
 class ClinicSettings(models.Model):
 
@@ -57,7 +60,10 @@ class ClinicSettings(models.Model):
 
     # ── Bill Settings ────────────────────────────────────────
     default_gst        = models.DecimalField(
-        max_digits=5, decimal_places=2, default=18
+        max_digits=5, decimal_places=2, default=18, validators=GST_VALIDATORS
+    )
+    consultation_gst = models.DecimalField(
+        'Consultation GST (%)', max_digits=5, decimal_places=2, default=0, validators=GST_VALIDATORS
     )
     default_consultation_fee = models.DecimalField(
         max_digits=8, decimal_places=2, default=0

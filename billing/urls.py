@@ -1,9 +1,11 @@
 from django.urls import path
 from . import views
+from .payment_settings import payment_settings
 
 app_name = 'billing'
 
 urlpatterns = [
+    path('payment-settings/', payment_settings, name='payment_settings'),
     path('', views.BillListView.as_view(), name='bill_list'),
     path('add/', views.AddBillView.as_view(), name='add_bill'),
     path('visit/<str:hid>/', views.BillDetailView.as_view(), name='bill_detail'),

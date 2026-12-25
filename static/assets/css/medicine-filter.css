@@ -35,3 +35,40 @@
 #restockModal .restock-summary strong { font: 700 22px/1.2 "Cormorant Garamond", serif; color: #015315; }
 #restockModal .errorlist { list-style: none; padding: 0; margin: 8px 0 0; font-size: 13px; color: var(--bs-danger); }
 #restockModal .form-control, #restockModal .form-select { font-size: 14px; padding: 12px; }
+
+/* Medicine Store polished list */
+.medicine-manage-page .dc-card { border-radius: 16px; box-shadow: 0 8px 24px rgba(1,83,21,.08); }
+.medicine-manage-page .dc-card-title { font-family: "Cormorant Garamond", serif; }
+.medicine-manage-page .dc-table { min-width: 720px; }
+.medicine-manage-page .dc-table tbody tr { transition: background-color .16s ease; }
+.medicine-manage-page .dc-table tbody tr:hover > td { background: #f8fbf7; }
+.medicine-manage-page .medicine-name-cell { min-width: 260px; }
+.medicine-manage-page .dc-name { display: block; color: #18351e; font-weight: 700; }
+.medicine-manage-page .medicine-name-meta { display: block; margin-top: 3px; color: #7a867d; font-size: .78rem; line-height: 1.35; }
+.medicine-manage-page .medicine-price-tag { display: table; margin-top: 6px; border-radius: 999px; padding: 2px 8px; background: #fff1df; color: #a85400; font-size: .7rem; font-weight: 700; }
+.medicine-manage-page .medicine-type-pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 5px 10px; background: #edf5ec; color: #015315; font-size: .78rem; font-weight: 700; line-height: 1.2; text-decoration: none; }
+.medicine-manage-page .medicine-type-pill:hover { color: #015315; text-decoration: none; background: #e3efe2; }
+.medicine-manage-page .medicine-type-muted { background: #f2f4f1; color: #7a867d; }
+.medicine-manage-page .medicine-stock-line { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.medicine-manage-page .stock-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; box-shadow: 0 0 0 3px rgba(1,83,21,.08); }
+.medicine-manage-page .stock-green { background: #198754; }
+.medicine-manage-page .stock-amber { background: #d97706; box-shadow: 0 0 0 3px rgba(217,119,6,.10); }
+.medicine-manage-page .stock-red { background: #b42318; box-shadow: 0 0 0 3px rgba(180,35,24,.10); }
+.medicine-manage-page .medicine-row-actions { justify-content: flex-end; gap: 6px; }
+.medicine-manage-page .restock-action-icon { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; border: 1px solid #dce9dc; border-radius: 10px; background: #fff; color: #015315; }
+.medicine-manage-page .restock-action-icon:hover { border-color: #015315; background: #f3f8f2; }
+.medicine-manage-page .restock-action-icon:disabled { cursor: not-allowed; opacity: .45; }
+
+@media (max-width: 767.98px) {
+    .medicine-manage-page .dc-card { border: 0; box-shadow: none; background: transparent; }
+    .medicine-manage-page .dc-table { min-width: 0; }
+    .medicine-manage-page .medicine-main-row { display: block !important; margin-bottom: 10px; border: 1px solid #e6ece4; border-radius: 14px; background: #fff; box-shadow: 0 4px 14px rgba(1,83,21,.06); overflow: hidden; }
+    .medicine-manage-page .medicine-main-row > td:not(.medicine-mobile-cell) { display: none !important; }
+    .medicine-manage-page .medicine-mobile-card { grid-template-columns: minmax(0,1fr) auto; gap: 8px 10px; margin: 0; padding: 14px; border: 0; border-radius: 14px; }
+    .medicine-manage-page .medicine-mobile-main { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+    .medicine-manage-page .medicine-mobile-name { width: 100%; color: #18351e; font-family: "Cormorant Garamond", serif; font-size: 1.05rem; font-weight: 700; }
+    .medicine-manage-page .medicine-mobile-company { color: #7a867d; font-size: .78rem; }
+    .medicine-manage-page .medicine-mobile-actions { grid-row: 1 / span 2; }
+    .medicine-manage-page .medicine-mobile-meta { grid-column: 1; grid-row: 2; color: #4a5a4e; font-size: .82rem; }
+    .medicine-manage-page .medicine-price-tag { margin-top: 0; }
+}

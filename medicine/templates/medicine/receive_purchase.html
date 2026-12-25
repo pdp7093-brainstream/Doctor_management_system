@@ -56,11 +56,11 @@
                             {% for item in purchase.items.all %}
                             <tr>
                                 <td class="dc-name">
-                                    {{ item.medicine_variant.medicine.name }}
+                                    {{ item.medicine_variant.medicine.name }} {{ item.medicine_variant.power }}
                                     <input type="hidden" name="item_id[]" value="{{ item.id }}">
                                 </td>
                                 <td>
-                                    <span class="dc-badge grey">{{ item.medicine_variant.power }}</span>
+                                    {{ item.medicine_variant.pack_label }}
                                 </td>
                                 <td class="text-end dc-mono">
                                     {{ item.quantity_strips }}

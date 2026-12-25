@@ -72,7 +72,7 @@
                     {% for item in prescription_items %}
                     <tr>
                         <td>{{ forloop.counter }}</td>
-                        <td>{% if item.medicine_variant %}{{ item.medicine_variant.medicine.name }}{% else %}—{% endif %}</td>
+                        <td>{{ item.display_name|default:"—" }}</td>
                         <td>{% if item.medicine_variant %}{{ item.medicine_variant.power }}{% else %}—{% endif %}</td>
                         <td>
                             <span class="badge bg-light text-dark" title="{{ item.dose_title }}">{{ item.dose_display|dose_fractions }}</span>
@@ -93,7 +93,7 @@
         <div class="table-responsive">
             <table class="table table-sm align-middle">
                 <thead><tr><th>Therapy</th><th>Progress</th><th>Frequency</th><th>Start date</th><th>Notes</th></tr></thead>
-                <tbody>{% for item in prescription_therapies %}<tr><td>{{ item.therapy.name }} <span class="text-muted small">{{ item.therapy.duration_minutes }} min</span></td><td><div class="small fw-semibold">{{ item.progress_text }}</div><progress value="{{ item.progress_percent }}" max="100"></progress></td><td>{{ item.get_frequency_display }}</td><td>{% if item.start_date %}{{ item.start_date|date:"d M Y" }}{% else %}—{% endif %}</td><td>{{ item.notes|default:"—" }}</td></tr>{% endfor %}</tbody>
+                <tbody>{% for item in prescription_therapies %}<tr><td>{{ item.therapy.name }} <span class="text-muted small">{{ item.duration_minutes|default:item.therapy.duration_minutes }} min</span></td><td><div class="small fw-semibold">{{ item.progress_text }}</div><progress value="{{ item.progress_percent }}" max="100"></progress></td><td>{{ item.get_frequency_display }}{% if item.time_label %} · {{ item.time_label }}{% endif %}</td><td>{% if item.start_date %}{{ item.start_date|date:"d M Y" }}{% include "therapy/course_schedule.html" with course=item %}{% else %}—{% endif %}</td><td>{{ item.notes|default:"—" }}</td></tr>{% endfor %}</tbody>
             </table>
         </div>
     </div>

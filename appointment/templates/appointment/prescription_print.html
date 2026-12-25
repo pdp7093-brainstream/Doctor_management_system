@@ -23,7 +23,7 @@
     </form>
     <main>
         <section class="rx-page">
-            <span class="rx-case" aria-label="Case No.">{{ patient_record.case_no|default:'—' }}</span>
+            {% if can_fill_print_fields %}<span class="rx-case" aria-label="Case No.">{{ patient_record.case_no }}</span>{% endif %}
             <span class="rx-day">{{ rx_date|date:"d" }}</span>
             <span class="rx-month">{{ rx_date|date:"m" }}</span>
             <span class="rx-year">{{ rx_date|date:"y" }}</span>
@@ -39,10 +39,10 @@
                     <thead><tr><th>#</th><th>Medicine</th><th>Dose <small>(M - A - E - N)</small></th><th>Timing</th><th>Duration</th><th>Qty</th></tr></thead>
                     <tbody>
                     {% for item in prescription_items %}
-                    {% if item.medicine_variant.medicine.name %}
+                    {% if item.display_name %}
                     <tr class="rx-item">
                         <td class="rx-number"></td>
-                        <td><b>{{ item.medicine_variant.medicine.name }}</b><small>{{ item.medicine_variant.medicine.medicine_type.name }} {{ item.medicine_variant.power }}</small></td>
+                        <td><b>{{ item.display_name }}</b><small>{{ item.medicine_variant.medicine.medicine_type.name }} {{ item.medicine_variant.power }}</small></td>
                         <td><span class="rx-dose">{{ item.dose_display|dose_fractions }}</span>
                             <small class="rx-label">{{ item.print_meal|default:"" }}</small>
                         </td>
@@ -57,7 +57,7 @@
                 </table>
                 {% endif %}
                 {% for item in prescription_therapies %}
-                <div class="rx-therapy"><b>Therapy:</b> {{ item.therapy.name }} · {{ item.sessions }} session{{ item.sessions|pluralize }} · <span class="rx-label">{{ item.get_frequency_display }}</span>{% if item.start_date %} · from {{ item.start_date|date:"d M Y" }}{% endif %}{% if item.notes %}<br>Note: {{ item.notes }}{% endif %}</div>
+                <div class="rx-therapy"><b>Therapy:</b> {{ item.therapy.name }} · {{ item.sessions }} session{{ item.sessions|pluralize }} · <span class="rx-label">{{ item.get_frequency_display }}{% if item.time_label %} · {{ item.time_label }}{% endif %}</span>{% if item.start_date %} · from {{ item.start_date|date:"d M Y" }}{% endif %}{% if item.notes %}<br>Note: {{ item.notes }}{% endif %}{% for session in item.session_records.all %}{% if session.time_label and session.status == 'scheduled' %}<small>{{ session.date|date:"d M Y" }} · {{ session.time_label }}</small>{% endif %}{% endfor %}{% for material in item.materials.all %}<small class="d-block text-muted">Material: {{ material.label }}</small>{% endfor %}</div>
                 {% endfor %}
                 {% if visit.notes %}<div>Notes · {{ visit.notes }}</div>{% endif %}
                 {% if prescription.pathya_list %}<div>Pathya – Take · {{ prescription.pathya_list|join:", " }}</div>{% endif %}

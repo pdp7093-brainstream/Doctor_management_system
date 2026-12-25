@@ -288,6 +288,17 @@ class PatientUploadedDocument(models.Model):
 
 # Prescription list 
 class PrescriptionItem(models.Model):
+    class Meta:
+        ordering = ["position", "pk"]
+
+    position = models.PositiveIntegerField(default=0)
+
+    @property
+    def display_name(self):
+        if self.medicine_variant_id:
+            return self.medicine_variant.medicine.name
+        return self.mix.public_name if hasattr(self, "mix") else ""
+
     SEVAN_KAAL_CHOICES = [
         ('before_food', 'Before Food'),
         ('after_food', 'After Food'),
@@ -335,6 +346,8 @@ class PrescriptionItem(models.Model):
 
     @property
     def quantity_display(self):
+        if not self.medicine_variant_id and hasattr(self, "mix"):
+            return self.mix.weight
         return doses.quantity_label(self.quantity, self.pack_size, self.pack_unit)
 
     @property
@@ -396,3 +409,55 @@ class PatientOldDocument(models.Model):
     def __str__(self):
         owner = self.family_member.name if self.family_member else (self.patient.user.get_full_name() or self.patient.user.username)
         return f"{self.original_name} - {owner} (Old Data)"
+
+
+class PrescriptionMix(PrescriptionItem):
+    prescriptionitem_ptr = models.OneToOneField(
+        PrescriptionItem, on_delete=models.CASCADE, parent_link=True,
+        primary_key=True, related_name='mix',
+    )
+    name = models.CharField(max_length=100)
+    hide_on_print = models.BooleanField(default=False)
+    price = models.DecimalField(max_digits=8, decimal_places=2)
+    price_override = models.BooleanField(default=False)
+
+    @property
+    def weight(self):
+        totals = {}
+        for part in self.ingredients.all():
+            totals[part.unit] = totals.get(part.unit, 0) + part.quantity
+        return ' + '.join(f'{doses.number(q)} {u}' for u, q in totals.items())
+
+    @property
+    def description(self):
+        parts = ' + '.join(
+            f'{p.medicine.medicine.name} {doses.number(p.quantity)} {p.unit}'
+            for p in self.ingredients.all()
+        )
+        return f'{self.name} ({parts})'
+
+    @property
+    def public_name(self):
+        return self.name if self.hide_on_print else self.description
+
+    @property
+    def editor_json(self):
+        import json
+        return json.dumps(dict(
+            name=self.name, hidden=self.hide_on_print,
+            price=str(self.price) if self.price_override else '',
+            parts=[dict(id=p.medicine_id, quantity=doses.number(p.quantity))
+                   for p in self.ingredients.all()],
+        ))
+
+
+class PrescriptionMixItem(models.Model):
+    mix = models.ForeignKey(PrescriptionMix, on_delete=models.CASCADE, related_name='ingredients')
+    medicine = models.ForeignKey('medicine.MedicineVariant', on_delete=models.PROTECT)
+    quantity = models.DecimalField(max_digits=12, decimal_places=6)
+    unit = models.CharField(max_length=2, choices=[('g', 'g'), ('ml', 'ml')])
+    pack_size = models.DecimalField(max_digits=12, decimal_places=6)
+
+    class Meta:
+        ordering = ['pk']
+        unique_together = [('mix', 'medicine')]
