@@ -359,7 +359,8 @@ def case_file_print(request, hid, page_number=None):
     if not numbers:
         raise Http404('Case File page not found')
     selected_page = pages.first()
-    if page_number is not None and selected_page.side == CaseFilePage.SIDE_BACK and not selected_page.is_legacy:
+    enforce_front_first = request.method == 'POST' or request.GET.get('mode') == 'new'
+    if enforce_front_first and page_number is not None and selected_page.side == CaseFilePage.SIDE_BACK and not selected_page.is_legacy:
         front_page = patient.case_file_pages.filter(
             sheet_number=selected_page.sheet_number, side=CaseFilePage.SIDE_FRONT,
         ).first()

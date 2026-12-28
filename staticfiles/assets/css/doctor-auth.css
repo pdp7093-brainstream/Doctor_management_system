@@ -61,3 +61,48 @@
         font-size: 16px !important;
     }
 }
+
+/* Doctor login: align the card with the patient login visual style. */
+body.doctor-login-page {
+    --heading-font: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+    background: linear-gradient(rgba(241,247,240,.92), rgba(241,247,240,.92)),
+                url("../img/bg/consult-bg.webp") center/cover fixed no-repeat !important;
+}
+
+.doctor-login-page .doctor-auth-card {
+    border-radius: 20px !important;
+    overflow: hidden;
+    box-shadow: 0 24px 60px rgba(20,40,26,.14) !important;
+}
+
+.doctor-login-page .doctor-auth-card .card-header-band {
+    background: linear-gradient(135deg, rgba(1,83,21,.88), rgba(17,122,21,.74)),
+                url("../img/bg/consult-bg.webp") center/cover no-repeat !important;
+    padding: 32px 24px 28px !important;
+}
+
+.doctor-login-page .auth-shloka {
+    display: block;
+    font-family: "Tiro Devanagari Sanskrit", serif;
+    color: #FFD9B8;
+    font-size: 1rem;
+    margin-bottom: 6px;
+}
+
+.doctor-login-page .doctor-auth-card .card-header-band h1,
+.doctor-login-page .doctor-auth-card .card-header-band h2,
+.doctor-login-page .doctor-auth-card .clinic-name {
+    font-family: var(--heading-font) !important;
+    font-weight: 700 !important;
+}
+
+.doctor-login-page .doctor-auth-card .card-header-band h1,
+.doctor-login-page .doctor-auth-card .card-header-band h2 {
+    font-size: 2rem !important;
+}
+
+.doctor-login-page .doctor-login-button {
+    border-radius: 50px !important;
+    height: 48px !important;
+    font-weight: 600 !important;
+}

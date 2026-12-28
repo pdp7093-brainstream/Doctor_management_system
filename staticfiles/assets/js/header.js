@@ -51,7 +51,6 @@
 
     if (profileTrigger && profileNavItem) {
       profileTrigger.addEventListener('click', function (e) {
-        if (window.innerWidth > 1199) return;
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
@@ -61,51 +60,19 @@
       }, true);
     }
 
-    const logoutBtn = document.getElementById('logoutBtn');
-
-    if (logoutBtn) {
-
-      logoutBtn.addEventListener('click', function (e) {
-
-        e.preventDefault();
-
-        Swal.fire({
-          title: 'Logout Confirmation',
-          text: 'Are you sure you want to logout from your account?',
-          icon: 'warning',
-          showCancelButton: true,
-          confirmButtonText: 'Yes, Logout',
-          cancelButtonText: 'Cancel',
-          backdrop: `
-            rgba(0,0,0,0.45)
-          `,
-
-        }).then((result) => {
-
-          if (result.isConfirmed) {
-
-            Swal.fire({
-              title: 'Logging Out...',
-              html: 'Please wait ',
-              timer: 1500,
-              allowOutsideClick: false,
-              showConfirmButton: false,
-              didOpen: () => {
-                Swal.showLoading();
-              }
-            });
-
-            setTimeout(() => {
-              window.location.href = logoutBtn.href;
-            }, 1500);
-
-          }
-
-        });
-
-      });
-
-    }
+    document.addEventListener('click', function (e) {
+      if (profileNavItem && !profileNavItem.contains(e.target)) {
+        profileNavItem.classList.remove('dropdown-active');
+        profileTrigger && profileTrigger.setAttribute('aria-expanded', 'false');
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && profileNavItem) {
+        profileNavItem.classList.remove('dropdown-active');
+        profileTrigger && profileTrigger.setAttribute('aria-expanded', 'false');
+        profileTrigger && profileTrigger.focus();
+      }
+    });
 
     const mobileNavToggleBtn = document.querySelector('.mobile-nav-toggle');
     const pageBody = document.body;

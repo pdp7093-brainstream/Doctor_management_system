@@ -126,6 +126,249 @@ function showToast(message, type = 'info', duration = 3000) {
     closeBtn.addEventListener('click', () => clearTimeout(hideTimeout));
 }
 
+const doseConfigs = JSON.parse(document.getElementById('doseConfigs').textContent);
+const doseUnit = document.getElementById('modal_dose_unit');
+const packCount = document.getElementById('modal_quantity');
+const manualQty = document.getElementById('modal_manual');
+const slots = ['morning', 'afternoon', 'evening', 'night'];
+const doseFields = slots.map(name => document.getElementById('modal_' + name));
+let editingRow = null;
+
+const doseFormat = JSON.parse(document.getElementById('doseFormat').textContent);
+
+function fillPattern(pattern, values) {
+    return pattern.replace(/\{(\d+)\}/g, (_, index) => values[index]).trimEnd();
+}
+
+function doseText(value) {
+    const n = Number(value);
+    const suffix = doseFormat.fractions[n % 1];
+    return suffix ? (Math.floor(n) || '') + suffix : String(n);
+}
+
+// Reuse the template filter's markup for live edits and quick-dose chips.
+const doseFractions = new Map(Array.from(
+    document.getElementById('doseFractions').content.children,
+    span => [span.textContent, span]
+));
+
+function setDoseText(element, text) {
+    element.replaceChildren(...Array.from(text, char => doseFractions.get(char)?.cloneNode(true) || char));
+}
+
+// Saved rows already contain the server-rendered label and tooltip.
+function renderDoseSummary(row) {
+    const stack = row.querySelector('.dosage-stack');
+    const unit = row.querySelector('[name="dose_unit"]').value;
+    const values = slots.map(slot => Number(row.querySelector('[name="' + slot + '"]').value));
+    const label = document.createElement('strong');
+    stack.replaceChildren(label);
+    if (unit === 'apply') {
+        label.textContent = doseFormat.external;
+        return;
+    }
+    setDoseText(label, fillPattern(doseFormat.label, [...values.map(doseText), unit]));
+    label.title = doseFormat.times;
+    const factor = doseFormat.mlFactors[unit];
+    if (!factor) return;
+    const ml = values.map(value => Math.round(value * factor * 1e6));
+    const daily = ml.reduce((sum, value) => sum + value, 0);
+    label.title += '\n' + fillPattern(doseFormat.volumes, [...ml, daily].map(value => value / 1e6));
+}
+
+// Integer millionths match the precision accepted by the server.
+function scaled(value) {
+    const [whole, part = ''] = String(value).split('.');
+    return BigInt(whole + part.padEnd(6, '0'));
+}
+
+const mixEditor = document.getElementById('mixEditor');
+const mixParts = document.getElementById('mixParts');
+const mixName = document.getElementById('mixName');
+const mixPrice = document.getElementById('mixPrice');
+const mixHidden = document.getElementById('mixHidden');
+const mixCatalog = JSON.parse(document.getElementById('mixCatalog').textContent);
+const mixChoices = new Map(mixCatalog.map(v => [
+    [v.name, v.power, Number(v.size) + ' ' + v.unit, '#' + v.id].filter(Boolean).join(' · '), v
+]));
+doseConfigs.mix = {
+    units: JSON.parse(document.getElementById('mixUnits').textContent),
+    default: 'tsp', steps: ['0.5', '1', '1.5', '2']
+};
+
+function addIngredient(part = {}) {
+    const row = document.createElement('div');
+    row.className = 'row g-2 mb-2 align-items-center';
+    row.innerHTML = `
+        <div class="col-12 col-sm-6"><input class="form-control" type="search" placeholder="Search medicines" aria-label="Ingredient" list="mixChoices" autocomplete="off" required></div>
+        <div class="col-9 col-sm-5"><div class="input-group">
+            <input class="form-control" aria-label="Ingredient quantity" placeholder="Quantity" type="number" min="0.000001" max="999999.999999" step="0.000001" required>
+            <span class="input-group-text">g</span>
+        </div></div>
+        <div class="col-3 col-sm-1"><button type="button" class="btn-close" aria-label="Remove ingredient"></button></div>
+        <small class="text-danger" role="status"></small>`;
+    if (part.id) {
+        row.querySelector('input').value = [...mixChoices].find(([, v]) => v.id === part.id)?.[0] || '';
+        row.querySelector('[type=number]').value = part.quantity;
+    }
+    row.querySelector('button').onclick = () => { row.remove(); readMix(); };
+    mixParts.append(row);
+}
+
+function readMix() {
+    const totals = {}, parts = [], labels = [];
+    // Accumulate fractional paise exactly, then round the combined amount once.
+    let numerator = 0n, denominator = 1n;
+    for (const row of mixParts.children) {
+        const [search, amount] = row.querySelectorAll('input');
+        const v = mixChoices.get(search.value);
+        const quantity = amount.value;
+        const duplicate = v && parts.some(p => p.id === v.id);
+        search.setCustomValidity(!v ? 'Pick a medicine from the list.' : duplicate ? 'Already included.' : '');
+        row.querySelector('span').textContent = v?.unit || 'g';
+        row.querySelector('small').textContent = v && Number(quantity) > Number(v.available)
+            ? 'Only ' + Number(v.available) + ' ' + v.unit + ' in stock' : '';
+        if (!v || duplicate || !amount.checkValidity()) continue;
+        parts.push({id:v.id, quantity});
+        labels.push(v.name + ' ' + quantity + ' ' + v.unit);
+        totals[v.unit] = (totals[v.unit] || 0) + Number(quantity);
+        const size = scaled(v.size);
+        const paise = scaled(v.price) / 10000n;
+        numerator = numerator * size + paise * scaled(Number(quantity).toFixed(6)) * denominator;
+        denominator *= size;
+    }
+    const weight = Object.entries(totals).map(([u,q]) => Number(q.toFixed(6)) + ' ' + u).join(' + ') || '0 g';
+    document.getElementById('mixTotal').textContent = 'Total ' + weight;
+    const paise = (2n * numerator + denominator) / (2n * denominator);
+    mixPrice.placeholder = (Number(paise) / 100).toFixed(2);
+    const name = mixName.value.trim() || mixName.placeholder;
+    return {data:{name, parts, hidden:mixHidden.checked, price:mixPrice.value},
+        labels, weight, price:Number(mixPrice.value || mixPrice.placeholder)};
+}
+
+function showMix(data) {
+    selectedVariantId = 'mix';
+    if (!document.getElementById('mixChoices').children.length) {
+        for (const key of mixChoices.keys()) document.getElementById('mixChoices').append(new Option(key, key));
+    }
+    mixParts.replaceChildren();
+    (data?.parts || [{}, {}]).forEach(addIngredient);
+    mixName.value = data?.name || '';
+    const names = [...document.querySelectorAll('#medicineList [name="mix[]"]')]
+        .filter(input => input.value).map(input => JSON.parse(input.value).name);
+    let index = 1;
+    while (names.includes('Mix ' + index)) index++;
+    mixName.placeholder = 'Mix ' + index;
+    mixHidden.checked = Boolean(data?.hidden);
+    mixPrice.value = data?.price || '';
+    readMix();
+    if (!data) configureDose();
+    mixName.focus();
+}
+
+function setMixMode(active) {
+    const modal = document.getElementById('medicineModal');
+    modal.querySelector('.modal-title').textContent = active ? 'Create Mix' : 'Add Medicine';
+    mixEditor.hidden = !active;
+    for (const node of [modal.querySelector('.search-box'), medicineResults, packCount.parentElement]) {
+        node.classList.toggle('d-none', active);
+    }
+}
+
+mixParts.addEventListener('input', readMix);
+document.getElementById('addPart').onclick = () => { addIngredient(); readMix(); };
+
+
+function refreshPacks() {
+    if (selectedVariantId === 'mix') {
+        packCount.value = '1';
+        packCount.readOnly = true;
+        return;
+    }
+    const cfg = doseConfigs[selectedVariantId];
+    if (!cfg) return;
+    const external = doseUnit.value === 'apply';
+    const factor = cfg.factors[doseUnit.value];
+    const automatic = Boolean(!external && !cfg.manual && factor && cfg.size);
+    const days = document.getElementById('modal_days').value;
+    doseFields.forEach(input => {
+        input.closest('.col-md-3').hidden = external;
+    });
+    manualQty.disabled = !automatic;
+    packCount.readOnly = automatic && !manualQty.checked;
+    if (packCount.readOnly) {
+        packCount.value = '';
+        if (doseFields.every(input => validDose(input.value)) && /^\d+$/.test(days)) {
+            const total = doseFields.reduce((sum, input) => sum + scaled(input.value), 0n);
+            const denominator = scaled(cfg.size) * 1000000n;
+            const numerator = total * BigInt(days) * scaled(factor);
+            if (numerator) packCount.value = String((numerator + denominator - 1n) / denominator);
+        }
+    }
+    const pack = cfg.size ? ' · ' + cfg.size + ' ' + cfg.pack + ' per pack' : ' · Pack size missing';
+    document.getElementById('quantityHint').textContent =
+        (packCount.readOnly ? 'Calculated' : 'Enter whole packs') + pack;
+}
+
+function validDose(value) {
+    return /^(?:\d{1,6}(?:\.\d{0,6})?|\.\d{1,6})$/.test(value);
+}
+
+function configureDose() {
+    const cfg = doseConfigs[selectedVariantId];
+    doseUnit.replaceChildren(...cfg.units.map(u => new Option(u, u)));
+    doseUnit.value = cfg.default || '';
+    packCount.value = '';
+    manualQty.checked = false;
+    doseFields.forEach(input => {
+        const chips = input.closest('.col-md-3').querySelector('.dose-steps');
+        chips.replaceChildren(...cfg.steps.map(step => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'btn btn-sm btn-outline-success px-2 py-1';
+            setDoseText(chip, doseText(step));
+            chip.addEventListener('click', () => {
+                input.value = input.value === step ? '0' : step;
+                refreshPacks();
+            });
+            return chip;
+        }));
+    });
+    refreshPacks();
+}
+
+doseUnit.addEventListener('change', () => {
+    packCount.value = '';
+    manualQty.checked = false;
+    refreshPacks();
+});
+manualQty.addEventListener('change', refreshPacks);
+[...doseFields, document.getElementById('modal_days')].forEach(input =>
+    input.addEventListener('input', refreshPacks)
+);
+
+function editDose(row) {
+    editingRow = row;
+    const read = name => row.querySelector('[name="' + name + '"]').value;
+    selectedVariantId = read('variant_id[]');
+    if (selectedVariantId === 'mix') showMix(JSON.parse(read('mix[]')));
+    selectedMedicineName = row.querySelector('.medicine-title').textContent;
+    selectedMedicinePower = row.querySelector('.medicine-strength')?.textContent || '';
+    selectedMedicineType = row.querySelector('.medicine-type')?.textContent || '';
+    configureDose();
+    for (const name of [...slots, 'days', 'meal', 'anupana', 'medicine_notes']) {
+        document.getElementById('modal_' + name).value = read(name);
+    }
+    doseUnit.value = read('dose_unit') || doseConfigs[selectedVariantId].default;
+    manualQty.checked = Boolean(read('quantity'));
+    if (selectedVariantId === 'mix') return;
+    packCount.value = read('quantity');
+    document.getElementById('selectedMedicineName').textContent = [selectedMedicineName, selectedMedicinePower].join(' ').trim();
+    document.getElementById('selectedMedicineInfo').style.setProperty('display', 'flex', 'important');
+    refreshPacks();
+}
+
+
 // ===== Medicine Form Validation =====
 function validateMedicineForm() {
     // Check if medicine is selected
@@ -134,14 +377,18 @@ function validateMedicineForm() {
         return false;
     }
 
-    // Get timing values
-    const morning = parseInt(document.getElementById('modal_morning').value) || 0;
-    const afternoon = parseInt(document.getElementById('modal_afternoon').value) || 0;
-    const evening = parseInt(document.getElementById('modal_evening').value) || 0;
-    const night = parseInt(document.getElementById('modal_night').value) || 0;
+    if (!doseUnit.value || !packCount.value || !packCount.checkValidity() || Number(packCount.value) < 1) {
+        showToast('Select a unit and enter a positive whole quantity.', 'warning');
+        return false;
+    }
+    if (doseUnit.value !== 'apply' && !doseFields.every(input => validDose(input.value))) {
+        showToast('Enter a non-negative number in each dose slot.', 'warning');
+        return false;
+    }
+    const [morning, afternoon, evening, night] = doseFields.map(input => Number(input.value));
 
     // Check if at least one timing is selected
-    if (morning === 0 && afternoon === 0 && evening === 0 && night === 0) {
+    if (doseUnit.value !== 'apply' && morning === 0 && afternoon === 0 && evening === 0 && night === 0) {
         showToast('Please select at least one timing (Morning, Afternoon, Evening, or Night)', 'warning');
         return false;
     }
@@ -155,7 +402,7 @@ function validateMedicineForm() {
 
     // Check duration
     const days = parseInt(document.getElementById('modal_days').value) || 0;
-    if (days <= 0) {
+    if (days <= 0 || !document.getElementById('modal_days').checkValidity()) {
         showToast('Please enter a valid duration (greater than 0)', 'warning');
         return false;
     }
@@ -163,16 +410,33 @@ function validateMedicineForm() {
     return true;
 }
 
+function shortenIngredient(chip) {
+    const shortName = chip.title.replace(/\b(?:churna|test)\b/gi, '').replace(/\s+/g, ' ').trim();
+    if (shortName) chip.textContent = shortName + chip.textContent.slice(chip.title.length);
+}
+
 document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('#medicineList .mix-chip').forEach(shortenIngredient);
     updateCounts();
     initDietAdviceEditor();
     // Bootstrap tooltips init
     document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => {
         new bootstrap.Tooltip(el);
     });
-    document.getElementById('medicineModal').addEventListener('shown.bs.modal', () => {
+    document.getElementById('medicineModal').addEventListener('shown.bs.modal', event => {
         resetModalForm();
-        document.getElementById('modalSearchInput').focus();
+        if (event.relatedTarget?.hasAttribute('data-create-mix')) {
+            setMixMode(true);
+            showMix();
+        } else if (event.relatedTarget?.hasAttribute('data-edit-dose')) {
+            const isMix = event.relatedTarget.closest('tr').querySelector('[name="variant_id[]"]').value === 'mix';
+            setMixMode(isMix);
+            if (isMix) document.querySelector('#medicineModal .modal-title').textContent = 'Edit Mix';
+            editDose(event.relatedTarget.closest('tr'));
+            document.getElementById('saveDose').textContent = 'Save changes';
+        } else {
+            document.getElementById('modalSearchInput').focus();
+        }
     });
     document.getElementById('medicineModal').addEventListener('hidden.bs.modal', () => {
         resetModalForm();
@@ -234,6 +498,18 @@ function initDietAdviceEditor() {
 }
 
 function resetModalForm() {
+    setMixMode(false);
+    editingRow = null;
+    document.getElementById('saveDose').textContent = 'Add to List';
+    doseUnit.replaceChildren();
+    packCount.value = '';
+    packCount.readOnly = false;
+    manualQty.checked = false;
+    document.getElementById('quantityHint').textContent = '';
+    doseFields.forEach(input => {
+        input.closest('.col-md-3').hidden = false;
+        input.closest('.col-md-3').querySelector('.dose-steps').replaceChildren();
+    });
     try {
         selectedVariantId = null;
         selectedMedicineName = '';
@@ -257,7 +533,7 @@ function resetModalForm() {
         document.getElementById('modal_anupana').value = '';
         document.getElementById('modal_medicine_notes').value = '';
 
-        document.querySelectorAll('.v-chip').forEach(c => c.classList.remove('selected'));
+        document.querySelectorAll('.medicine-choice').forEach(c => c.classList.remove('selected'));
     } catch (e) {
         console.error("Error in resetModalForm:", e);
     }
@@ -267,8 +543,8 @@ function resetModalForm() {
 let searchTimer;
 const medicineResults = document.getElementById('modalSearchResults');
 medicineResults.addEventListener('click', function (event) {
-    const chip = event.target.closest('.v-chip');
-    if (!chip || !medicineResults.contains(chip) || chip.classList.contains('out-of-stock')) return;
+    const chip = event.target.closest('.medicine-choice');
+    if (!chip || !medicineResults.contains(chip) || chip.disabled) return;
     const variantId = chip.dataset.variantId;
     if (!variantId) return;
     selectVariant(variantId, chip.dataset.name, chip);
@@ -288,40 +564,35 @@ document.getElementById('modalSearchInput').addEventListener('input', function (
         fetch(`/medicine/search/?q=${encodeURIComponent(query)}&grouped=1`)
             .then(res => res.json())
             .then(data => {
+                data.medicines.forEach(med => med.variants.forEach(v => { doseConfigs[v.id] = v.dose; }));
                 if (!data.medicines.length) {
                     container.innerHTML = '<div class="text-center py-4 text-muted">No medicines found.</div>';
                     return;
                 }
-                container.innerHTML = data.medicines.map(med => `
-                            <div class="med-result-item ${med.price_not_set ? 'opacity-50' : ''}">
-                                <div class="d-flex justify-content-between align-items-start">
-                                    <div>
-                                        <span class="badge bg-primary-subtle text-primary mb-1">${escapeHtml(med.type || '')}</span>
-                                        <h6 class="mb-0 fw-bold text-dark">${escapeHtml(med.name || '')}</h6>
-                                        <small class="text-muted">${escapeHtml(med.company || 'Generic')}</small>
-                                    </div>
-                                </div>
-                                <div class="variant-grid" ${med.price_not_set ? 'aria-disabled="true"' : ''}>
-                                    ${med.price_not_set ? '<div class="v-chip out-of-stock" aria-disabled="true"><span class="stock-dot"></span>Price not set</div>' : med.variants.map(v => `
-                                        <div class="v-chip ${v.stock <= 0 ? 'out-of-stock' : ''}"
-                                             ${v.stock > 0 ? `data-variant-id="${escapeHtml(String(v.id))}" data-name="${escapeHtml(`${med.name || ''} ${v.power || ''}`.trim())}" data-type="${escapeHtml(med.type || '')}"` : ''}>
-                                            <span class="stock-dot"></span>
-                                            ${escapeHtml(v.power || '')} ${v.stock > 0 ? `<span class="ms-1 text-muted">(${escapeHtml(String(v.stock))})</span>` : '(OOS)'}
-                                        </div>
-                                    `).join('')}
-                                </div>
-                            </div>
-                        `).join('');
+                container.innerHTML = data.medicines.flatMap(med => med.variants.map(v => {
+                    const name = [med.name, v.power].filter(Boolean).join(' ');
+                    const duplicate = med.variants.some(other => other.id !== v.id && other.power === v.power);
+                    const available = v.stock > 0 && Number(v.price) > 0;
+                    const status = !Number(v.price) ? 'Price not set' : v.stock > 0 ? v.stock + ' in stock' : 'Out of stock';
+                    return `<button type="button" class="medicine-choice med-result-item w-100 text-start d-flex justify-content-between align-items-center gap-2"
+                                data-variant-id="${v.id}" data-name="${escapeAttr(name)}" data-medicine="${escapeAttr(med.name)}"
+                                data-power="${escapeAttr(v.power)}" data-type="${escapeAttr(med.type)}" ${available ? '' : 'disabled'}>
+                                <span><strong class="d-block">${escapeHtml(name)}${duplicate ? ' #' + v.id : ''}</strong>
+                                <small class="text-muted">${escapeHtml([med.type, med.company].filter(Boolean).join(' · '))}</small></span>
+                                <small class="text-muted">${escapeHtml(status)}</small>
+                            </button>`;
+                })).join('');
             });
     }, 300);
 });
 
 function selectVariant(id, name, el) {
-    document.querySelectorAll('.v-chip').forEach(c => c.classList.remove('selected'));
+    document.querySelectorAll('.medicine-choice').forEach(c => c.classList.remove('selected'));
     el.classList.add('selected');
     selectedVariantId = id;
-    selectedMedicineName = name;
-    selectedMedicinePower = '';
+    configureDose();
+    selectedMedicineName = el.dataset.medicine || name;
+    selectedMedicinePower = el.dataset.power || '';
     selectedMedicineType = el.dataset.type || '';
     const info = document.getElementById('selectedMedicineInfo');
     document.getElementById('selectedMedicineName').textContent = name;
@@ -334,7 +605,7 @@ function clearSelectedMedicine() {
     selectedMedicinePower = '';
     selectedMedicineType = '';
     document.getElementById('selectedMedicineInfo').style.setProperty('display', 'none', 'important');
-    document.querySelectorAll('.v-chip').forEach(c => c.classList.remove('selected'));
+    document.querySelectorAll('.medicine-choice').forEach(c => c.classList.remove('selected'));
 }
 
 function escapeHtml(value) {
@@ -350,81 +621,373 @@ function escapeAttr(value) {
     return escapeHtml(value).replace(/`/g, '&#096;');
 }
 
-function saveMedicine(close) {
-    // Validate form before saving
+let savingRow = false;
+document.getElementById('visitForm').addEventListener('submit', event => {
+    if (savingRow) {
+        event.preventDefault();
+        showToast('Wait for the prescription row to save.', 'warning');
+    }
+});
+document.getElementById('medicineModal').addEventListener('hide.bs.modal', event => {
+    if (savingRow) event.preventDefault();
+});
+
+async function persistRows(action, rows) {
+    if (savingRow) return null;
+    const data = new FormData();
+    data.set('csrfmiddlewaretoken', document.querySelector('#visitForm [name=csrfmiddlewaretoken]').value);
+    data.set('row_action', action);
+    for (const row of rows) {
+        if (action === 'continue') {
+            data.append('source_id', row.value);
+            continue;
+        }
+        const id = row.querySelector('[name="item_id[]"]').value;
+        if (action === 'delete') {
+            if (id) data.append('item_id[]', id);
+            continue;
+        }
+        if (!id && action === 'toggle') return true;
+        for (const input of row.querySelectorAll('input[type=hidden][name]')) {
+            data.append(input.name, input.value);
+        }
+        if (row.querySelector('.toggle-input').checked) data.set('should_deduct[]', '0');
+    }
+    if (!data.has('item_id[]') && !data.has('source_id')) return true;
+    savingRow = true;
+    const controls = [...document.querySelectorAll(
+        '#completeBtn, #medicineList button, #medicineList .toggle-input, #medicineModal button, #continueModal button, #bulkDeletePrescriptionBtn'
+    )].filter(control => !control.disabled);
+    controls.forEach(control => control.disabled = true);
+    try {
+        const response = await fetch(location.pathname, {method:'POST', body:data, mode:'same-origin'});
+        const result = await response.json();
+        if (!response.ok) {
+            showToast(escapeHtml(result.error || 'Could not save prescription.'), 'error');
+            return null;
+        }
+        return result;
+    } catch {
+        showToast('Could not confirm the change. Refresh to check the prescription.', 'error');
+        return null;
+    } finally {
+        savingRow = false;
+        controls.forEach(control => control.disabled = false);
+    }
+}
+
+const continueModal = document.getElementById('continueModal');
+if (continueModal) {
+    const history = document.getElementById('previousItems');
+    const status = document.getElementById('continueStatus');
+    const submit = document.getElementById('continueSelected');
+    const search = document.getElementById('continueSearch');
+    const selected = () => [...history.querySelectorAll('input:checked')];
+    const updateContinueCount = () => {
+        const count = selected().length;
+        submit.disabled = !count;
+        status.textContent = count + ' selected';
+        submit.textContent = `Continue ${count} ${count === 1 ? 'medicine' : 'medicines'}`;
+        history.querySelectorAll('.continue-visit-card').forEach(card => {
+            const available = [...card.querySelectorAll('.continue-checkbox:not(:disabled)')];
+            const checked = available.filter(input => input.checked).length;
+            const control = card.querySelector('.continue-select-all');
+            if (control) {
+                control.textContent = checked === available.length && checked ? 'Clear selection' : 'Select all';
+                control.setAttribute('aria-pressed', String(available.length > 0 && checked === available.length));
+            }
+        });
+    };
+    const renderHistory = data => {
+        if (!data || !Array.isArray(data.visits)) throw Error('Invalid prescription history response');
+        const fragment = document.createDocumentFragment();
+        data.visits.forEach((visit, index) => {
+            const card = document.createElement('details');
+            card.className = 'continue-visit-card';
+            card.open = index === 0;
+            const heading = document.createElement('summary');
+            heading.className = 'continue-visit-head';
+            const title = document.createElement('span');
+            title.className = 'continue-visit-title';
+            const date = new Date(`${visit.date}T12:00:00`).toLocaleDateString(undefined, {day:'numeric', month:'short', year:'numeric'});
+            title.textContent = `Visit ${visit.id} · ${date}${visit.diagnosis ? ` · Dx: ${visit.diagnosis}` : ''}`;
+            const tools = document.createElement('span');
+            tools.className = 'continue-visit-tools';
+            const count = document.createElement('span');
+            count.className = 'continue-item-count';
+            count.textContent = `${visit.items.length} item${visit.items.length === 1 ? '' : 's'}`;
+            const selectAll = document.createElement('button');
+            selectAll.type = 'button';
+            selectAll.className = 'continue-select-all';
+            selectAll.textContent = 'Select all';
+            selectAll.setAttribute('aria-pressed', 'false');
+            tools.append(count, selectAll);
+            heading.append(title, tools);
+            const rows = document.createElement('div');
+            rows.className = 'continue-visit-items';
+            visit.items.forEach(item => {
+                const row = document.createElement('label');
+                row.className = `continue-item-row${item.unavailable ? ' is-unavailable' : ''}`;
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.className = 'continue-checkbox';
+                checkbox.name = 'source_id';
+                checkbox.value = item.id;
+                checkbox.dataset.number = item.number;
+                checkbox.disabled = Boolean(item.unavailable);
+                const copy = document.createElement('span');
+                copy.className = 'continue-item-copy';
+                const itemHeading = document.createElement('span');
+                itemHeading.className = 'continue-item-heading';
+                const number = document.createElement('span');
+                number.className = 'continue-number';
+                number.textContent = `No. ${item.number}`;
+                const name = document.createElement('strong');
+                name.textContent = item.name;
+                itemHeading.append(number, name);
+                if (item.strength) {
+                    const strength = document.createElement('span');
+                    strength.className = 'continue-strength';
+                    strength.textContent = item.strength;
+                    itemHeading.append(strength);
+                }
+                copy.append(itemHeading);
+                if (item.mix_parts?.length) {
+                    const chips = document.createElement('span');
+                    chips.className = 'continue-mix-chips';
+                    item.mix_parts.forEach(part => {
+                        const chip = document.createElement('span');
+                        chip.textContent = `${part.name} · ${part.quantity} ${part.unit}`;
+                        chips.append(chip);
+                    });
+                    copy.append(chips);
+                }
+                const dose = document.createElement('small');
+                dose.className = 'continue-dose';
+                dose.textContent = item.dose;
+                copy.append(dose);
+                if (item.unavailable || item.warning) {
+                    const note = document.createElement('small');
+                    note.className = item.already_added_as ? 'continue-already' : (item.unavailable ? 'continue-already' : 'continue-warning');
+                    if (item.already_added_as) {
+                        note.textContent = `✓ Already added as No. ${item.already_added_as}`;
+                    } else {
+                        note.textContent = item.warning || 'Unavailable';
+                    }
+                    copy.append(note);
+                }
+                row.append(checkbox, copy);
+                rows.append(row);
+            });
+            card.append(heading, rows);
+            fragment.append(card);
+        });
+        history.replaceChildren(fragment);
+    };
+
+    continueModal.addEventListener('show.bs.modal', async () => {
+        history.textContent = 'Loading earlier items…';
+        submit.disabled = true;
+        submit.textContent = 'Continue 0 medicines';
+        status.textContent = '0 selected';
+        search.value = '';
+        try {
+            const response = await fetch(location.pathname + '?history=medicines', {
+                mode: 'same-origin',
+                headers: {'Accept': 'application/json'},
+            });
+            if (!response.ok || response.redirected) throw Error();
+            renderHistory(await response.json());
+            updateContinueCount();
+        } catch (error) {
+            console.error('Unable to load earlier prescription items', error);
+            history.textContent = 'Unable to load earlier items. Close and try again.';
+        }
+    });
+    history.addEventListener('change', event => {
+        const input = event.target;
+        if (input.checked) {
+            for (const other of selected()) {
+                if (input !== other && input.dataset.number === other.dataset.number) other.checked = false;
+            }
+        }
+        updateContinueCount();
+    });
+    history.addEventListener('click', event => {
+        const control = event.target.closest('.continue-select-all');
+        if (!control) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const card = control.closest('.continue-visit-card');
+        const inputs = [...card.querySelectorAll('.continue-checkbox:not(:disabled)')];
+        const selectAll = !inputs.length || inputs.some(input => !input.checked);
+        inputs.forEach(input => { input.checked = selectAll; });
+        updateContinueCount();
+    });
+    search.addEventListener('input', () => {
+        const query = search.value.trim().toLocaleLowerCase();
+        history.querySelectorAll('.continue-item-row').forEach(row => {
+            row.hidden = query && !row.textContent.toLocaleLowerCase().includes(query);
+        });
+        history.querySelectorAll('.continue-visit-card').forEach(card => {
+            const visible = [...card.querySelectorAll('.continue-item-row')].some(row => !row.hidden);
+            card.hidden = !visible;
+            if (visible && query) card.open = true;
+        });
+    });
+    continueModal.addEventListener('hide.bs.modal', event => {
+        if (savingRow) event.preventDefault();
+    });
+    submit.addEventListener('click', async () => {
+        const result = await persistRows('continue', selected());
+        if (!result) return;
+        if (!result.html.trim()) {
+            status.textContent = result.warnings.join(' ');
+            return;
+        }
+        Object.assign(doseConfigs, result.configs);
+        const list = document.getElementById('medicineList');
+        const additions = document.createElement('tbody');
+        additions.innerHTML = result.html;
+        additions.querySelectorAll('.mix-chip').forEach(shortenIngredient);
+        list.append(...additions.children);
+        list.append(...getMedicineRows().sort((a, b) =>
+            b.dataset.continued - a.dataset.continued || a.dataset.serial - b.dataset.serial));
+        reindexDeductRows();
+        document.getElementById('emptyMessage').style.display = 'none';
+        currentPage = 1;
+        updateCounts();
+        bootstrap.Modal.getInstance(continueModal).hide();
+        if (result.warnings.length) showToast(escapeHtml(result.warnings.join(' ')), 'warning', 5000);
+    });
+}
+
+async function changeStockToggle(toggle) {
+    if (!await persistRows('toggle', [toggle.closest('tr')])) toggle.checked = !toggle.checked;
+    updateCounts();
+}
+
+async function saveMedicine(close) {
+    const mix = selectedVariantId === 'mix' ? readMix() : null;
+    if (mix) {
+        for (const input of mixEditor.querySelectorAll('input')) {
+            if (!input.reportValidity()) return;
+        }
+        if (mix.data.parts.length < 2) {
+            showToast('Choose at least two ingredients.', 'warning');
+            return;
+        }
+        selectedMedicineName = mix.data.name;
+        selectedMedicinePower = '';
+        selectedMedicineType = '';
+    }
     if (!validateMedicineForm()) {
         return;
     }
 
     const days = document.getElementById('modal_days').value;
-    const m = document.getElementById('modal_morning').value;
-    const a = document.getElementById('modal_afternoon').value;
-    const e = document.getElementById('modal_evening').value;
-    const n = document.getElementById('modal_night').value;
+    const unit = doseUnit.value;
+    const [m, a, e, n] = doseFields.map(input => unit === 'apply' ? '0' : String(Number(input.value)));
+    const quantity = packCount.value;
+    const cfg = doseConfigs[selectedVariantId];
+    const qtyText = mix ? mix.weight : cfg.size ? (cfg.size === '1' ? quantity + ' ' + cfg.pack : quantity + ' × ' + cfg.size + ' ' + cfg.pack) : quantity;
     const meal = document.getElementById('modal_meal').value;
     const anupana = document.getElementById('modal_anupana').value.trim();
     const medicineNotes = document.getElementById('modal_medicine_notes').value.trim();
     const mealLabel = sevanKaalLabels[meal] || '';
 
-    // ✅ FIX: Default to true since toggle is removed
-    const shouldDeduct = true;
+    const shouldDeduct = editingRow ? editingRow.querySelector('.toggle-input').checked : true;
     const rowIndex = document.querySelectorAll('#medicineList > tr').length;
 
-    const totalQuantity = (Number(m) + Number(a) + Number(e) + Number(n)) * Number(days);
+
     const row = `
                 <tr class="prescription-row">
                     <td class="select-col" data-label="Select">
                         <input type="checkbox" class="form-check-input prescription-checkbox" onchange="updatePrescriptionBulkDeleteBtn()">
                     </td>
                     <td class="medicine-cell" data-label="Medicine">
-                        <div class="medicine-name"></div>
-                        <div class="medicine-meta"><span class="medicine-type"></span>${medicineNotes ? `<span class="medicine-notes" title="${escapeAttr(medicineNotes)}"><i class="bi bi-journal-text"></i> ${escapeHtml(medicineNotes)}</span>` : ''}</div>
+                        <div class="medicine-name"><span class="medicine-title"></span>${mix ? ' <span class="mix-pill">MIX</span>' : ''}${mix?.data.hidden ? ' <small class="text-muted fw-normal text-nowrap" title="Ingredients are not printed or shown to the patient/biller"><i class="bi bi-lock" aria-hidden="true"></i> Hidden on print</small>' : ''}</div>
+                        <div class="medicine-meta">${mix ? '<div class="mix-parts"></div>' : '<span class="medicine-strength"></span><span class="medicine-type"></span>'}${medicineNotes ? `<span class="medicine-notes" title="${escapeAttr(medicineNotes)}"><i class="bi bi-journal-text"></i> ${escapeHtml(medicineNotes)}</span>` : ''}</div>
+                        <input type="hidden" name="mix[]" value="${mix ? escapeAttr(JSON.stringify(mix.data)) : ''}">
                         <input type="hidden" name="variant_id[]" value="${selectedVariantId}">
                         <input type="hidden" name="item_id[]" value="">
                         <input type="hidden" name="medicine_notes" value="${escapeAttr(medicineNotes)}">
                     </td>
                     <td class="dosage-cell" data-label="Dosage">
-                        <div class="dosage-stack"><div class="dosage-pill"><span class="${Number(m) ? '' : 'dose-zero'}">${m}</span><span>–</span><span class="${Number(a) ? '' : 'dose-zero'}">${a}</span><span>–</span><span class="${Number(e) ? '' : 'dose-zero'}">${e}</span><span>–</span><span class="${Number(n) ? '' : 'dose-zero'}">${n}</span></div><div class="dosage-caption">M · A · E · N</div></div>
+                        <div class="dosage-stack"></div>
+                        <input type="hidden" name="dose_unit" value="${escapeAttr(unit)}">
+                        <input type="hidden" name="quantity" value="${packCount.readOnly ? '' : quantity}">
                         <input type="hidden" name="morning" value="${m}"><input type="hidden" name="afternoon" value="${a}"><input type="hidden" name="evening" value="${e}"><input type="hidden" name="night" value="${n}">
                     </td>
                     <td class="timing-cell" data-label="Timing">
-                        <span class="badge bg-info-subtle text-info text-nowrap">${escapeHtml(mealLabel)}</span>
+                        <span class="rx-timing" data-meal="${escapeAttr(meal)}">${escapeHtml(mealLabel || '—')}</span>
                         ${anupana ? `<span class="small text-muted d-inline-block">with ${escapeHtml(anupana)}</span>` : ''}
                         <input type="hidden" name="meal" value="${meal}">
                         <input type="hidden" name="anupana" value="${escapeAttr(anupana)}">
                     </td>
-                    <td class="duration-cell" data-label="Duration"><div>${days} days</div><div class="duration-total">${totalQuantity} units</div><input type="hidden" name="days" value="${days}"></td>
+                    <td class="duration-cell" data-label="Duration"><div>${days} ${Number(days) === 1 ? 'day' : 'days'}</div><div class="duration-total">${escapeHtml(qtyText)}${mix ? ' · ₹' + mix.price : ''}</div><input type="hidden" name="days" value="${days}"></td>
                     <td class="stock-cell" data-label="Stock">
-                        <label class="toggle-switch">
+                        <label class="toggle-switch" title="Deduct stock">
                             <input 
                                 type="checkbox" 
                                 name="should_deduct[]" 
                                 value="${rowIndex}"
-                                class="toggle-input"
+                                class="toggle-input" aria-label="Deduct stock"
                                 ${shouldDeduct ? 'checked' : ''}
-                                onchange="updateCounts()"
+                                onchange="changeStockToggle(this)"
                             >
                             <span class="toggle-slider"></span>
                         </label>
-                        <span class="stock-status will-deduct">Will deduct</span>
+                        <span class="stock-status" hidden>Skip</span>
                     </td>
                     <td class="action-cell" data-label="Action">
-                        <div class="action-btns"><button type="button" class="btn-act btn-act-delete" title="Delete" aria-label="Delete" onclick="removeMedicineRow(this)">
+                        <div class="action-btns"><button type="button" class="btn-act" data-bs-toggle="modal" data-bs-target="#medicineModal" data-edit-dose aria-label="Edit dose"><i class="bi bi-pencil"></i></button>
+                        <button type="button" class="btn-act btn-act-delete" title="Delete" aria-label="Delete" onclick="removeMedicineRow(this)">
                             <i class="bi bi-trash"></i>
                         </button></div>
                     </td>
                 </tr>`;
 
-    document.getElementById('medicineList').insertAdjacentHTML('beforeend', row);
-    const addedRow = document.getElementById('medicineList').lastElementChild;
-    addedRow.querySelector('.medicine-name').textContent = selectedMedicineName;
-    addedRow.querySelector('.medicine-type').textContent = selectedMedicineType || '—';
+    const template = document.createElement('template');
+    template.innerHTML = row.trim();
+    const addedRow = template.content.firstElementChild;
+    const identity = addedRow.querySelector('[name="item_id[]"]');
+    if (editingRow) identity.value = editingRow.querySelector('[name="item_id[]"]').value;
+    renderDoseSummary(addedRow);
+    addedRow.querySelector('.medicine-title').textContent = selectedMedicineName;
+    if (mix) {
+        mix.labels.forEach((label, index) => {
+            const chip = document.createElement('span');
+            chip.className = 'mix-chip';
+            chip.title = mixCatalog.find(v => v.id === mix.data.parts[index].id).name;
+            chip.textContent = label;
+            shortenIngredient(chip);
+            addedRow.querySelector('.mix-parts').append(chip);
+        });
+    } else {
+        addedRow.querySelector('.medicine-strength').textContent = selectedMedicinePower;
+        addedRow.querySelector('.medicine-type').textContent = selectedMedicineType;
+    }
+    const saved = await persistRows('save', [addedRow]);
+    if (!saved) return;
+    identity.value = saved.id;
+    addedRow.dataset.serial = saved.sr_no;
+    addedRow.dataset.continued = saved.continued ? '1' : '0';
+    const serial = document.createElement('span');
+    serial.className = saved.continued
+        ? 'serial-pill badge rounded-pill bg-success-subtle text-success-emphasis me-1'
+        : 'serial-pill small text-muted me-1';
+    serial.textContent = (saved.continued ? 'Continued · ' : '') + 'No. ' + saved.sr_no;
+    addedRow.querySelector('.medicine-name').prepend(serial);
+    if (editingRow) editingRow.replaceWith(addedRow);
+    else document.getElementById('medicineList').append(addedRow);
+    reindexDeductRows();
     document.getElementById('emptyMessage').style.display = 'none';
     currentPage = Math.max(1, Math.ceil(document.getElementById('medicineList').children.length / rowsPerPage));
     updateCounts();
 
     // Show success toast
-    showToast(`${escapeHtml(selectedMedicineName)} added successfully!`, 'success', 2000);
+    showToast(`${escapeHtml([selectedMedicineName, selectedMedicinePower].join(" ").trim())} added successfully!`, 'success', 2000);
 
     if (close) {
         const modalEl = document.getElementById('medicineModal');
@@ -433,14 +996,23 @@ function saveMedicine(close) {
         resetModalForm();
     } else {
         resetModalForm();
-        document.getElementById('modalSearchInput').focus();
+        if (mix) {
+            setMixMode(true);
+            showMix();
+        } else document.getElementById('modalSearchInput').focus();
     }
 }
 
 function removeMedicineRow(btn) {
-    btn.closest('tr').remove();
+    return deletePrescriptionRows([btn.closest('tr')]);
+}
+
+async function deletePrescriptionRows(rows) {
+    if (!await persistRows('delete', rows)) return;
+    rows.forEach(row => row.remove());
     reindexDeductRows();
     updateCounts();
+    updatePrescriptionBulkDeleteBtn();
     if (!document.getElementById('medicineList').children.length) {
         document.getElementById('emptyMessage').style.display = 'block';
     }
@@ -520,18 +1092,11 @@ function updateCounts() {
     const totalRows = document.getElementById('medicineList').children.length;
     const deductCount = document.querySelectorAll('input[name="should_deduct[]"]:checked').length;
     const listCount = document.getElementById('prescriptionListCount');
-    if (listCount) listCount.textContent = `${totalRows} ${totalRows === 1 ? 'medicine' : 'medicines'}`;
+    const mixes = document.querySelectorAll('#medicineList .mix-pill').length;
+    const mixCount = mixes ? ` · ${mixes} mix${mixes === 1 ? '' : 'es'}` : '';
+    if (listCount) listCount.textContent = `${totalRows} item${totalRows === 1 ? '' : 's'}${mixCount}`;
     document.querySelectorAll('#medicineList > tr').forEach(row => {
-        const doses = ['morning', 'afternoon', 'evening', 'night'].map(name => Number(row.querySelector(`input[name="${name}"]`)?.value || 0));
-        const days = Number(row.querySelector('input[name="days"]')?.value || 0);
-        const total = row.querySelector('.duration-total');
-        if (total) total.textContent = `${doses.reduce((sum, dose) => sum + dose, 0) * days} units`;
-        const toggle = row.querySelector('input[name="should_deduct[]"]');
-        const status = row.querySelector('.stock-status');
-        if (toggle && status && !status.classList.contains('is-deducted')) {
-            status.textContent = toggle.checked ? 'Will deduct' : 'Skipped';
-            status.className = `stock-status ${toggle.checked ? 'will-deduct' : 'is-skipped'}`;
-        }
+        row.querySelector('.stock-status').hidden = row.querySelector('.toggle-input').checked;
     });
     document.getElementById('medicineCount').textContent = totalRows;
     const deductEl = document.getElementById('deductCount');
@@ -580,21 +1145,10 @@ function bulkRemoveMedicineRows() {
         confirmButtonColor: '#d33',
         cancelButtonColor: '#3085d6',
         confirmButtonText: 'Yes, remove them!'
-    }).then((result) => {
+    }).then(async result => {
         if (result.isConfirmed) {
-            checkboxes.forEach(cb => {
-                cb.closest('tr').remove();
-            });
-            
-            updateCounts();
-            updatePrescriptionBulkDeleteBtn();
-            
-            const selectAll = document.getElementById('selectAllPrescriptions');
-            if (selectAll) selectAll.checked = false;
-            
-            if (!document.getElementById('medicineList').children.length) {
-                document.getElementById('emptyMessage').style.display = 'block';
-            }
+            await deletePrescriptionRows([...checkboxes].map(cb => cb.closest('tr')));
+            document.getElementById('selectAllPrescriptions').checked = false;
         }
     });
 }
@@ -608,69 +1162,126 @@ function updateTherapyCount() {
 }
 
 function removeTherapyRow(button) {
-    button.closest('.therapy-prescription-row')?.remove();
+    const row = button.closest('.therapy-prescription-row');
+    if (row.nextElementSibling?.matches('.therapy-notes-editor-row')) row.nextElementSibling.remove();
+    row.remove();
     updateTherapyCount();
 }
 
-function resetTherapyModal() {
-    const modal = document.getElementById('therapyModal');
-    document.getElementById('therapySearchInput').value = '';
-    document.getElementById('therapySelect').value = '';
-    document.getElementById('therapyBillingTypeInput').value = 'per_session';
-    document.getElementById('therapySessionsInput').value = '1';
-    document.getElementById('therapySessionPriceInput').value = '0.00';
-    document.getElementById('therapyPackagePriceInput').value = '';
-    document.getElementById('therapyFrequencyInput').value = 'daily';
-    document.getElementById('therapyStartInput').value = modal.dataset.visitDate || '';
-    document.getElementById('therapyNotesInput').value = '';
-    document.querySelectorAll('#therapySelect option').forEach(option => {
-        option.hidden = false;
+const materialCatalog = JSON.parse(document.getElementById('materialCatalog').textContent);
+const materialRows = document.getElementById('materialRows');
+const materialChoices = new Map(materialCatalog.map(v => [
+    [v.name, v.power, v.pack, '#' + v.id].filter(Boolean).join(' · '), v
+]));
+let editingTherapy = null;
+let originalMaterials = [];
+
+function packLabel(value, variant) {
+    const whole = Math.floor(value);
+    const fraction = {0.25:'¼', 0.5:'½', 0.75:'¾'}[value - whole];
+    const text = fraction ? (whole || '') + fraction : String(value);
+    return text + ' ' + (value <= 1 ? variant.pack : variant.plural);
+}
+
+function addMaterial(data = {}) {
+    const choices = document.getElementById('materialOptions');
+    if (!choices.children.length) {
+        for (const key of materialChoices.keys()) choices.append(new Option(key, key));
+    }
+    const card = document.createElement('div');
+    card.className = 'border rounded-4 p-3 mb-2';
+    card.innerHTML = `
+        <div class="d-flex gap-2 align-items-center">
+            <input class="form-control" type="search" list="materialOptions" autocomplete="off" required
+                placeholder="Search medicines" aria-label="Material medicine">
+            <button type="button" class="btn-close" aria-label="Remove material"></button>
+        </div>
+        <div class="row g-2 mt-1">
+            <div class="col-sm-7">
+                <label class="form-label small fw-semibold">How many packs?</label>
+                <div class="d-flex align-items-center flex-wrap gap-1">
+                    <input class="form-control w-25 flex-grow-1" aria-label="Course packs" type="number" min="0.0001" max="999999" step="0.0001" required>
+                    ${['¼','½','1','2'].map((text,i) => `<button class="btn btn-sm btn-outline-success px-2" type="button" data-packs="${[0.25,0.5,1,2][i]}">${text}</button>`).join('')}
+                </div>
+            </div>
+            <label class="col-sm-5 small fw-semibold">Material price
+                <span class="input-group mt-2"><span class="input-group-text">₹</span>
+                <input type="number" class="form-control" min="0" max="999999.99" step="0.01" aria-label="Material price"></span>
+            </label>
+        </div>
+        <div class="d-flex align-items-center flex-wrap justify-content-between gap-2 mt-2">
+            <small class="text-muted" data-balance></small>
+            <label class="form-check form-switch mb-0 small" title="Deduct stock">
+                <input type="checkbox" class="form-check-input"> Deduct stock
+            </label>
+        </div>
+        <small class="text-warning-emphasis" role="status"></small>`;
+    const [search, packs, price, deduct] = card.querySelectorAll('input');
+    search.value = [...materialChoices].find(([,v]) => v.id === data.id)?.[0] || '';
+    packs.value = data.packs || '1';
+    price.value = data.price ?? '';
+    deduct.checked = data.deduct !== false;
+    card.querySelector('.btn-close').onclick = () => { card.remove(); updateTherapyTotal(); };
+    card.querySelectorAll('[data-packs]').forEach(btn => btn.onclick = () => {
+        packs.value = btn.dataset.packs;
+        updateTherapyTotal();
     });
+    materialRows.append(card);
+    updateTherapyTotal();
+    if (!data.id) search.focus();
 }
 
-function addTherapyRow() {
-    const select = document.getElementById('therapySelect');
-    const option = select.selectedOptions[0];
-    const therapyId = select.value;
-    const billingTypeSelect = document.getElementById('therapyBillingTypeInput');
-    const billingType = billingTypeSelect.value;
-    const sessions = Number(document.getElementById('therapySessionsInput').value);
-    const sessionPrice = document.getElementById('therapySessionPriceInput').value;
-    const packagePrice = document.getElementById('therapyPackagePriceInput').value;
-    const frequencySelect = document.getElementById('therapyFrequencyInput');
-    const frequency = frequencySelect.value;
-    const startDate = document.getElementById('therapyStartInput').value;
-    const notes = document.getElementById('therapyNotesInput').value.trim();
-
-    if (!therapyId) {
-        showToast('Select a therapy first.', 'warning');
-        return;
+function readMaterials() {
+    const entries = [], labels = [];
+    let total = 0;
+    for (const card of materialRows.children) {
+        const [search, packs, price, deduct] = card.querySelectorAll('input');
+        const v = materialChoices.get(search.value);
+        const duplicate = v && entries.some(item => item.id === v.id);
+        search.setCustomValidity(!v ? 'Choose a medicine from the list.' : duplicate ? 'Already included.' : '');
+        card.querySelector('.form-label').textContent = 'How many ' + (v?.plural || 'packs') + '?';
+        const balance = card.querySelector('[data-balance]');
+        const warning = card.querySelector('[role=status]');
+        balance.textContent = warning.textContent = price.placeholder = '';
+        const count = Number(packs.value);
+        card.querySelectorAll('[data-packs]').forEach(b => b.classList.toggle('active', Number(b.dataset.packs) === count));
+        if (!v || duplicate || !packs.checkValidity()) continue;
+        const prior = originalMaterials.find(item => item.id === v.id);
+        const available = (Number(v.available) + Number(prior?.used || 0)) / Number(prior?.size ?? v.size);
+        const auto = Math.round(Number(prior?.rate ?? v.price) * 100) * Math.round(count * 10000);
+        price.placeholder = (Math.round(auto / 10000) / 100).toFixed(2);
+        const cost = Number(price.value || price.placeholder);
+        balance.textContent = formatTherapyMoney(cost) + ' · ' + packLabel(Number(available.toFixed(4)), v) + ' available';
+        if (deduct.checked && count > available) warning.textContent = 'Not enough stock for this course.';
+        entries.push({id:v.id, packs:packs.value, price:price.value, deduct:deduct.checked});
+        labels.push('Material: ' + v.name + ' ' + packLabel(count, v));
+        total += cost;
     }
-    if (!Number.isInteger(sessions) || sessions < 1 || sessions > 60) {
-        showToast('Therapy sessions must be between 1 and 60.', 'warning');
-        return;
-    }
+    return {entries, labels, total};
+}
 
-    const dateLabel = startDate
-        ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${startDate}T00:00:00`))
-        : '—';
-    const row = `
-        <tr class="therapy-prescription-row">
-            <td><div class="fw-semibold">${escapeHtml(option.textContent.trim())}</div><small class="text-muted">${escapeHtml(option.dataset.duration)} min</small><input type="hidden" name="therapy_id[]" value="${escapeAttr(therapyId)}"><input type="hidden" name="therapy_item_id[]" value=""></td>
-            <td><select class="form-select form-select-sm" name="therapy_billing_type[]"><option value="per_session" ${billingType === 'per_session' ? 'selected' : ''}>Per session</option><option value="package" ${billingType === 'package' ? 'selected' : ''}>Package</option></select></td>
-            <td><input class="form-control form-control-sm" type="number" name="therapy_sessions[]" value="${sessions}" min="1" max="60" required></td>
-            <td><input class="form-control form-control-sm" type="number" name="therapy_session_price[]" value="${escapeAttr(sessionPrice)}" min="0" step="0.01" required></td>
-            <td><input class="form-control form-control-sm" type="number" name="therapy_package_price[]" value="${escapeAttr(packagePrice)}" min="0" step="0.01"></td>
-            <td><select class="form-select form-select-sm" name="therapy_frequency[]"><option value="daily" ${frequency === 'daily' ? 'selected' : ''}>Daily</option><option value="alternate" ${frequency === 'alternate' ? 'selected' : ''}>Alternate days</option><option value="twice_week" ${frequency === 'twice_week' ? 'selected' : ''}>Twice a week</option><option value="weekly" ${frequency === 'weekly' ? 'selected' : ''}>Weekly</option></select></td>
-            <td><input class="form-control form-control-sm" type="date" name="therapy_start[]" value="${escapeAttr(startDate)}"></td>
-            <td><input class="form-control form-control-sm" name="therapy_notes[]" value="${escapeAttr(notes)}"></td>
-            <td><span class="small text-muted">0/${sessions}</span><div class="progress" style="height:5px;min-width:48px"><div class="progress-bar" style="width:0%;background:#117A15"></div></div></td>
-            <td class="text-end"><button type="button" class="btn-act btn-act-delete" title="Delete" aria-label="Delete therapy" onclick="removeTherapyRow(this)"><i class="bi bi-trash"></i></button></td>
-        </tr>`;
-    document.getElementById('therapyList').insertAdjacentHTML('beforeend', row);
-    updateTherapyCount();
-    resetTherapyModal();
-    bootstrap.Modal.getInstance(document.getElementById('therapyModal'))?.hide();
+materialRows.addEventListener('input', updateTherapyTotal);
+document.getElementById('addMaterial').addEventListener('click', () => addMaterial());
+
+function editTherapy(button) {
+    const row = button.closest('tr');
+    editingTherapy = row;
+    const read = key => row.querySelector('[name="therapy_' + key + '[]"]').value;
+    selectTherapy(read('id'));
+    therapySearchInput.readOnly = true;
+    document.getElementById('therapyModalTitle').textContent = 'Edit Therapy';
+    document.getElementById('addTherapyBtn').textContent = 'Save changes';
+    for (const [key, field] of Object.entries({sessions:'Sessions', frequency:'Frequency', start:'Start',
+            session_price:'SessionPrice', package_price:'PackagePrice'})) {
+        document.getElementById('therapy' + field + 'Input').value = read(key);
+    }
+    document.getElementById('therapyNotesInput').value = row.nextElementSibling.querySelector('textarea').value;
+    packagePriceManuallyEdited = true;
+    setBillingType(read('billing_type'));
+    courseSchedule.load(getTherapyOption(read('id')), row);
+    originalMaterials = JSON.parse(row.dataset.originalMaterials || read('materials'));
+    JSON.parse(read('materials')).forEach(addMaterial);
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('therapyModal')).show();
 }
 
 function getTherapyOption(id) {
@@ -715,7 +1326,7 @@ if (therapySearchInput) {
         document.getElementById('addTherapyBtn').disabled = true;
         updateTherapyTotal();
     });
-    therapySearchInput.addEventListener('focus', () => renderTherapyDropdown(therapySearchInput.value));
+    therapySearchInput.addEventListener('focus', () => { if (!editingTherapy) renderTherapyDropdown(therapySearchInput.value); });
     therapySearchInput.addEventListener('keydown', (e) => {
         const items = Array.from(therapyDropdown.querySelectorAll('button'));
         if (e.key === 'ArrowDown') { therapyHighlighted = Math.min(items.length - 1, therapyHighlighted + 1); highlightTherapy(items); e.preventDefault(); }
@@ -747,6 +1358,7 @@ function selectTherapy(id) {
     packagePriceManuallyEdited = false;
     document.getElementById('therapyBillingTypeInput').value = 'per_session';
     document.getElementById('therapySessionsInput').value = '1';
+    if (!editingTherapy) courseSchedule.load(option);
     const sp = option.dataset.sessionPrice || '0.00';
     document.getElementById('therapySessionPriceInput').value = sp;
     recalculatePackagePrice();
@@ -786,6 +1398,11 @@ function updateTherapyTotal() {
     const el = document.getElementById('therapyTotalPreview');
     if (type === 'per_session') el.textContent = `${sessions} sessions × ₹${sp} = ₹${sessions * sp}`;
     else el.textContent = `Package: ₹${pp} for ${sessions} sessions`;
+    const materials = readMaterials();
+    if (materials.entries.length) {
+        const fee = type === 'per_session' ? sessions * sp : pp;
+        el.textContent += ' + materials ' + formatTherapyMoney(materials.total) + ' · Total ' + formatTherapyMoney(fee + materials.total);
+    }
 }
 
 document.getElementById('therapySessionsInput')?.addEventListener('input', () => {
@@ -807,9 +1424,6 @@ document.getElementById('therapyPackagePriceInput')?.addEventListener('input', (
     updateTherapyTotal();
 });
 
-// patch addTherapyRow to use hidden input + option source
-const _origAddTherapyRow = addTherapyRow;
-// redefine
 function formatTherapyMoney(value) {
     return `₹${Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 }
@@ -837,6 +1451,25 @@ function updateTherapyPrescriptionRow(row) {
 }
 
 const therapyList = document.getElementById('therapyList');
+therapyList?.addEventListener('click', event => {
+    const button = event.target.closest('.therapy-notes-toggle');
+    if (!button) return;
+    const row = button.closest('.therapy-prescription-row');
+    const editorRow = row?.nextElementSibling;
+    if (!editorRow?.matches('.therapy-notes-editor-row')) return;
+    const opening = editorRow.classList.contains('d-none');
+    editorRow.classList.toggle('d-none', !opening);
+    button.setAttribute('aria-expanded', String(opening));
+    if (opening) editorRow.querySelector('.therapy-notes-input')?.focus();
+});
+therapyList?.addEventListener('input', event => {
+    if (!event.target.matches('.therapy-notes-input')) return;
+    const row = event.target.closest('.therapy-notes-editor-row')?.previousElementSibling;
+    const button = row?.querySelector('.therapy-notes-toggle');
+    const note = event.target.value.trim();
+    button?.classList.toggle('has-note', Boolean(note));
+    if (button) button.title = note || 'Edit notes';
+});
 therapyList?.addEventListener('input', event => {
     if (event.target.matches('.therapy-sessions-input, .therapy-price-input')) {
         updateTherapyPrescriptionRow(event.target.closest('.therapy-prescription-row'));
@@ -849,7 +1482,7 @@ therapyList?.addEventListener('change', event => {
 });
 document.querySelectorAll('#therapyList .therapy-prescription-row').forEach(updateTherapyPrescriptionRow);
 
-function addTherapyRow() {
+async function addTherapyRow() {
     const therapyId = therapySelect.value;
     const option = getTherapyOption(therapyId);
     if (!therapyId || !option) { showToast('Select a therapy first.', 'warning'); return; }
@@ -862,11 +1495,22 @@ function addTherapyRow() {
     const startDate = document.getElementById('therapyStartInput').value;
     const notes = document.getElementById('therapyNotesInput').value.trim();
     const name = option.dataset.name;
-    const duration = option.dataset.duration;
-    const dateLabel = startDate ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${startDate}T00:00:00`)) : '—';
+    const duration = document.getElementById('courseDuration').value;
+    const materials = readMaterials();
+    for (const input of document.querySelectorAll('#therapyModal input')) {
+        if (!input.reportValidity()) return;
+    }
+    if (!await courseSchedule.check()) {
+        document.getElementById('courseWarnings').scrollIntoView({block:'nearest'});
+        return;
+    }
     const row = `
         <tr class="therapy-prescription-row" data-billing-type="${escapeAttr(billingType)}">
-            <td data-label="Therapy"><div class="fw-semibold">${escapeHtml(name)}</div><small class="text-muted">${escapeHtml(duration)} min</small><input type="hidden" name="therapy_id[]" value="${escapeAttr(therapyId)}"><input type="hidden" name="therapy_item_id[]" value=""></td>
+            <td data-label="Therapy"><button type="button" class="btn btn-link text-start fw-semibold p-0 text-decoration-none" onclick="editTherapy(this)" title="Edit therapy">${escapeHtml(name)} <i class="bi bi-pencil small"></i></button>
+                <input type="hidden" name="therapy_schedule[]" value="${escapeAttr(JSON.stringify(courseSchedule.plan()))}">
+                <input type="hidden" name="therapy_materials[]" value="${escapeAttr(JSON.stringify(materials.entries))}">
+                <div class="material-lines">${materials.labels.map(label => `<small class="d-block text-muted">${escapeHtml(label)}</small>`).join('')}</div>
+                <small class="text-muted">${escapeHtml(duration)} min</small><input type="hidden" name="therapy_id[]" value="${escapeAttr(therapyId)}"><input type="hidden" name="therapy_item_id[]" value=""></td>
             <td data-label="Billing"><select class="form-select form-select-sm therapy-billing-select" name="therapy_billing_type[]"><option value="per_session" ${billingType === 'per_session' ? 'selected' : ''}>Per session</option><option value="package" ${billingType === 'package' ? 'selected' : ''}>Package</option></select></td>
             <td data-label="Sessions"><input class="form-control form-control-sm therapy-sessions-input" type="number" name="therapy_sessions[]" value="${sessions}" min="1" max="60" required></td>
             <td data-label="Price">
@@ -876,18 +1520,36 @@ function addTherapyRow() {
             <td data-label="Amount" class="therapy-amount-cell"><strong class="therapy-amount"></strong></td>
             <td data-label="Frequency"><select class="form-select form-select-sm" name="therapy_frequency[]"><option value="daily" ${frequency === 'daily' ? 'selected' : ''}>Daily</option><option value="alternate" ${frequency === 'alternate' ? 'selected' : ''}>Alternate days</option><option value="twice_week" ${frequency === 'twice_week' ? 'selected' : ''}>Twice a week</option><option value="weekly" ${frequency === 'weekly' ? 'selected' : ''}>Weekly</option></select></td>
             <td data-label="Start date"><input class="form-control form-control-sm therapy-start-input" type="date" name="therapy_start[]" value="${escapeAttr(startDate)}"></td>
-            <td data-label="Notes"><details class="therapy-notes"><summary class="btn btn-sm btn-outline-secondary" title="Edit notes" aria-label="Edit notes"><i class="bi bi-pencil-square"></i></summary><input class="form-control form-control-sm" name="therapy_notes[]" value="${escapeAttr(notes)}" aria-label="Therapy notes"></details></td>
+            <td data-label="Notes"><button type="button" class="btn btn-sm btn-outline-secondary therapy-notes-toggle${notes ? ' has-note' : ''}" title="${escapeAttr(notes || 'Edit notes')}" aria-label="Edit notes" aria-expanded="false"><i class="bi bi-pencil-square"></i></button></td>
             <td data-label="Progress"><span class="small text-muted">0/${sessions}</span><div class="progress therapy-progress"><div class="progress-bar" style="width:0%;background:#117A15"></div></div></td>
             <td data-label="Action" class="text-end"><button type="button" class="btn-act btn-act-delete" title="Delete" aria-label="Delete therapy" onclick="removeTherapyRow(this)"><i class="bi bi-trash"></i></button></td>
         </tr>`;
     document.getElementById('therapyList').insertAdjacentHTML('beforeend', row);
-    updateTherapyPrescriptionRow(document.getElementById('therapyList').lastElementChild);
+    document.getElementById('therapyList').insertAdjacentHTML('beforeend', `<tr class="therapy-notes-editor-row d-none"><td colspan="10"><textarea class="form-control form-control-sm therapy-notes-input" name="therapy_notes[]" aria-label="Therapy notes">${escapeHtml(notes)}</textarea></td></tr>`);
+    const notesRow = therapyList.lastElementChild;
+    const saved = notesRow.previousElementSibling;
+    // Keep the saved stock credit on the course through multiple edits before submission.
+    if (editingTherapy) {
+        saved.dataset.originalMaterials = JSON.stringify(originalMaterials);
+        saved.querySelector('[name="therapy_item_id[]"]').value = editingTherapy.querySelector('[name="therapy_item_id[]"]').value;
+        saved.querySelector('[data-label="Progress"]').replaceWith(editingTherapy.querySelector('[data-label="Progress"]'));
+        editingTherapy.nextElementSibling.replaceWith(notesRow);
+        editingTherapy.replaceWith(saved);
+    }
+    courseSchedule.display(saved);
+    updateTherapyPrescriptionRow(saved);
     updateTherapyCount();
     resetTherapyModal();
     bootstrap.Modal.getInstance(document.getElementById('therapyModal'))?.hide();
 }
 
 function resetTherapyModal() {
+    editingTherapy = null;
+    originalMaterials = [];
+    materialRows.replaceChildren();
+    therapySearchInput.readOnly = false;
+    document.getElementById('therapyModalTitle').textContent = 'Add Therapy';
+    document.getElementById('addTherapyBtn').textContent = 'Add Therapy';
     const modal = document.getElementById('therapyModal');
     if (therapySearchInput) therapySearchInput.value = '';
     therapySelect.value = '';

@@ -16,6 +16,12 @@ function getCookie(name) {
 
 const csrftoken = getCookie('csrftoken');
 
+const dashGreeting = document.getElementById('dashGreeting');
+if (dashGreeting) {
+    const hour = new Date().getHours();
+    dashGreeting.textContent = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+}
+
 document.querySelectorAll('.btn-cancel-appointment').forEach(button => {
     button.addEventListener('click', async function () {
         const reasonPrompt = await Swal.fire({

@@ -610,6 +610,31 @@ textarea.form-control {
 .therapy-notes input { margin-top: 5px; }
 .therapy-progress { height: 5px; min-width: 45px; }
 
+.therapy-notes-toggle.has-note {
+    position: relative;
+}
+.therapy-notes-toggle.has-note::after {
+    background: #117A15;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    content: "";
+    height: 8px;
+    position: absolute;
+    right: -2px;
+    top: -2px;
+    width: 8px;
+}
+.therapy-notes-editor-row > td {
+    padding: 8px 12px !important;
+}
+.therapy-notes-editor-row textarea {
+    display: block;
+    width: 100%;
+}
+.therapy-notes-editor-row.d-none {
+    display: none !important;
+}
+
 @media (max-width: 768px) {
     .therapy-table-wrap { overflow: visible; }
     .therapy-prescription-table,
@@ -654,7 +679,461 @@ textarea.form-control {
     .therapy-prescription-table tbody tr.therapy-prescription-row > td:first-child::before { display: none; }
     .therapy-prescription-table .therapy-billing-select { min-width: 0; }
     .therapy-prescription-table .therapy-start-input { font-size: .7rem; }
-    .therapy-prescription-table .therapy-notes[open] { min-width: 0; }
-    .therapy-prescription-table .therapy-notes input { width: 100%; }
+    .therapy-prescription-table tbody tr.therapy-notes-editor-row {
+        display: block;
+        margin: -10px 12px 10px;
+        width: calc(100% - 24px);
+    }
+    .therapy-prescription-table tbody tr.therapy-notes-editor-row > td {
+        display: block;
+        width: 100%;
+    }
+    .therapy-prescription-table tbody tr.therapy-notes-editor-row textarea {
+        width: 100%;
+    }
     .therapy-prescription-table tbody tr.therapy-prescription-row > td:last-child { justify-content: end; }
 }
+
+/* Visit tables share the same row rhythm and controls. */
+.prescription-table-wrap, .therapy-table-wrap {
+    container-type: inline-size;
+    overflow: visible;
+}
+.main-content :is(.prescription-table, .therapy-prescription-table) thead th {
+    font-size: 11px;
+    letter-spacing: .04em;
+    vertical-align: middle;
+}
+:is(.prescription-table, .therapy-prescription-table) :is(th, td) {
+    padding: 12px;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+}
+:is(.prescription-table, .therapy-prescription-table) tbody tr > td {
+    background-color: transparent;
+}
+.prescription-table .prescription-row:nth-child(even),
+.therapy-prescription-table .therapy-prescription-row:nth-child(4n+3) { background: #f8fbfa; }
+:is(.prescription-table, .therapy-prescription-table) tbody tr:hover { background: #eff8f1; }
+.main-content :is(.prescription-table, .therapy-prescription-table) td:last-child .btn-act,
+.main-content .therapy-prescription-table .therapy-notes-toggle {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    flex: none;
+}
+.prescription-table .action-btns { display: inline-flex; gap: 6px; align-items: center; }
+.prescription-table .btn-act:disabled { opacity: .45; pointer-events: none; }
+.prescription-table .medicine-name {
+    white-space: normal;
+    overflow: visible;
+    font-size: 14px;
+    line-height: 1.45;
+}
+.prescription-table .medicine-strength, .rx-timing, .prescription-table .stock-status {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: #eef2f4;
+    color: #536273;
+    font-size: 11px;
+    line-height: 1.35;
+    font-weight: 600;
+}
+.medicine-strength:empty { display: none; }
+.prescription-table .medicine-meta, .prescription-table .dosage-stack small,
+.prescription-table .timing-cell .small, .prescription-table .duration-total {
+    color: #64736d !important;
+    font-size: 12px;
+    margin-top: 3px;
+    white-space: normal;
+    line-height: 1.4;
+}
+.prescription-table .dosage-stack { display: block; }
+.dosage-stack strong { font-size: 14px; font-weight: 600; white-space: nowrap; }
+.dosage-stack small { display: block; }
+.rx-timing[data-meal="before_food"] { background: #fff1cf; color: #895105; }
+.rx-timing[data-meal="empty_stomach"] { background: #e4efff; color: #205695; }
+.rx-timing[data-meal="after_food"], .prescription-table .stock-status.is-deducted {
+    background: #e2f5e9;
+    color: #116536;
+}
+.prescription-table .duration-cell { font-size: 14px; }
+.prescription-table .stock-cell, .prescription-table .stock-heading { text-align: center; }
+.prescription-table .toggle-switch { display: block; margin: 0 auto 5px; }
+.prescription-table .stock-status {
+    width: 84px;
+    height: 22px;
+    padding: 0;
+    gap: 3px;
+    margin: 0;
+}
+.prescription-table .stock-status.will-deduct { background: transparent; color: #126435; border-color: #69ac83; }
+.therapy-prescription-table .therapy-billing-select { min-width: 0; }
+
+@media (min-width: 992px) {
+    /* Reserve 36px for selection and at least 94px for the action pair. */
+    .prescription-table { --rx-basis: min(100%, (100% - 130px) / .88); }
+    .prescription-table :is(th, td).select-col { width: 36px; padding-inline: 8px; }
+    .prescription-table th:nth-child(2) { width: calc(var(--rx-basis) * .26); }
+    .prescription-table th:nth-child(3) { width: calc(var(--rx-basis) * .22); }
+    .prescription-table th:nth-child(4) { width: calc(var(--rx-basis) * .16); }
+    .prescription-table th:nth-child(5), .prescription-table th:nth-child(6) { width: calc(var(--rx-basis) * .12); }
+    .prescription-table th:nth-child(7), .prescription-table td.action-cell {
+        width: auto;
+        min-width: 94px;
+        max-width: none;
+        text-align: right;
+    }
+    .therapy-prescription-table :is(th, td) { padding-inline: 5px; }
+    .therapy-prescription-table th:nth-child(1) { width: auto; }
+    .therapy-prescription-table th:nth-child(5) { width: 10%; }
+    .therapy-prescription-table th:nth-child(7) { width: 120px; }
+    .therapy-prescription-table th:nth-child(8) { width: 52px; }
+    .therapy-prescription-table th:nth-child(10) { width: 64px; }
+    @container (max-width: 1010px) {
+        .prescription-table :is(th, td):not(.action-cell, :last-child) { padding-inline: 5px; }
+        .main-content .therapy-prescription-table thead th { font-size: 10px; letter-spacing: 0; }
+    }
+}
+@media (max-width: 991.98px) {
+    :is(.prescription-table, .therapy-prescription-table),
+    :is(.prescription-table, .therapy-prescription-table) tbody { display: block; width: 100%; }
+    :is(.prescription-table, .therapy-prescription-table) thead { display: none; }
+    .prescription-table tbody tr.prescription-row,
+    .therapy-prescription-table tbody tr.therapy-prescription-row {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin: 12px;
+        padding: 12px;
+        border: 1px solid #dfe9e2;
+        border-radius: 12px;
+    }
+    .prescription-table tbody tr.prescription-row > td,
+    .therapy-prescription-table tbody tr.therapy-prescription-row > td {
+        display: block;
+        min-width: 0;
+        max-width: none;
+        width: auto;
+        height: auto;
+        padding: 0;
+        border: 0;
+        text-align: left !important;
+    }
+    :is(.prescription-table, .therapy-prescription-table) tbody tr > td[data-label]::before {
+        display: block;
+        content: attr(data-label);
+        color: #64736d;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: .05em;
+        text-transform: uppercase;
+        margin-bottom: 3px;
+    }
+    .prescription-table tbody tr.prescription-row > .select-col { grid-column: 2; grid-row: 1; justify-self: end; }
+    .prescription-table tbody tr.prescription-row > .medicine-cell { grid-column: 1 / -1; grid-row: 1; margin-right: 34px; }
+    .prescription-table tbody tr.prescription-row > .select-col::before,
+    .prescription-table tbody tr.prescription-row > .medicine-cell::before,
+    .prescription-table tbody tr.prescription-row > .action-cell::before { display: none; }
+    .prescription-table .toggle-switch { margin-left: 18px; }
+    .prescription-table tbody tr.prescription-row > .action-cell { grid-column: 2; align-self: center; justify-self: end; }
+    .therapy-prescription-table tbody tr.therapy-prescription-row > td:first-child { grid-column: 1 / -1; }
+    .therapy-prescription-table tbody tr.therapy-notes-editor-row,
+    .therapy-prescription-table tbody tr.therapy-notes-editor-row > td { display: block; }
+}
+@media (max-width: 520px) {
+    .prescription-table tbody tr.prescription-row > .dosage-cell { grid-column: 1 / -1; }
+}
+
+/* Use the actual card width for fixed-layout columns, including beside the sidebar. */
+@media (min-width: 992px) {
+    .prescription-table { --rx-basis: min(100cqw, (100cqw - 130px) / .88); }
+    .prescription-table :is(th, td) { padding-block: 12px; }
+    .therapy-prescription-table :is(th, td) { padding-block: 12px; }
+    .therapy-prescription-table .form-select { background-position: right 4px center; background-size: 12px; padding-right: 17px; }
+    @container (max-width: 830px) {
+        .prescription-table th:nth-child(2) { width: calc(100cqw - 130px - 145px - 112px - 92px - 94px); }
+        .prescription-table th:nth-child(3) { width: 145px; }
+        .prescription-table th:nth-child(4) { width: 112px; }
+        .prescription-table th:nth-child(5) { width: 92px; }
+        .prescription-table th:nth-child(6) { width: 94px; }
+        .therapy-prescription-table th:nth-child(3) { width: 54px; }
+        .therapy-prescription-table th:nth-child(4) { width: 10%; }
+        .therapy-prescription-table th:nth-child(5) { width: 9%; }
+        .therapy-prescription-table th:nth-child(6) { width: 11%; }
+        .therapy-prescription-table th:nth-child(7) { width: 105px; }
+        .therapy-prescription-table th:nth-child(8) { width: 44px; }
+        .therapy-prescription-table th:nth-child(9) { width: 61px; }
+        .therapy-prescription-table th:nth-child(10) { width: 52px; }
+        .therapy-prescription-table :is(th, td) { padding-inline: 3px; }
+        .therapy-prescription-table .form-select { font-size: 11px; padding-left: 2px; }
+    }
+}
+@media (max-width: 575.98px) {
+    #medicineList tr.prescription-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+    #medicineList tr.prescription-row > td {
+        display: block !important;
+        width: auto !important;
+    }
+    #medicineList tr.prescription-row > td.dosage-cell { grid-column: 1 / -1; }
+    #medicineList tr.prescription-row > td.duration-cell > div {
+        display: block !important;
+        white-space: normal;
+    }
+    #medicineList td.duration-cell .duration-total { font-size: 12px; }
+    #medicineList tr.prescription-row > td.action-cell {
+        grid-column: 2 !important;
+        border: 0 !important;
+        padding: 0 !important;
+    }
+}
+
+/* Let hint text expand the price field and keep stock controls in one column. */
+@media (max-width: 991.98px) {
+    #therapyList .therapy-price-option { height: auto; }
+    #medicineList tr.prescription-row > td.stock-cell > .toggle-switch {
+        margin: 0 0 5px 18px !important;
+        justify-self: start;
+    }
+    #medicineList tr.prescription-row > td.duration-cell > div { text-align: left; }
+    #medicineList tr.prescription-row > td.stock-cell > .stock-status { justify-self: start; }
+}
+@media (min-width: 992px) {
+    @container (max-width: 830px) {
+        .therapy-prescription-table th:nth-child(2) { width: 91px; }
+        .therapy-prescription-table th:nth-child(3) { width: 61px; }
+        .therapy-prescription-table th:nth-child(9) { width: 66px; }
+        .therapy-prescription-table th:nth-child(10) { width: 48px; }
+        .therapy-prescription-table th:nth-child(5) { width: 8%; }
+        .prescription-table th:nth-child(2) { width: auto; }
+        .prescription-table th:nth-child(7) { width: 86px; }
+        .prescription-table td.action-cell { padding-inline: 8px; }
+    }
+}
+
+@media (min-width: 992px) {
+    .main-content :is(.prescription-table, .therapy-prescription-table) tbody tr > td {
+        padding-block: 12px;
+    }
+}
+
+.frac { font-size: 1.25em; line-height: 1; vertical-align: -0.06em; }
+.dosage-stack strong {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: normal;
+    white-space: nowrap;
+}
+@media (min-width: 992px) {
+    @container (max-width: 830px) {
+        .prescription-table th:nth-child(3) { width: 162px; }
+    }
+}
+
+/* Prescription list detail lines and compact stock controls */
+#medicineList .medicine-title { font-weight: 700; }
+#medicineList .medicine-meta, #medicineList .mix-parts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    overflow: visible;
+}
+#medicineList .mix-pill, #medicineList .mix-chip {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 14px;
+    background: #e2f5e9;
+    color: #015315;
+    font-size: 11px;
+    font-weight: 700;
+    vertical-align: middle;
+}
+#medicineList .mix-chip {
+    background: #eef2f4;
+    color: #64736d;
+    font-size: 12px;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+#medicineList .mix-chip + .mix-chip::before { content: "· "; }
+#medicineList .medicine-strength, #medicineList .stock-status {
+    background: transparent;
+    color: #64736d;
+    font-size: 12px;
+    font-weight: 400;
+    padding: 0;
+    width: auto;
+    height: auto;
+}
+#medicineList .medicine-type:empty, #medicineList .stock-status[hidden] { display: none; }
+#medicineList .toggle-switch { width: 36px; height: 20px; margin-bottom: 0; }
+#medicineList .toggle-slider::before { width: 14px; height: 14px; }
+#medicineList .toggle-input:checked + .toggle-slider { background: #015315; }
+#medicineList .toggle-input:checked + .toggle-slider::before { transform: translateX(16px); }
+#medicineList .toggle-input:focus-visible + .toggle-slider { outline: 2px solid #015315; outline-offset: 2px; }
+#medicineList .prescription-row:hover > td { background-color: rgba(1, 83, 21, .04); }
+@media (min-width: 992px) {
+    #medicineList .prescription-row > td { padding-block: 16px; vertical-align: middle; }
+    .prescription-table th.stock-heading { width: 76px; }
+    .prescription-table thead th:nth-child(5) { width: 110px; }
+}
+
+/* Continue from previous modal */
+.continue-prescription-modal .modal-content {
+    max-height: min(88vh, 820px);
+    overflow: hidden;
+    border-radius: 16px !important;
+    background: #fff;
+}
+.continue-prescription-modal .modal-title {
+    color: #015315;
+    font-family: "Cormorant Garamond", Georgia, serif;
+    font-size: 27px;
+    font-weight: 700;
+}
+.continue-search-wrap {
+    position: relative;
+    margin: 8px 24px 0;
+}
+.continue-search-wrap > i {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    left: 14px;
+    color: #64736d;
+    transform: translateY(-50%);
+}
+.continue-search-wrap .form-control {
+    min-height: 44px;
+    padding-left: 40px;
+    border: 1px solid #dce5dd;
+    border-radius: 12px;
+    background: #f8faf8;
+}
+.continue-prescription-modal #previousItems {
+    min-height: 130px;
+    max-height: 58vh;
+    overflow: auto;
+    padding-top: 16px;
+}
+.continue-visit-card {
+    margin-bottom: 12px;
+    overflow: hidden;
+    border: 1px solid #e1e9e2;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 3px 12px rgba(21, 54, 29, .05);
+}
+.continue-visit-head {
+    display: flex;
+    min-height: 58px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    color: #173d20;
+    cursor: pointer;
+    list-style: none;
+}
+.continue-visit-head::-webkit-details-marker { display: none; }
+.continue-visit-head::after {
+    flex: 0 0 auto;
+    color: #015315;
+    content: "⌄";
+    font-size: 19px;
+    transition: transform .18s ease;
+}
+.continue-visit-card[open] > .continue-visit-head::after { transform: rotate(180deg); }
+.continue-visit-title { min-width: 0; font-weight: 700; }
+.continue-visit-tools { display: flex; flex: 0 0 auto; align-items: center; gap: 10px; }
+.continue-item-count { color: #66736a; font-size: 12px; white-space: nowrap; }
+.continue-select-all {
+    padding: 5px 10px;
+    border: 1px solid #c8ddca;
+    border-radius: 999px;
+    background: #f4faf4;
+    color: #015315;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.continue-visit-items { padding: 0 10px 10px; }
+.continue-item-row {
+    display: flex;
+    min-height: 70px;
+    align-items: flex-start;
+    gap: 12px;
+    margin: 0;
+    padding: 12px;
+    border-left: 3px solid transparent;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background-color .16s ease, border-color .16s ease;
+}
+.continue-item-row + .continue-item-row { margin-top: 4px; }
+.continue-item-row:has(.continue-checkbox:checked) {
+    border-left-color: #015315;
+    background: #eef7ef;
+}
+.continue-item-row.is-unavailable { background: #f6f7f6; cursor: default; }
+.continue-checkbox {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 20px;
+    margin-top: 2px;
+    border: 2px solid #7b9d80;
+    border-radius: 5px;
+    accent-color: #015315;
+}
+.continue-checkbox:focus-visible { outline: 2px solid #015315; outline-offset: 2px; }
+.continue-item-copy { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
+.continue-item-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 8px; }
+.continue-number { padding: 2px 8px; border-radius: 999px; background: #edf4ee; color: #015315; font-size: 11px; font-weight: 700; }
+.continue-item-heading strong { color: #26342a; font-size: 14px; }
+.continue-strength, .continue-dose { color: #69756c; font-size: 12px; }
+.continue-mix-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.continue-mix-chips span { padding: 3px 8px; border-radius: 999px; background: #f0f4f0; color: #56645a; font-size: 11px; }
+.continue-already { color: #68746a; font-size: 12px; }
+.continue-already .bi { color: #015315; }
+.continue-warning { color: #806027; font-size: 12px; }
+.continue-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    gap: 8px;
+    margin-top: auto;
+    background: #fff;
+    box-shadow: 0 -5px 14px rgba(26, 49, 30, .06);
+}
+@media (max-width: 575.98px) {
+    .continue-prescription-modal .modal-dialog { width: 100%; height: 100%; margin: 0; }
+    .continue-prescription-modal .modal-content { width: 100%; height: 100%; max-height: 100%; border-radius: 0 !important; }
+    .continue-prescription-modal .modal-header { padding: 18px 16px 10px !important; }
+    .continue-search-wrap { margin-inline: 16px; }
+    .continue-prescription-modal #previousItems { max-height: none; flex: 1 1 auto; }
+    .continue-visit-head { flex-wrap: wrap; padding-inline: 12px; }
+    .continue-visit-title { flex: 1 1 100%; }
+    .continue-footer { padding: 12px 16px 18px !important; }
+}
+
+/* Prescription list action states */
+.main-content .prescription-table td:last-child .btn-act:not(.btn-act-delete) {
+    color: #015315 !important;
+}
+.main-content .prescription-table td:last-child .btn-act-delete:hover {
+    border-color: #D93025 !important;
+    background: #FDECEA !important;
+    color: #D93025 !important;
+}
+.main-content .prescription-table td:last-child .btn-act-edit-unavailable,
+.main-content .prescription-table td:last-child .btn-act-edit-unavailable:disabled {
+    color: #015315 !important;
+    opacity: .4;
+}
+.prescription-edit-disabled { display: inline-flex; }

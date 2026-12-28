@@ -352,3 +352,231 @@ td.text-right { text-align: right; }
         break-inside: avoid !important;
     }
 }
+
+/* A4 invoice letterhead */
+@page {
+    size: A4;
+    margin: 0;
+}
+* {
+    box-sizing: border-box;
+}
+body {
+    margin: 0;
+    font-family: Roboto,Inter,sans-serif;
+    color: #1d2a20;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+.page {
+    width: 210mm;
+    height: 297mm;
+    position: relative;
+    overflow: hidden;
+    background: #fff;
+}
+.hdr {
+    width: 100%;
+    display: block;
+}
+.ftr {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+}
+.wm {
+    position: absolute;
+    left: 50%;
+    top: 52%;
+    width: 95mm;
+    transform: translate(-50%,-50%);
+    opacity: .05;
+}
+.body {
+    padding: 8mm 12mm 0 12mm;
+    position: relative;
+}
+.top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+}
+.meta {
+    font-size: 10.5pt;
+    color: #5b6b60;
+    line-height: 1.6;
+}
+.meta b {
+    color: #1d2a20;
+    font-weight: 600;
+}
+.title {
+    font-family: "Cormorant Garamond",serif;
+    font-style: italic;
+    font-weight: 700;
+    font-size: 36pt;
+    color: #015315;
+    line-height: 1;
+    text-align: right;
+}
+.badge {
+    display: inline-block;
+    margin-top: 6px;
+    font-size: 9pt;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 20px;
+    background: #FFF3DC;
+    color: #9A5B00;
+    border: 1px solid #F3D9A6;
+}
+.parties {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8mm;
+    font-size: 10.5pt;
+    line-height: 1.55;
+}
+.lbl {
+    font-size: 8.5pt;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: #7b8a80;
+    font-weight: 600;
+}
+.pname {
+    font-weight: 700;
+    font-size: 12.5pt;
+}
+table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    margin-top: 7mm;
+    font-size: 10.5pt;
+}
+thead th {
+    background: #EAF3E6;
+    color: #015315;
+    font-size: 8.5pt;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    font-weight: 700;
+    padding: 10px 12px;
+    text-align: left;
+    border-top: 1.5px dashed #015315;
+    border-bottom: 1.5px dashed #015315;
+}
+thead th:first-child {
+    border-left: 1.5px dashed #015315;
+}
+thead th:last-child {
+    border-right: 1.5px dashed #015315;
+}
+td {
+    padding: 9px 12px;
+}
+.r {
+    text-align: right;
+}
+.c {
+    text-align: center;
+}
+.kind {
+    font-size: 8.5pt;
+    color: #7b8a80;
+}
+.line {
+    border-top: 1px solid #9DB89F;
+    margin: 4mm 0 0;
+}
+.foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-top: 4mm;
+}
+.ty {
+    font-family: "Cormorant Garamond",serif;
+    font-style: italic;
+    font-weight: 700;
+    font-size: 20pt;
+    color: #015315;
+}
+.ty small {
+    display: block;
+    font-family: Roboto,Inter,sans-serif;
+    font-style: normal;
+    font-weight: 400;
+    font-size: 9.5pt;
+    color: #5b6b60;
+    margin-top: 4px;
+}
+.tot {
+    width: 82mm;
+    font-size: 10.5pt;
+}
+.tot div {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+}
+.tot .k {
+    font-weight: 700;
+    color: #015315;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    font-size: 9pt;
+}
+.tot .big {
+    border-top: 1px solid #9DB89F;
+    margin-top: 4px;
+    padding-top: 8px;
+}
+.tot .big span:last-child {
+    font-weight: 700;
+    font-size: 13pt;
+}
+.pay {
+    margin-top: 6mm;
+    font-size: 9.5pt;
+    color: #5b6b60;
+}
+.sign {
+    position: absolute;
+    right: 12mm;
+    bottom: 40mm;
+    text-align: center;
+    font-size: 9.5pt;
+    color: #5b6b60;
+}
+.sign div {
+    border-top: 1px solid #9DB89F;
+    width: 55mm;
+    margin-bottom: 4px;
+}
+
+body { padding: 0; max-width: none; }
+.hdr { aspect-ratio: 1240 / 239; }
+.ftr { aspect-ratio: 1240 / 142; }
+.page + .page { break-before: page; }
+.parties { gap: 8mm; overflow-wrap: anywhere; }
+.badge.paid { background: #eaf4ea; color: #015315; border-color: #c8e6c9; }
+.badge.unpaid { background: #fdecec; color: #ad0002; border-color: #ffcdd2; }
+tr, .summary { break-inside: avoid; }
+thead th:first-child { width: 8%; }
+thead th:nth-child(3) { width: 16%; }
+thead th:nth-child(4) { width: 10%; }
+thead th:last-child { width: 18%; }
+td { font-size: inherit; border: none; }
+td:nth-child(2) { overflow-wrap: anywhere; }
+td.r, td.c { white-space: nowrap; }
+.ty small { font-family: Roboto, Inter, sans-serif; }
+.ty [lang="sa"] { font-family: "Tiro Devanagari Sanskrit", sans-serif; }
+.tot .due, .tot .due .k { color: #b23a10; font-weight: 700; }
+@media screen {
+    body { background: #edf1ee; }
+    .print-btn-container { width: 210mm; margin: 16px auto; }
+    .page { margin: 0 auto 16px; box-shadow: 0 2px 12px #192b1d22; }
+}

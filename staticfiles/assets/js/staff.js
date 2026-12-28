@@ -39,8 +39,13 @@ function clearErr(id) { document.getElementById(id).style.display = 'none'; }
 // ── ADD STAFF ────────────────────────────────────────────
 document.getElementById('openAddStaff').addEventListener('click', () => {
     ['addName', 'addPhone', 'addUsername', 'addEmail', 'addPassword'].forEach(id => document.getElementById(id).value = '');
+    const usernameInput = document.getElementById('addUsername');
+    usernameInput.setAttribute('readonly', 'readonly');
     clearErr('addErr');
     openModal('addStaffModal');
+});
+document.getElementById('addUsername').addEventListener('focus', function () {
+    this.removeAttribute('readonly');
 });
 document.getElementById('closeAddStaff').addEventListener('click', () => closeModal('addStaffModal'));
 

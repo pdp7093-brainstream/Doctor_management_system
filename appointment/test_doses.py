@@ -284,7 +284,7 @@ class DoseWorkflowTests(TestCase):
         source = self.rx.items.get()
         later, url = self.later_visit()
         self.assertContains(self.client.get(url), 'Continue from previous')
-        self.assertContains(self.client.get(url, {'history':'medicines'}), 'Second powder 100 ml')
+        self.assertContains(self.client.get(url, {'history':'medicines'}), 'Second powder · 100 ml')
         result = self.client.post(url, {'row_action':'continue', 'source_id':source.pk})
         self.assertIn('data-edit-dose', result.json()['html'])
         item = later.prescription.items.get()

@@ -10,6 +10,12 @@ function recalcStock(row) {
     const previewText = row.querySelector('.preview-text');
 
     if (!stripInput || !upsInput || !hiddenStock) return;
+    // Preserve loose units when only the dispensing pack metadata changes.
+    if (row.querySelector('[name="variant_id[]"]').value &&
+        stripInput.value === stripInput.defaultValue && upsInput.value === upsInput.defaultValue) {
+        hiddenStock.value = row.dataset.originalStock;
+        return;
+    }
 
     const strips = parseInt(stripInput.value, 10);
     const ups = parseInt(upsInput.value, 10);
@@ -90,8 +96,8 @@ function validateVariantPrices() {
 
 /* ── Init existing rows ── */
 variantsContainer.querySelectorAll('.variant-row').forEach(row => {
+    row.dataset.originalStock = row.querySelector('.stock-hidden').value;
     attachRowListeners(row);
-    recalcStock(row);   // show initial preview if values already set
 });
 renumber();
 updateRemoveBtns();
@@ -109,6 +115,11 @@ addVariantBtn.addEventListener('click', function () {
 document.querySelector('form').addEventListener('submit', function (event) {
     if (!validateVariantPrices()) {
         event.preventDefault();
+        const firstInvalid = variantsContainer.querySelector('.is-invalid');
+        if (firstInvalid) {
+            firstInvalid.scrollIntoView({ block: 'center' });
+            firstInvalid.focus({ preventScroll: true });
+        }
         return;
     }
     variantsContainer.querySelectorAll('.variant-row').forEach(row => recalcStock(row));
