@@ -1095,6 +1095,8 @@ class PrescriptionView(View):
         variants = MedicineVariant.objects.filter(medicine__is_active=True)
         items = continuations.editor_items().filter(prescription=prescription) if prescription else []
         if request.GET.get('history') == 'medicines':
+            if 'application/json' in request.headers.get('Accept', ''):
+                return JsonResponse(continuations.history_payload(visit, items))
             return render(request, 'doctor/partials/previous_items.html', {
                 'history': list(continuations.choices(visit, items)),
             })

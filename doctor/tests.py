@@ -221,6 +221,12 @@ class BillerPermissionLeakTests(TestCase):
                 self.assertEqual(response.status_code, 200)
 
 
+from django.test import override_settings
+
+@override_settings(STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
 class CaseFileTests(TestCase):
     def setUp(self):
         from datetime import date, time
@@ -363,6 +369,38 @@ class CaseFileTests(TestCase):
         visit_ids_newest_first = [v['id'] for v in visits]
         self.assertEqual(visit_ids_newest_first, [self.v1_new.id, self.v1_old.id])
 
+    def test_builder_endpoint_returns_visits_stats_and_front_back_sheet_tabs(self):
+        from django.utils import timezone
+        from doctor.hashid import encode_id
+
+        front = self.patient1.case_file_pages.create(
+            page_number=1, sheet_number=1, side='front',
+        )
+        back = self.patient1.case_file_pages.create(
+            page_number=2, sheet_number=1, side='back',
+        )
+        front.entries.create(visit=self.v1_old, printed_at=timezone.now())
+        back.entries.create(visit=self.v1_new)
+        self.client.force_login(self.doctor_user)
+
+        hid = encode_id(self.patient1.pk)
+        builder = self.client.get(reverse('case_files:builder', args=[hid]))
+        self.assertEqual(builder.status_code, 200)
+        self.assertEqual(builder.context['visit_count'], 2)
+        self.assertEqual(builder.context['printed_count'], 1)
+        self.assertEqual(builder.context['not_printed_count'], 1)
+        self.assertEqual(
+            [(page['side'], page['side_label']) for page in builder.context['pages_json']],
+            [('front', 'Sheet 1 · Front'), ('back', 'Sheet 1 · Back')],
+        )
+        for element_id in ('cfPatientStats', 'cfPageCount', 'cfPageTabs'):
+            self.assertContains(builder, f'id="{element_id}"')
+
+        data = self.client.get(reverse('case_files:visits', args=[hid]))
+        self.assertEqual(data.status_code, 200)
+        visits = data.json()['visits']
+        self.assertEqual({visit['id'] for visit in visits}, {self.v1_old.pk, self.v1_new.pk})
+
     def test_builder_loads_only_active_boxes_and_checks_access(self):
         from doctor.hashid import encode_id
         hid = encode_id(self.patient1.pk)
@@ -379,6 +417,49 @@ class CaseFileTests(TestCase):
         second = self.client.get(boxes, {'ids': self.v1_new.pk})
         self.assertContains(second, '20 Jan 2026 &middot; Visit 2')
         self.assertEqual(self.client.get(boxes, {'ids': self.v2_other.pk}).status_code, 404)
+
+    def test_builder_and_boxes_load_without_or_with_printed_entries(self):
+        from django.test import override_settings
+        from django.utils import timezone
+        from doctor.hashid import encode_id
+
+        static_storage = {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}
+        with override_settings(STORAGES={'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'}, 'staticfiles': static_storage}):
+            self.client.force_login(self.doctor_user)
+            plain_hid = encode_id(self.patient1.pk)
+            plain_builder = self.client.get(reverse('case_files:builder', args=[plain_hid]))
+            self.assertEqual(plain_builder.status_code, 200)
+            plain_boxes = self.client.get(reverse('case_files:boxes', args=[plain_hid]), {'ids': self.v1_old.pk})
+            self.assertEqual(plain_boxes.status_code, 200)
+            self.assertContains(plain_boxes, '10 Jan 2026 &middot; Visit 1')
+
+            page = self.patient2.case_file_pages.create(page_number=1, printed_until_mm=151, letterhead_printed=True)
+            page.entries.create(visit=self.v2_other, printed_at=timezone.now(), printed_top_mm=111, printed_bottom_mm=151)
+            printed_hid = encode_id(self.patient2.pk)
+            printed_builder = self.client.get(reverse('case_files:builder', args=[printed_hid]))
+            self.assertEqual(printed_builder.status_code, 200)
+            printed_boxes = self.client.get(reverse('case_files:boxes', args=[printed_hid]), {'ids': self.v2_other.pk})
+            self.assertEqual(printed_boxes.status_code, 200)
+            self.assertContains(printed_boxes, 'Visit 1')
+
+    def test_print_new_preview_uses_last_printed_visit_and_hides_existing_footer(self):
+        from django.test import override_settings
+        from django.utils import timezone
+        from doctor.hashid import encode_id
+
+        page = self.patient1.case_file_pages.create(page_number=1, printed_until_mm=151, letterhead_printed=True)
+        page.entries.create(visit=self.v1_old, printed_at=timezone.now(), printed_top_mm=111, printed_bottom_mm=151)
+        page.entries.create(visit=self.v1_new)
+        self.client.force_login(self.doctor_user)
+        self.client.cookies[f'clinic_paper_{self.doctor_user.pk}'] = 'case_file'
+        storage = {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'}
+        with override_settings(STORAGES={'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'}, 'staticfiles': storage}):
+            response = self.client.get(reverse('case_files:print_page', args=[encode_id(self.patient1.pk), 1]), {'mode': 'new'})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-printed-label="10 Jan · Visit 1"')
+        self.assertContains(response, 'cf-page-label is-printed')
+        self.assertContains(response, 'Print new entries')
+        self.assertContains(response, f'class="cf-print-entry" data-visit-id="{self.v1_new.pk}"')
 
     def test_auto_arrange_cannot_replace_changed_page(self):
         self.client.force_login(self.doctor_user)
@@ -410,7 +491,7 @@ class CaseFileTests(TestCase):
             content_type='application/json',
         )
         self.assertEqual(resp2.status_code, 400)
-        self.assertFalse(self.CaseFilePage.objects.filter(patient=self.patient1, page_number=2).exists())
+        self.assertTrue(self.CaseFilePage.objects.filter(patient=self.patient1, page_number=2, side='back').exists())
 
     def test_page_numbering_per_patient_and_empty_page_deleted(self):
         import json
@@ -427,13 +508,13 @@ class CaseFileTests(TestCase):
         self.assertEqual(r1.status_code, 200)
         self.assertEqual(r2.status_code, 200)
         self.assertEqual(r3.status_code, 200)
-        self.assertEqual(list(self.CaseFilePage.objects.filter(patient=self.patient1).values_list('page_number', flat=True)), [1, 2])
-        self.assertEqual(list(self.CaseFilePage.objects.filter(patient=self.patient2).values_list('page_number', flat=True)), [1])
+        self.assertEqual(list(self.CaseFilePage.objects.filter(patient=self.patient1).values_list('page_number', flat=True)), [1, 2, 3, 4])
+        self.assertEqual(list(self.CaseFilePage.objects.filter(patient=self.patient2).values_list('page_number', flat=True)), [1, 2])
 
         r_del = self.client.post(save_p1, data=json.dumps({'page_number': 2, 'visit_ids': []}), content_type='application/json')
         self.assertEqual(r_del.status_code, 200)
-        self.assertTrue(r_del.json()['deleted'])
-        self.assertEqual(list(self.CaseFilePage.objects.filter(patient=self.patient1).values_list('page_number', flat=True)), [1])
+        self.assertFalse(r_del.json()['deleted'])
+        self.assertEqual(list(self.CaseFilePage.objects.filter(patient=self.patient1).values_list('page_number', flat=True)), [1, 2, 3, 4])
 
     def test_other_patients_visit_rejected(self):
         import json
@@ -482,10 +563,10 @@ class CaseFileTests(TestCase):
         self.assertContains(response, 'Page 2 of 2')
         self.assertLess(response.content.index(b'10 Jan 2026'), response.content.index(b'20 Jan 2026'))
         self.assertFalse(self.patient1.case_file_pages.filter(last_printed_at__isnull=False).exists())
-        self.assertEqual(self.client.post(single).json()['numbers'], [2])
+        self.assertEqual(self.client.post(single, {'positions': '[{"id": %d, "page": 2, "top": 111, "bottom": 151}]' % self.v1_new.pk}).json()['numbers'], [2])
         self.assertIsNone(self.patient1.case_file_pages.first().last_printed_at)
         self.assertIsNotNone(self.patient1.case_file_pages.last().last_printed_at)
-        self.assertEqual(self.client.post(whole).json()['numbers'], [1, 2])
+        self.assertEqual(self.client.post(whole, {'positions': '[{"id": %d, "page": 1, "top": 111, "bottom": 151}, {"id": %d, "page": 2, "top": 111, "bottom": 151}]' % (self.v1_old.pk, self.v1_new.pk)}).json()['numbers'], [1, 2])
         self.assertFalse(self.patient1.case_file_pages.filter(last_printed_at__isnull=True).exists())
 
     def test_print_badge_changes_only_when_page_entries_change(self):
@@ -496,14 +577,25 @@ class CaseFileTests(TestCase):
         self.client.force_login(self.doctor_user)
         page = self.patient1.case_file_pages.create(page_number=1)
         page.entries.create(visit=self.v1_old)
-        printed = self.client.post(reverse('case_files:print_page', args=[hid, 1])).json()
+        printed = self.client.post(reverse('case_files:print_page', args=[hid, 1]), {'positions': '[{"id": %d, "top": 111, "bottom": 151}]' % self.v1_old.pk}).json()
+        entry = page.entries.get(visit=self.v1_old)
+        page.refresh_from_db()
+        self.assertIsNotNone(entry.printed_at)
+        self.assertEqual((entry.printed_top_mm, entry.printed_bottom_mm), (127.0, 167.0))
+        self.assertEqual(page.printed_until_mm, 167.0)
         url = reverse('case_files:save', args=[hid])
         for ids, expected in [([self.v1_old.pk], printed['badge']),
-                              ([self.v1_old.pk, self.v1_new.pk], 'Changed since last print')]:
+                              ([self.v1_old.pk, self.v1_new.pk], 'Changed after printing – reprint page')]:
             response = self.client.post(url, json.dumps({'page_number': 1, 'visit_ids': ids}),
                                         content_type='application/json')
+            self.assertTrue(response.json().get('success'), response.json())
             self.assertEqual(response.json()['pages'][0]['badge'], expected)
-            self.assertContains(self.client.get(reverse('case_files:builder', args=[hid])), expected)
+        unlocked = self.client.post(reverse('case_files:unlock', args=[hid, 1]))
+        self.assertEqual(unlocked.status_code, 200)
+        entry.refresh_from_db()
+        page.refresh_from_db()
+        self.assertIsNone(entry.printed_at)
+        self.assertIsNone(page.printed_until_mm)
 
     def save_case_page(self, number, visits, **extra):
         from doctor.hashid import encode_id
@@ -523,11 +615,63 @@ class CaseFileTests(TestCase):
         page.entries.create(visit=self.v1_new)
         page.last_printed_at = timezone.now()
         page.save(update_fields=['last_printed_at'])
+        retained.printed_at = page.last_printed_at
+        retained.save(update_fields=['printed_at'])
         result = self.save_case_page(1, [self.v1_old])
         self.assertEqual(result.status_code, 200)
         self.assertEqual(page.entries.get().pk, retained.pk)
-        self.assertEqual(result.json()['pages'][0]['badge'], 'Changed since last print')
+        from doctor.hashid import encode_id
+        self.client.post(reverse('case_files:unlock', args=[encode_id(self.patient1.pk), 1]))
+        result = self.save_case_page(1, [self.v1_old])
+        self.assertEqual(result.status_code, 200)
         self.assertEqual(self.save_case_page(2, [self.v1_new]).status_code, 200)
+
+    def test_print_new_entries_moves_overflow_and_preserves_printed_positions(self):
+        import json
+        from django.utils import timezone
+        from doctor.hashid import encode_id
+
+        page = self.patient1.case_file_pages.create(page_number=1, printed_until_mm=227.0, letterhead_printed=True)
+        old = page.entries.create(visit=self.v1_old, printed_at=timezone.now(), printed_top_mm=127.0, printed_bottom_mm=227.0)
+        new = page.entries.create(visit=self.v1_new)
+        self.client.force_login(self.doctor_user)
+        response = self.client.post(
+            reverse('case_files:print_page', args=[encode_id(self.patient1.pk), 1]),
+            {'mode': 'new', 'positions': json.dumps([
+                {'id': self.v1_old.pk, 'page': 1, 'top': 127.0, 'bottom': 227.0},
+                {'id': self.v1_new.pk, 'page': 2, 'top': 127.0, 'bottom': 187.0},
+            ])},
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        old.refresh_from_db()
+        new.refresh_from_db()
+        self.assertEqual((old.printed_top_mm, old.printed_bottom_mm), (127.0, 227.0))
+        self.assertEqual((new.page.page_number, new.printed_top_mm, new.printed_bottom_mm), (2, 12.0, 72.0))
+        self.assertEqual(self.patient1.case_file_pages.get(page_number=2).printed_until_mm, 72.0)
+
+    def test_printed_order_uses_saved_paper_position_before_newer_visit_order(self):
+        from datetime import date, time
+        from django.utils import timezone
+        from doctor.case_file_views import _case_visits
+
+        # Visit 4 is dated later than Visit 3, but was printed at the top first.
+        visit3 = self.v1_old
+        visit3.appointment.appointment_date = date(2026, 1, 5)
+        visit3.appointment.save(update_fields=['appointment_date'])
+        visit4 = self.v1_new
+        visit4.appointment.appointment_date = date(2026, 1, 30)
+        visit4.appointment.save(update_fields=['appointment_date'])
+        page = self.patient1.case_file_pages.create(page_number=1)
+        page.entries.create(visit=visit4, printed_at=timezone.now(), printed_top_mm=111, printed_bottom_mm=151)
+        page.entries.create(visit=visit3)
+
+        ordered = _case_visits(self.patient1, [visit3.pk, visit4.pk])
+        self.assertEqual([box['id'] for box in ordered], [visit4.pk, visit3.pk])
+
+        # Printing the older visit later preserves the first paper position.
+        page.entries.filter(visit=visit3).update(printed_at=timezone.now(), printed_top_mm=160, printed_bottom_mm=200)
+        ordered = _case_visits(self.patient1, [visit3.pk, visit4.pk])
+        self.assertEqual([box['id'] for box in ordered], [visit4.pk, visit3.pk])
 
     def test_move_to_new_page_then_existing_page_keeps_numbers(self):
         from django.utils import timezone
@@ -537,9 +681,14 @@ class CaseFileTests(TestCase):
         entry = source.entries.create(visit=self.v1_new)
         source.last_printed_at = timezone.now()
         source.save(update_fields=['last_printed_at'])
+        entry.printed_at = source.last_printed_at
+        entry.save(update_fields=['printed_at'])
+        result = self.save_case_page('new', [self.v1_new], move_from=1, move_visit_id=self.v1_new.pk, used_fraction=0.5)
+        self.assertEqual(result.status_code, 400)
+        from doctor.hashid import encode_id
+        self.client.post(reverse('case_files:unlock', args=[encode_id(self.patient1.pk), 1]))
         result = self.save_case_page('new', [self.v1_new], move_from=1, move_visit_id=self.v1_new.pk, used_fraction=0.5)
         self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.json()['pages'][0]['badge'], 'Changed since last print')
         entry.refresh_from_db()
         self.assertEqual(entry.page.page_number, 2)
         result = self.save_case_page(2, [self.v1_new, self.v1_old], move_from=1, move_visit_id=self.v1_old.pk, used_fraction=1)
@@ -568,3 +717,466 @@ class CaseFileTests(TestCase):
         self.assertEqual(result.json()['error'], 'Not enough space on Page 2')
         self.assertEqual(self.patient1.case_file_pages.count(), 1)
         self.assertEqual(page.entries.get().visit_id, self.v1_old.pk)
+
+
+@override_settings(STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class CaseFileLayoutConsistencyTests(TestCase):
+    def setUp(self):
+        from datetime import date, time
+        from appointment.models import Appointment, Prescription, Visit
+        from doctor.hashid import encode_id
+
+        self.client = Client()
+        self.doctor_user = User.objects.create_user(
+            username='layout_doc', password='pw', first_name='Doc', last_name='Layout',
+        )
+        InnerMember.objects.create(user=self.doctor_user, role='doctor', is_owner=True)
+        self.client.force_login(self.doctor_user)
+
+        self.patient_user = User.objects.create_user(
+            username='layout_pat', password='pw', first_name='Pat', last_name='Layout',
+        )
+        self.patient = Patient.objects.get(user=self.patient_user)
+        self.hid = encode_id(self.patient.pk)
+
+        def make_visit(day, hour):
+            appt = Appointment.objects.create(
+                patient=self.patient,
+                appointment_date=date(2026, 12, day),
+                time_slot=time(hour, 0),
+                status='completed',
+            )
+            visit = Visit.objects.create(
+                appointment=appt,
+                patient=self.patient,
+                visted_status='completed',
+            )
+            Prescription.objects.create(visit=visit)
+            return visit
+
+        self.v1 = make_visit(1, 10)
+        self.v2 = make_visit(2, 10)
+        self.v3 = make_visit(3, 10)
+
+    def test_old_pages_migrate_to_preserved_fronts_and_blank_backs(self):
+        from types import SimpleNamespace
+        from importlib import import_module
+        from django.apps import apps
+        from django.db import connection
+
+        expand_existing_pages = import_module(
+            'doctor.migrations.0022_expand_case_file_pages_to_sides'
+        ).expand_existing_pages
+        self.patient.case_file_pages.all().delete()
+        now = timezone.now()
+        front1 = self.patient.case_file_pages.create(
+            page_number=1, is_legacy=True, created_by=self.doctor_user,
+            last_printed_at=now, printed_until_mm=180, letterhead_printed=True,
+        )
+        front1.entries.create(
+            visit=self.v1, printed_at=now, printed_top_mm=127, printed_bottom_mm=180,
+            measured_height_mm=53,
+        )
+        front2 = self.patient.case_file_pages.create(page_number=2, is_legacy=True, created_by=self.doctor_user)
+        front2.entries.create(visit=self.v2)
+
+        expand_existing_pages(apps, SimpleNamespace(connection=connection))
+
+        pages = list(self.patient.case_file_pages.order_by('page_number'))
+        self.assertEqual([(p.page_number, p.sheet_number, p.side, p.is_legacy) for p in pages], [
+            (1, 1, 'front', False), (2, 1, 'back', False),
+            (3, 2, 'front', False), (4, 2, 'back', False),
+        ])
+        self.assertFalse(pages[1].entries.exists())
+        pages[0].refresh_from_db()
+        entry = pages[0].entries.get()
+        self.assertEqual((pages[0].printed_until_mm, entry.printed_top_mm, entry.printed_bottom_mm), (180, 127, 180))
+
+    def test_auto_arrange_side_progression_is_front_then_back_then_next_front(self):
+        from doctor.case_file_layout import next_page_spec
+
+        front = self.patient.case_file_pages.create(page_number=1, sheet_number=1, side='front')
+        back = self.patient.case_file_pages.create(page_number=2, sheet_number=1, side='back')
+        self.assertEqual(next_page_spec([front]), (2, 1, 'back'))
+        self.assertEqual(next_page_spec([front, back]), (3, 2, 'front'))
+
+    def test_unprinted_visit_can_move_from_front_to_its_back(self):
+        import json
+
+        front = self.patient.case_file_pages.create(page_number=1, sheet_number=1, side='front')
+        back = self.patient.case_file_pages.create(page_number=2, sheet_number=1, side='back')
+        front.entries.create(visit=self.v1)
+        response = self.client.post(
+            reverse('case_files:save', args=[self.hid]),
+            data=json.dumps({
+                'page_number': 2, 'visit_ids': [self.v1.pk], 'used_fraction': 0.5,
+                'move_from': 1, 'move_visit_id': self.v1.pk,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertEqual(back.entries.get().visit_id, self.v1.pk)
+        self.assertTrue(self.patient.case_file_pages.filter(page_number=1, side='front').exists())
+
+    def test_print_new_on_back_overlays_one_page_and_uses_flip_setting(self):
+        now = timezone.now()
+        front = self.patient.case_file_pages.create(
+            page_number=1, sheet_number=1, side='front',
+            last_printed_at=now, letterhead_printed=True,
+        )
+        back = self.patient.case_file_pages.create(page_number=2, sheet_number=1, side='back')
+        back.entries.create(
+            visit=self.v1, printed_at=now, printed_top_mm=12, printed_bottom_mm=52,
+            measured_height_mm=40,
+        )
+        back.entries.create(visit=self.v2, measured_height_mm=50)
+        back.printed_until_mm = 52
+        back.save(update_fields=['printed_until_mm'])
+        self.client.cookies[f'clinic_cf_back_flip_{self.doctor_user.pk}'] = 'up-bottom'
+        self.client.cookies[f'clinic_print_back_offset_x_{self.doctor_user.pk}'] = '1.5'
+        self.client.cookies[f'clinic_print_back_offset_y_{self.doctor_user.pk}'] = '-2'
+
+        response = self.client.get(reverse('case_files:print_page', args=[self.hid, 2]) + '?mode=new')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context['sheet_items']), 1)
+        self.assertEqual(response.content.decode().count('<section class="cf-a4-sheet'), 1)
+        boxes = response.context['sheet_items'][0]['boxes']
+        self.assertEqual([box['id'] for box in boxes], [self.v1.pk, self.v2.pk])
+        self.assertEqual(boxes[1]['computed_top_mm'], 55)
+        self.assertContains(response, 'Flip sheet 1 and put it back – printed side up, bottom edge first.')
+        self.assertContains(response, 'class="cf-print-entry is-printed"')
+        self.assertContains(response, '--print-offset-x: 1.5mm; --print-offset-y: -2mm;')
+        self.assertContains(response, 'cf-back-sheet')
+
+    def test_back_print_is_blocked_until_front_is_printed(self):
+        back = self.patient.case_file_pages.create(page_number=2, sheet_number=1, side='back')
+        back.entries.create(visit=self.v1, measured_height_mm=40)
+        response = self.client.get(reverse('case_files:print_page', args=[self.hid, 2]) + '?mode=new')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Print Sheet 1 · Front before its back side.', response.content.decode())
+
+    def _create_partial_page(self, h1, h2, h3, shifted_gap=False):
+        from doctor.case_file_layout import BODY_TOP_MM, ENTRY_GAP_MM
+
+        now = timezone.now()
+        page = self.patient.case_file_pages.create(
+            page_number=1,
+            created_by=self.doctor_user,
+            last_printed_at=now,
+            letterhead_printed=True,
+        )
+        gap = 21.0 if shifted_gap else ENTRY_GAP_MM
+        top1 = BODY_TOP_MM
+        bot1 = top1 + h1
+        top2 = bot1 + gap
+        bot2 = top2 + h2
+        e1 = page.entries.create(
+            visit=self.v1, printed_at=now,
+            printed_top_mm=top1, printed_bottom_mm=bot1, measured_height_mm=h1,
+        )
+        e2 = page.entries.create(
+            visit=self.v2, printed_at=now + timezone.timedelta(minutes=5),
+            printed_top_mm=top2, printed_bottom_mm=bot2, measured_height_mm=h2,
+        )
+        e3 = page.entries.create(visit=self.v3, measured_height_mm=h3)
+        page.printed_until_mm = bot2
+        page.save(update_fields=['printed_until_mm'])
+        return page, e1, e2, e3
+
+    def test_builder_and_print_agree_on_fits_and_overflow(self):
+        # Case A: fits (46 + 3 + 52.5 + 3 + 31.8 = 136.3 <= 143 + 1)
+        page, _, _, _ = self._create_partial_page(46.0, 52.5, 31.8)
+        builder = self.client.get(reverse('case_files:builder', args=[self.hid]))
+        printer = self.client.get(reverse('case_files:print_page', args=[self.hid, 1]) + '?mode=new')
+        self.assertTrue(builder.context['pages_data'][0]['layout']['fits'])
+        self.assertTrue(printer.context['fits_on_page'])
+        self.assertEqual(
+            builder.context['pages_data'][0]['layout']['fits'],
+            printer.context['fits_on_page'],
+        )
+        self.assertEqual(
+            builder.context['pages_data'][0]['layout']['printed_until_mm'],
+            printer.context['layout_data']['printed_until_mm'],
+        )
+
+        # Case B: overflows (46 + 3 + 52.5 + 3 + 45 = 149.5 > 143 + 1)
+        page.entries.filter(visit=self.v3).update(measured_height_mm=45.0)
+        builder = self.client.get(reverse('case_files:builder', args=[self.hid]))
+        printer = self.client.get(reverse('case_files:print_page', args=[self.hid, 1]) + '?mode=new')
+        self.assertFalse(builder.context['pages_data'][0]['layout']['fits'])
+        self.assertFalse(printer.context['fits_on_page'])
+
+    def test_fits_renders_one_page_and_new_entry_at_printed_until_plus_gap(self):
+        from doctor.case_file_layout import ENTRY_GAP_MM, layout_page
+
+        page, _, e2, e3 = self._create_partial_page(46.0, 52.5, 31.8)
+        layout = layout_page(page)
+        expected_top = layout.printed_until_mm + ENTRY_GAP_MM
+        by_id = layout.by_visit_id()
+        self.assertAlmostEqual(by_id[self.v3.pk].top_mm, expected_top, places=3)
+
+        response = self.client.get(reverse('case_files:print_page', args=[self.hid, 1]) + '?mode=new')
+        self.assertEqual(response.status_code, 200)
+        sheets = list(response.context['sheets'])
+        self.assertEqual(len(sheets), 1)
+        self.assertFalse(response.context['is_new_sheet'])
+        self.assertEqual(sheets[0][0], 1)
+        v3_box = next(b for b in sheets[0][1] if b['id'] == self.v3.pk)
+        self.assertAlmostEqual(v3_box['computed_top_mm'], expected_top, places=3)
+        self.assertContains(response, 'cf-letterhead is-printed')
+        self.assertContains(response, 'cf-page-label is-printed')
+        self.assertContains(response, 'cf-print-entry is-printed')
+
+    def test_overflow_renders_only_one_new_page(self):
+        self._create_partial_page(46.0, 52.5, 45.0)
+        response = self.client.get(reverse('case_files:print_page', args=[self.hid, 1]) + '?mode=new')
+        self.assertEqual(response.status_code, 200)
+        sheets = list(response.context['sheets'])
+        self.assertEqual(len(sheets), 1)
+        self.assertTrue(response.context['is_new_sheet'])
+        self.assertEqual(sheets[0][0], 2)
+        self.assertEqual([b['id'] for b in sheets[0][1]], [self.v3.pk])
+        self.assertContains(response, 'cf-new-sheet')
+        self.assertNotContains(response, 'cf-print-entry is-printed')
+
+    def test_unlock_clears_printed_positions(self):
+        page, e1, e2, _ = self._create_partial_page(46.0, 52.5, 31.8)
+        e1.position = 2
+        e1.save(update_fields=['position'])
+        e2.position = 1
+        e2.save(update_fields=['position'])
+        res = self.client.post(reverse('case_files:unlock', args=[self.hid, 1]))
+        self.assertEqual(res.status_code, 200)
+        page.refresh_from_db()
+        e1.refresh_from_db()
+        e2.refresh_from_db()
+        self.assertIsNone(page.printed_until_mm)
+        self.assertIsNone(page.last_printed_at)
+        self.assertFalse(page.letterhead_printed)
+        for entry in (e1, e2):
+            self.assertIsNone(entry.printed_at)
+            self.assertIsNone(entry.printed_top_mm)
+            self.assertIsNone(entry.printed_bottom_mm)
+            self.assertIsNone(entry.measured_height_mm)
+            self.assertIsNone(entry.position)
+
+    def test_unlock_and_save_keeps_builder_and_print_order_identical(self):
+        import json
+        from doctor.case_file_layout import BODY_TOP_MM
+
+        now = timezone.now()
+        page = self.patient.case_file_pages.create(
+            page_number=1, created_by=self.doctor_user, last_printed_at=now, letterhead_printed=True,
+        )
+        # Simulate entries originally added/printed in reverse visit order (v3, v2, v1)
+        page.entries.create(
+            visit=self.v3, printed_at=now,
+            printed_top_mm=BODY_TOP_MM, printed_bottom_mm=BODY_TOP_MM + 30.0,
+            measured_height_mm=30.0, position=0,
+        )
+        page.entries.create(
+            visit=self.v2, printed_at=now,
+            printed_top_mm=BODY_TOP_MM + 33.0, printed_bottom_mm=BODY_TOP_MM + 63.0,
+            measured_height_mm=30.0, position=1,
+        )
+        page.entries.create(
+            visit=self.v1, printed_at=now,
+            printed_top_mm=BODY_TOP_MM + 66.0, printed_bottom_mm=BODY_TOP_MM + 96.0,
+            measured_height_mm=30.0, position=2,
+        )
+
+        # Unlock page, then save in builder order (v1, v2, v3)
+        unlock_res = self.client.post(reverse('case_files:unlock', args=[self.hid, 1]))
+        self.assertEqual(unlock_res.status_code, 200)
+        save_res = self.client.post(
+            reverse('case_files:save', args=[self.hid]),
+            data=json.dumps({
+                'page_number': 1,
+                'visit_ids': [self.v1.pk, self.v2.pk, self.v3.pk],
+                'used_fraction': 0.7,
+            }),
+            content_type='application/json',
+        )
+        self.assertEqual(save_res.status_code, 200)
+
+        builder = self.client.get(reverse('case_files:builder', args=[self.hid]))
+        printer = self.client.get(reverse('case_files:print_page', args=[self.hid, 1]))
+        builder_ids = builder.context['pages_data'][0]['visit_ids']
+        initial_box_ids = [b['id'] for b in builder.context['initial_boxes']]
+        print_ids = [b['id'] for b in list(printer.context['sheets'])[0][1]]
+        expected = [self.v1.pk, self.v2.pk, self.v3.pk]
+        self.assertEqual(builder_ids, expected)
+        self.assertEqual(initial_box_ids, expected)
+        self.assertEqual(print_ids, expected)
+
+    def test_print_new_never_places_new_entry_above_printed(self):
+        from doctor.case_file_layout import BODY_TOP_MM
+
+        now = timezone.now()
+        page = self.patient.case_file_pages.create(
+            page_number=1, created_by=self.doctor_user, last_printed_at=now, letterhead_printed=True,
+        )
+        # v2 and v3 are printed; v1 (earlier date, position=0) is unprinted
+        page.entries.create(
+            visit=self.v2, printed_at=now,
+            printed_top_mm=BODY_TOP_MM, printed_bottom_mm=BODY_TOP_MM + 40.0,
+            measured_height_mm=40.0,
+        )
+        page.entries.create(
+            visit=self.v3, printed_at=now,
+            printed_top_mm=BODY_TOP_MM + 43.0, printed_bottom_mm=BODY_TOP_MM + 83.0,
+            measured_height_mm=40.0,
+        )
+        page.entries.create(visit=self.v1, measured_height_mm=30.0, position=0)
+        page.printed_until_mm = BODY_TOP_MM + 83.0
+        page.save(update_fields=['printed_until_mm'])
+
+        printer = self.client.get(reverse('case_files:print_page', args=[self.hid, 1]) + '?mode=new')
+        self.assertEqual(printer.status_code, 200)
+        boxes = list(printer.context['sheets'])[0][1]
+        self.assertEqual([b['id'] for b in boxes], [self.v2.pk, self.v3.pk, self.v1.pk])
+        self.assertGreater(boxes[2]['computed_top_mm'], boxes[1]['computed_bottom_mm'])
+
+    def test_recompute_command_fixes_shifted_data(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from doctor.case_file_layout import BODY_TOP_MM, ENTRY_GAP_MM
+
+        page, e1, e2, _ = self._create_partial_page(45.92, 52.54, 31.8, shifted_gap=True)
+        # Before recompute: 21 mm gap between e1 and e2
+        self.assertAlmostEqual(e2.printed_top_mm - e1.printed_bottom_mm, 21.0, places=2)
+
+        call_command('recompute_case_file_positions', stdout=StringIO())
+
+        page.refresh_from_db()
+        e1.refresh_from_db()
+        e2.refresh_from_db()
+        self.assertAlmostEqual(e1.printed_top_mm, BODY_TOP_MM, places=2)
+        self.assertAlmostEqual(e1.printed_bottom_mm, BODY_TOP_MM + 45.92, places=2)
+        self.assertAlmostEqual(e2.printed_top_mm, e1.printed_bottom_mm + ENTRY_GAP_MM, places=2)
+        self.assertAlmostEqual(e2.printed_bottom_mm, e2.printed_top_mm + 52.54, places=2)
+        self.assertAlmostEqual(page.printed_until_mm, e2.printed_bottom_mm, places=2)
+
+    def test_two_sided_numbering_and_back_limits_no_letterhead(self):
+        import json
+        from doctor.case_file_layout import (
+            BACK_BODY_BOTTOM_MM, BACK_BODY_TOP_MM, BODY_BOTTOM_MM, BODY_TOP_MM, layout_page,
+        )
+
+        # Save pages 1..4 via builder save endpoint
+        for num, visit in ((1, self.v1), (2, self.v2), (3, self.v3)):
+            res = self.client.post(
+                reverse('case_files:save', args=[self.hid]),
+                data=json.dumps({'page_number': num, 'visit_ids': [visit.pk], 'used_fraction': 0.5}),
+                content_type='application/json',
+            )
+            self.assertEqual(res.status_code, 200)
+
+        pages = list(self.patient.case_file_pages.order_by('page_number'))
+        self.assertEqual(
+            [(p.page_number, p.sheet_number, p.side, p.side_label) for p in pages],
+            [
+                (1, 1, 'front', 'Sheet 1 · Front'),
+                (2, 1, 'back', 'Sheet 1 · Back'),
+                (3, 2, 'front', 'Sheet 2 · Front'),
+                (4, 2, 'back', 'Sheet 2 · Back'),
+            ],
+        )
+
+        # Back page uses 12-285 mm (273 mm height) vs front 127-270 mm (143 mm height)
+        front_layout = layout_page(pages[0])
+        back_layout = layout_page(pages[1])
+        self.assertEqual((front_layout.body_top_mm, front_layout.body_bottom_mm), (BODY_TOP_MM, BODY_BOTTOM_MM))
+        self.assertEqual((back_layout.body_top_mm, back_layout.body_bottom_mm), (BACK_BODY_TOP_MM, BACK_BODY_BOTTOM_MM))
+        self.assertGreater(back_layout.body_height_mm, front_layout.body_height_mm)
+
+        # Back print page has no letterhead and no front page-label footer (when back_footer is off)
+        back_print = self.client.get(reverse('case_files:print_page', args=[self.hid, 2]))
+        self.assertEqual(back_print.status_code, 200)
+        self.assertContains(back_print, 'cf-back-sheet')
+        self.assertNotContains(back_print, 'cf-letterhead')
+        self.assertNotContains(back_print, 'cf-page-label')
+        self.assertNotContains(back_print, 'cf-back-footer')
+
+        # Full-file print renders pages in 1, 2, 3 order with duplex note
+        full_print = self.client.get(reverse('case_files:print_all', args=[self.hid]))
+        self.assertEqual(full_print.status_code, 200)
+        self.assertEqual([s['number'] for s in full_print.context['sheet_items']], [1, 2, 3, 4])
+        self.assertContains(full_print, 'Two-sided, flip on long edge')
+
+    def test_saved_front_always_creates_its_empty_back(self):
+        page, _ = self.patient.case_file_pages.get_or_create(
+            page_number=1,
+            defaults={'sheet_number': 1, 'side': 'front', 'created_by': self.doctor_user},
+        )
+        response = self.client.post(
+            reverse('case_files:save', args=[self.hid]),
+            data=json.dumps({'page_number': 1, 'visit_ids': [self.v1.pk], 'used_fraction': 0.5}),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        back = self.patient.case_file_pages.get(page_number=2)
+        self.assertEqual((page.sheet_number, page.side), (1, 'front'))
+        self.assertEqual((back.sheet_number, back.side), (1, 'back'))
+        self.assertFalse(back.entries.exists())
+
+    def test_front_overflow_goes_to_same_sheet_back_and_back_overflow_goes_to_next_sheet_front(self):
+        import json
+        from doctor.case_file_layout import BACK_BODY_TOP_MM, BODY_TOP_MM
+
+        now = timezone.now()
+        # 1) Front (page 1, sheet 1) overflows -> mode=new goes to Sheet 1 Back (page 2)
+        p1 = self.patient.case_file_pages.create(
+            page_number=1, sheet_number=1, side='front',
+            created_by=self.doctor_user, last_printed_at=now, letterhead_printed=True,
+        )
+        p1.entries.create(
+            visit=self.v1, printed_at=now,
+            printed_top_mm=BODY_TOP_MM, printed_bottom_mm=BODY_TOP_MM + 110.0, measured_height_mm=110.0,
+        )
+        p1.entries.create(visit=self.v2, measured_height_mm=45.0)
+        p1.printed_until_mm = BODY_TOP_MM + 110.0
+        p1.save(update_fields=['printed_until_mm'])
+
+        res_front = self.client.get(reverse('case_files:print_page', args=[self.hid, 1]) + '?mode=new')
+        self.assertEqual(res_front.status_code, 200)
+        self.assertTrue(res_front.context['is_new_sheet'])
+        item1 = res_front.context['sheet_items'][0]
+        self.assertEqual((item1['number'], item1['sheet_number'], item1['side']), (2, 1, 'back'))
+        self.assertTrue(item1['is_back'])
+        self.assertEqual(item1['boxes'][0]['computed_top_mm'], BACK_BODY_TOP_MM)
+
+        # Persist the front overflow print -> creates page 2 (sheet 1, back)
+        post_front = self.client.post(
+            reverse('case_files:print_page', args=[self.hid, 1]),
+            data={
+                'mode': 'new',
+                'heights': json.dumps({str(self.v1.pk): 110.0, str(self.v2.pk): 45.0}),
+                'positions': json.dumps([
+                    {'id': self.v1.pk, 'page': 1, 'top': BODY_TOP_MM, 'bottom': BODY_TOP_MM + 110.0},
+                    {'id': self.v2.pk, 'page': 2, 'top': BACK_BODY_TOP_MM, 'bottom': BACK_BODY_TOP_MM + 45.0},
+                ]),
+            },
+        )
+        self.assertEqual(post_front.status_code, 200)
+        p2 = self.patient.case_file_pages.get(page_number=2)
+        self.assertEqual((p2.sheet_number, p2.side), (1, 'back'))
+
+        # 2) Back (page 2, sheet 1) overflows -> mode=new goes to Sheet 2 Front (page 3)
+        p2.entries.filter(visit=self.v2).update(
+            printed_top_mm=BACK_BODY_TOP_MM, printed_bottom_mm=BACK_BODY_TOP_MM + 240.0, measured_height_mm=240.0,
+        )
+        p2.printed_until_mm = BACK_BODY_TOP_MM + 240.0
+        p2.save(update_fields=['printed_until_mm'])
+        p2.entries.create(visit=self.v3, measured_height_mm=40.0)
+
+        res_back = self.client.get(reverse('case_files:print_page', args=[self.hid, 2]) + '?mode=new')
+        self.assertEqual(res_back.status_code, 200)
+        self.assertTrue(res_back.context['is_new_sheet'])
+        item2 = res_back.context['sheet_items'][0]
+        self.assertEqual((item2['number'], item2['sheet_number'], item2['side']), (3, 2, 'front'))
+        self.assertFalse(item2['is_back'])
+        self.assertEqual(item2['boxes'][0]['computed_top_mm'], BODY_TOP_MM)

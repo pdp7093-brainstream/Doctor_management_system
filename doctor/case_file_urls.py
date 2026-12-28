@@ -11,4 +11,5 @@ urlpatterns = [
     path('<str:hid>/visits/', case_file_views.case_file_visits, name='visits'),
     path('<str:hid>/boxes/', case_file_views.case_file_boxes, name='boxes'),
     path('<str:hid>/save/', case_file_views.case_file_save, name='save'),
+    path('<str:hid>/page/<int:page_number>/unlock/', case_file_views.case_file_unlock, name='unlock'),
 ]

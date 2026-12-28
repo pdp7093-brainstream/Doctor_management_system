@@ -18,7 +18,85 @@
                 <span class="fw-semibold">Case Files</span>
                 <span class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input" role="switch" name="case_file" {% if 'case_file' in paper %}checked{% endif %}></span>
             </label>
+            <div class="row g-3 pt-3">
+                <div class="col-sm-6"><label for="printOffsetX" class="form-label fw-semibold">Print offset X (mm)</label><input id="printOffsetX" class="form-control" type="number" name="offset_x" min="-10" max="10" step="0.5" value="{{ offsets.x }}"><div class="form-text">Horizontal adjustment, from −10 to 10 mm.</div></div>
+                <div class="col-sm-6"><label for="printOffsetY" class="form-label fw-semibold">Print offset Y (mm)</label><input id="printOffsetY" class="form-control" type="number" name="offset_y" min="-10" max="10" step="0.5" value="{{ offsets.y }}"><div class="form-text">Vertical adjustment, from −10 to 10 mm.</div></div>
+            </div>
+            <button type="button" class="btn-page btn-page-outline mt-3" id="testPrintAlignment">Test alignment</button>
+        </div>
+    </div>
+    <div class="dc-card mt-3">
+        <div class="dc-card-header">
+            <div class="dc-section-icon"><i class="bi bi-file-earmark-text"></i></div>
+            <div><h3 class="dc-section-title">Case File back pages</h3><p class="dc-hint">Back sides have no letterhead, header, or default footer.</p></div>
+        </div>
+        <div class="dc-card-body">
+            <div class="row g-3 mb-3">
+                <div class="col-sm-6"><label for="backPrintOffsetX" class="form-label fw-semibold">Back side offset X (mm)</label><input id="backPrintOffsetX" class="form-control" type="number" name="back_offset_x" min="-10" max="10" step="0.5" value="{{ offsets.back_x }}"><div class="form-text">Horizontal adjustment for the back side only.</div></div>
+                <div class="col-sm-6"><label for="backPrintOffsetY" class="form-label fw-semibold">Back side offset Y (mm)</label><input id="backPrintOffsetY" class="form-control" type="number" name="back_offset_y" min="-10" max="10" step="0.5" value="{{ offsets.back_y }}"><div class="form-text">Vertical adjustment for the back side only.</div></div>
+            </div>
+            <label for="backFlip" class="form-label fw-semibold">How my printer takes a sheet for the back side</label>
+            <select id="backFlip" class="form-select mb-3" name="back_flip">
+                <option value="down-top" {% if back_settings.flip == 'down-top' %}selected{% endif %}>Printed side down, top edge first</option>
+                <option value="down-bottom" {% if back_settings.flip == 'down-bottom' %}selected{% endif %}>Printed side down, bottom edge first</option>
+                <option value="up-top" {% if back_settings.flip == 'up-top' %}selected{% endif %}>Printed side up, top edge first</option>
+                <option value="up-bottom" {% if back_settings.flip == 'up-bottom' %}selected{% endif %}>Printed side up, bottom edge first</option>
+            </select>
+            <button type="button" class="btn-page btn-page-outline mb-3" id="testBackSide">Test back side</button>
+            <div class="row g-3">
+                <div class="col-sm-4">
+                    <label for="backTopMm" class="form-label fw-semibold">Top margin</label>
+                    <div class="input-group">
+                        <input id="backTopMm" class="form-control" type="number" name="back_top_mm" min="0" max="100" step="0.5" value="{{ back_settings.top_mm|floatformat:'-1' }}">
+                        <span class="input-group-text">mm</span>
+                    </div>
+                    <div class="form-text">Start of body (default 12 mm).</div>
+                </div>
+                <div class="col-sm-4">
+                    <label for="backBottomMm" class="form-label fw-semibold">Bottom limit</label>
+                    <div class="input-group">
+                        <input id="backBottomMm" class="form-control" type="number" name="back_bottom_mm" min="150" max="297" step="0.5" value="{{ back_settings.bottom_mm|floatformat:'-1' }}">
+                        <span class="input-group-text">mm</span>
+                    </div>
+                    <div class="form-text">End of body (default 285 mm).</div>
+                </div>
+                <div class="col-sm-4">
+                    <label for="backSideMm" class="form-label fw-semibold">Side margins</label>
+                    <div class="input-group">
+                        <input id="backSideMm" class="form-control" type="number" name="back_side_mm" min="0" max="40" step="0.5" value="{{ back_settings.side_mm|floatformat:'-1' }}">
+                        <span class="input-group-text">mm</span>
+                    </div>
+                    <div class="form-text">Left &amp; right (default 11 mm).</div>
+                </div>
+            </div>
+            <label class="d-flex align-items-center justify-content-between gap-3 pt-3 mt-3 border-top">
+                <span>
+                    <span class="fw-semibold d-block">Tiny back-page footer</span>
+                    <span class="form-text m-0">Print &ldquo;Case 001 &middot; &lt;patient&gt; &middot; Page 2&rdquo; at the bottom of back pages.</span>
+                </span>
+                <span class="form-check form-switch mb-0"><input type="checkbox" class="form-check-input" role="switch" name="back_footer" {% if back_settings.footer %}checked{% endif %}></span>
+            </label>
         </div>
     </div>
 </form>
+<script>
+document.getElementById('testPrintAlignment').addEventListener('click', () => {
+    const x = Math.max(-10, Math.min(10, Number(document.getElementById('printOffsetX').value) || 0));
+    const y = Math.max(-10, Math.min(10, Number(document.getElementById('printOffsetY').value) || 0));
+    const popup = window.open('', '_blank');
+    if (!popup) return;
+    const ticks = Array.from({length: 17}, (_, index) => `<i style="top:${index * 10}mm">${index * 10}</i>`).join('');
+    popup.document.write(`<!doctype html><html><head><title>Print alignment test</title><style>@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font:8pt Arial}.frame{position:absolute;left:11mm;right:11mm;top:106mm;bottom:27mm;border:.2mm solid #000;transform:translate(${x}mm,${y}mm)}.ruler{position:absolute;top:106mm;left:8mm;bottom:27mm;width:3mm;transform:translate(${x}mm,${y}mm);border-right:.2mm solid #000}.ruler i{position:absolute;right:0;width:3mm;border-top:.2mm solid #000;font-style:normal}.ruler i:nth-child(even){width:1.5mm}</style></head><body><div class="frame"></div><div class="ruler">${ticks}</div><script>onload=()=>print()<\/script></body></html>`);
+    popup.document.close();
+});
+document.getElementById('testBackSide').addEventListener('click', () => {
+    const x = Math.max(-10, Math.min(10, Number(document.getElementById('backPrintOffsetX').value) || 0));
+    const y = Math.max(-10, Math.min(10, Number(document.getElementById('backPrintOffsetY').value) || 0));
+    const popup = window.open('', '_blank');
+    if (!popup) return;
+    const ticks = Array.from({length: 17}, (_, index) => `<i style="top:${index * 10}mm">${index * 10}</i>`).join('');
+    popup.document.write(`<!doctype html><html><head><title>Back side test</title><style>@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0}.sheet{position:relative;width:210mm;height:297mm;break-after:page;font:10pt Roboto,Arial,sans-serif}.sheet:last-child{break-after:auto}.marker{position:absolute;top:12mm;left:15mm;font-size:14pt;font-weight:700}.arrow{font-size:22pt;margin-right:5mm}.back .frame{position:absolute;left:20mm;right:20mm;top:20mm;bottom:20mm;border:.3mm solid #015315;transform:translate(${x}mm,${y}mm)}.back .ruler{position:absolute;top:20mm;left:10mm;bottom:20mm;width:8mm;transform:translate(${x}mm,${y}mm);border-right:.3mm solid #015315}.back .ruler i{position:absolute;right:0;width:6mm;border-top:.2mm solid #015315;font:7pt Arial;font-style:normal}.back .ruler i:nth-child(even){width:3mm}</style></head><body><section class="sheet"><div class="marker"><span class="arrow">↑</span>THIS SIDE UP, TOP</div></section><section class="sheet back"><div class="frame"></div><div class="ruler">${ticks}</div></section><script>onload=()=>print()<\/script></body></html>`);
+    popup.document.close();
+});
+</script>
 {% endblock %}

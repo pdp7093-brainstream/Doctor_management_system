@@ -197,26 +197,7 @@
                     </div>
 
                     {% if page_obj.paginator.count %}
-                    <div class="pagination-wrapper">
-                        <span class="text-muted" style="font-size:0.85rem;">
-                            Showing {{ page_obj.start_index }}-{{ page_obj.end_index }} of {{ page_obj.paginator.count }} appointments
-                        </span>
-                        {% if page_obj.paginator.num_pages > 1 %}
-                        <ul class="pagination mb-0">
-                            <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
-                                <a class="page-link" href="{% if page_obj.has_previous %}?{% if query_string %}{{ query_string }}&{% endif %}page={{ page_obj.previous_page_number }}{% else %}#{% endif %}">&lsaquo;</a>
-                            </li>
-                            {% for page_number in page_obj.paginator.page_range %}
-                                <li class="page-item {% if page_obj.number == page_number %}active{% endif %}">
-                                    <a class="page-link" href="?{% if query_string %}{{ query_string }}&{% endif %}page={{ page_number }}">{{ page_number }}</a>
-                                </li>
-                            {% endfor %}
-                            <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
-                                <a class="page-link" href="{% if page_obj.has_next %}?{% if query_string %}{{ query_string }}&{% endif %}page={{ page_obj.next_page_number }}{% else %}#{% endif %}">&rsaquo;</a>
-                            </li>
-                        </ul>
-                        {% endif %}
-                    </div>
+                        {% include "partials/pagination.html" with page_obj=page_obj label="appointments" %}
                     {% endif %}
                 </div>
             </div>

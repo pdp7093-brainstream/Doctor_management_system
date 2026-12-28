@@ -2997,6 +2997,67 @@ body .btn-clear::before,body .btn-clear::after{display:none !important;content:n
 .case-no-editor-controls .case-no-save { background: #015315; border-color: #015315; color: #fff; }
 .profile-case-error { margin-top: 5px; color: #B3261E; font-size: .78rem; }
 
+/* Patient details page refresh */
+.patient-profile-page-head { justify-content: flex-start; }
+.patient-profile-back { color: #015315; font-size: .82rem; font-weight: 600; text-decoration: none; }
+.patient-profile-back:hover { text-decoration: underline; }
+.patient-profile-card { padding: 22px; }
+.patient-profile-layout { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.patient-profile-subline { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.profile-meta-pill { padding: 5px 10px; border: 1px solid #E6ECE4; border-radius: 50px; background: #F8FAF7; color: #405747; font-size: .76rem; font-weight: 600; }
+.profile-login-badge { padding: 5px 10px; }
+.patient-profile-subline form { display: inline; }
+.profile-invite-link { padding: 0; border: 0; background: transparent; color: #015315; font-size: .72rem; font-weight: 600; }
+.patient-profile-actions { flex: 0 0 auto; justify-content: flex-end; margin: 0; }
+.patient-profile-actions .btn-page-primary { background: #FD6801 !important; border-color: #FD6801 !important; }
+.patient-profile-contact { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 18px; padding-top: 16px; border-top: 1px solid #EEF2EC; }
+.patient-profile-contact > span { display: inline-flex; align-items: center; gap: 8px; color: #34493a; font-size: .88rem; }
+.patient-profile-contact > span > i { color: #015315; }
+.copy-contact { padding: 2px 5px; border: 0; background: transparent; color: #718176; }
+.profile-stats { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); margin-top: 18px; padding-top: 16px; border-top: 1px solid #EEF2EC; }
+.profile-stats > span { display: flex; flex-direction: column; gap: 3px; padding: 0 14px; border-right: 1px solid #EEF2EC; color: #7A867D; font-size: .74rem; }
+.profile-stats > span:first-child { padding-left: 0; }
+.profile-stats > span:last-child { border: 0; }
+.profile-stats b { color: #173c25; font-size: .92rem; }
+.patient-profile-tabs { display: flex; gap: 7px; margin: 22px 0 16px; overflow-x: auto; border-bottom: 1px solid #E6ECE4; scrollbar-width: thin; }
+.patient-profile-tabs a { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; padding: 11px 14px; border-bottom: 2px solid transparent; color: #6a786d; font-size: .86rem; font-weight: 600; text-decoration: none; transition: color .18s ease, border-color .18s ease; }
+.patient-profile-tabs a.is-active { border-color: #015315; color: #015315; }
+.patient-profile-tabs small { padding: 2px 7px; border-radius: 50px; background: #F1F5F0; color: #526656; font-size: .68rem; }
+.patient-tab-panel[hidden] { display: none; }
+.profile-overview-grid,.profile-doc-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.patient-info-card { padding: 20px; border: 1px solid #E6ECE4 !important; border-radius: 14px !important; box-shadow: 0 8px 22px rgba(20,40,26,.045) !important; }
+.patient-info-card h3 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 16px; color: #173c25; font-family: "Cormorant Garamond",serif; font-size: 1.35rem; font-weight: 700; }
+.patient-info-card h3 a { color: #015315; font-family: Roboto,Inter,sans-serif; font-size: .76rem; font-weight: 600; text-decoration: none; }
+.patient-info-card p { margin: 0 0 8px; color: #263d2c; font-weight: 600; }
+.patient-info-card > a:not(.profile-family-card) { display: inline-block; margin-left: 12px; color: #015315; font-size: .82rem; font-weight: 600; }
+.profile-tab-empty { display: flex; min-height: 170px; flex-direction: column; align-items: center; justify-content: center; gap: 9px; color: #718176; text-align: center; }
+.profile-tab-empty > i { color: #A8C5AC; font-size: 1.7rem; }
+.profile-tab-empty .btn-page { margin-top: 4px; background: #FD6801 !important; border-color: #FD6801 !important; }
+.patient-visit-list { display: grid; gap: 10px; }
+.patient-visit-card { display: grid; grid-template-columns: minmax(180px,1.5fr) repeat(3,minmax(100px,.8fr)) auto; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid #E6ECE4 !important; border-radius: 14px !important; box-shadow: 0 5px 16px rgba(20,40,26,.04) !important; }
+.patient-visit-card strong { color: #173c25; }
+.patient-visit-card p { margin: 4px 0 0; color: #718176; font-size: .82rem; }
+.patient-visit-card a { margin-left: 10px; color: #015315; font-size: .8rem; font-weight: 600; }
+.profile-status-pill { width: fit-content; padding: 4px 9px; border-radius: 50px; background: #F1F5F0; color: #526656; font-size: .72rem; }
+.profile-document { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid #EEF2EC; color: #34493a; font-size: .86rem; }
+.profile-document a { color: #015315; font-weight: 600; }
+.profile-tab-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.profile-family-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(190px,1fr)); gap: 10px; }
+.profile-family-card { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 14px; border: 1px solid #E6ECE4; border-radius: 12px; color: #173c25; text-decoration: none; }
+.profile-family-card small { color: #718176; }
+@media (max-width: 767.98px) {
+  .patient-profile-card { padding: 16px; }
+  .patient-profile-layout { align-items: flex-start; flex-direction: column; }
+  .patient-profile-actions { display: grid; width: 100%; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .patient-profile-actions .btn-page { min-height: 40px; }
+  .profile-stats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 0; }
+  .profile-stats > span:nth-child(2) { border: 0; }
+  .profile-overview-grid,.profile-doc-grid { grid-template-columns: 1fr; }
+  .patient-visit-card { grid-template-columns: 1fr 1fr; }
+  .patient-visit-card > div:first-child { grid-column: 1 / -1; }
+  .patient-profile-tabs a { padding-right: 11px; padding-left: 11px; }
+}
+
 @media (max-width: 767.98px) {
     .patient-profile-page .patient-profile-top { margin-left: 0; margin-right: 0; }
     .patient-profile-page .patient-profile-top > .col-12 { padding-left: 0; padding-right: 0; }

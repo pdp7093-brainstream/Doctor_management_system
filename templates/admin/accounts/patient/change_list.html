@@ -1,4 +1,9 @@
 {% extends "admin/change_list.html" %}
+{% load static %}
+{% block extrastyle %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'assets/css/pagination.css' %}?v=2">
+{% endblock %}
 {% block result_list %}
     {% if relatives %}
         <section class="mb-4 rounded-default border border-base-200 p-4 dark:border-base-700">
@@ -10,8 +15,7 @@
                     <span>{{ member.phone|default:member.patient.phone|default:"" }}</span>
                 </div>
             {% endfor %}
-            {% if relatives.has_previous %}<a href="{% querystring family_page=relatives.previous_page_number %}">Previous families</a>{% endif %}
-            {% if relatives.has_next %}<a href="{% querystring family_page=relatives.next_page_number %}">More families</a>{% endif %}
+            {% include "partials/pagination.html" with page_obj=relatives pagination_param="family_page" pagination_id="familyPagePagination" label="family members" %}
         </section>
     {% endif %}
     {{ block.super }}

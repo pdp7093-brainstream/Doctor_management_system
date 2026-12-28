@@ -205,7 +205,7 @@
                             class="card-header bg-white border-0 px-4 py-3 d-flex flex-wrap gap-2 justify-content-between align-items-center border-bottom">
                             <div class="d-flex align-items-center gap-2"><h5 class="card-title mb-0 fw-semibold text-dark">Prescription List</h5><span class="badge rounded-pill text-bg-light" id="prescriptionListCount">{{ items|length }} item{{ items|length|pluralize }}{% if mix_count %} · {{ mix_count }} mix{{ mix_count|pluralize:"es" }}{% endif %}</span></div>
                             <div class="d-flex flex-wrap align-items-center gap-2">
-                                {% if has_earlier_items %}<button type="button" class="btn btn-light rounded-pill" data-bs-toggle="modal" data-bs-target="#continueModal"><i class="bi bi-clock-history me-1"></i>Continue from previous</button>{% endif %}
+                                {% if has_earlier_items %}<button type="button" class="btn btn-outline-success rounded-pill" data-bs-toggle="modal" data-bs-target="#continueModal"><i class="bi bi-clock-history me-1"></i>Continue from previous</button>{% endif %}
                                 <button type="button" class="btn btn-outline-success rounded-pill" data-bs-toggle="modal" data-bs-target="#medicineModal" data-create-mix>+ Create Mix</button>
                                 <button type="button" id="bulkDeletePrescriptionBtn" class="btn btn-danger d-none rounded-pill px-3" onclick="bulkRemoveMedicineRows()">
                                     <i class="bi bi-trash"></i> Delete Selected
@@ -319,18 +319,19 @@
     </div>
     </style>
     {% if has_earlier_items %}
-    <div class="modal fade" id="continueModal" tabindex="-1" aria-labelledby="continueTitle" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal fade continue-prescription-modal" id="continueModal" tabindex="-1" aria-labelledby="continueTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content border-0 shadow-lg rounded-4">
                 <div class="modal-header border-0 px-4 pt-4">
                     <h5 class="modal-title fw-bold" id="continueTitle">Continue from previous</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body px-4" id="previousItems"></div>
-                <div class="modal-footer border-0 px-4 pb-4">
-                    <small class="me-auto text-muted" role="status" id="continueStatus"></small>
+                <div class="continue-search-wrap"><i class="bi bi-search" aria-hidden="true"></i><input type="search" id="continueSearch" class="form-control" placeholder="Search medicines" aria-label="Search medicines"></div>
+                <div class="modal-body px-4" id="previousItems" aria-live="polite"></div>
+                <div class="modal-footer border-0 px-4 pb-4 continue-footer">
+                    <small class="me-auto text-muted" role="status" id="continueStatus">0 selected</small>
                     <button type="button" class="btn btn-light rounded-pill" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-primary rounded-pill" id="continueSelected" disabled>Continue selected</button>
+                    <button type="button" class="btn btn-primary rounded-pill" id="continueSelected" disabled>Continue 0 medicines</button>
                 </div>
             </div>
         </div>
@@ -569,7 +570,7 @@
 
     <!-- ===== STYLES ===== -->
 
-    <link rel="stylesheet" href="{% static 'assets/css/prescription.css' %}?v=13">
+    <link rel="stylesheet" href="{% static 'assets/css/prescription.css' %}?v=15">
 
 
     <!-- ===== Toast Notification Container ===== -->
@@ -582,7 +583,7 @@
     {{ dose_format|json_script:"doseFormat" }}
     {{ dose_configs|json_script:"doseConfigs" }}
     <script src="{% static 'assets/js/therapy-schedule.js' %}?v=2"></script>
-    <script src="{% static 'assets/js/prescription.js' %}?v=19"></script>
+    <script src="{% static 'assets/js/prescription.js' %}?v=21"></script>
     {% if submitted_form_data %}
     {{ submitted_form_data|json_script:"prescriptionSubmittedFormData" }}
     <script>

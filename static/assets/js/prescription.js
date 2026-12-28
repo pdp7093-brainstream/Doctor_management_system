@@ -681,17 +681,126 @@ if (continueModal) {
     const history = document.getElementById('previousItems');
     const status = document.getElementById('continueStatus');
     const submit = document.getElementById('continueSelected');
+    const search = document.getElementById('continueSearch');
     const selected = () => [...history.querySelectorAll('input:checked')];
+    const updateContinueCount = () => {
+        const count = selected().length;
+        submit.disabled = !count;
+        status.textContent = count + ' selected';
+        submit.textContent = `Continue ${count} ${count === 1 ? 'medicine' : 'medicines'}`;
+        history.querySelectorAll('.continue-visit-card').forEach(card => {
+            const available = [...card.querySelectorAll('.continue-checkbox:not(:disabled)')];
+            const checked = available.filter(input => input.checked).length;
+            const control = card.querySelector('.continue-select-all');
+            if (control) {
+                control.textContent = checked === available.length && checked ? 'Clear selection' : 'Select all';
+                control.setAttribute('aria-pressed', String(available.length > 0 && checked === available.length));
+            }
+        });
+    };
+    const renderHistory = data => {
+        if (!data || !Array.isArray(data.visits)) throw Error('Invalid prescription history response');
+        const fragment = document.createDocumentFragment();
+        data.visits.forEach((visit, index) => {
+            const card = document.createElement('details');
+            card.className = 'continue-visit-card';
+            card.open = index === 0;
+            const heading = document.createElement('summary');
+            heading.className = 'continue-visit-head';
+            const title = document.createElement('span');
+            title.className = 'continue-visit-title';
+            const date = new Date(`${visit.date}T12:00:00`).toLocaleDateString(undefined, {day:'numeric', month:'short', year:'numeric'});
+            title.textContent = `Visit ${visit.id} · ${date}${visit.diagnosis ? ` · Dx: ${visit.diagnosis}` : ''}`;
+            const tools = document.createElement('span');
+            tools.className = 'continue-visit-tools';
+            const count = document.createElement('span');
+            count.className = 'continue-item-count';
+            count.textContent = `${visit.items.length} item${visit.items.length === 1 ? '' : 's'}`;
+            const selectAll = document.createElement('button');
+            selectAll.type = 'button';
+            selectAll.className = 'continue-select-all';
+            selectAll.textContent = 'Select all';
+            selectAll.setAttribute('aria-pressed', 'false');
+            tools.append(count, selectAll);
+            heading.append(title, tools);
+            const rows = document.createElement('div');
+            rows.className = 'continue-visit-items';
+            visit.items.forEach(item => {
+                const row = document.createElement('label');
+                row.className = `continue-item-row${item.unavailable ? ' is-unavailable' : ''}`;
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.className = 'continue-checkbox';
+                checkbox.name = 'source_id';
+                checkbox.value = item.id;
+                checkbox.dataset.number = item.number;
+                checkbox.disabled = Boolean(item.unavailable);
+                const copy = document.createElement('span');
+                copy.className = 'continue-item-copy';
+                const itemHeading = document.createElement('span');
+                itemHeading.className = 'continue-item-heading';
+                const number = document.createElement('span');
+                number.className = 'continue-number';
+                number.textContent = `No. ${item.number}`;
+                const name = document.createElement('strong');
+                name.textContent = item.name;
+                itemHeading.append(number, name);
+                if (item.strength) {
+                    const strength = document.createElement('span');
+                    strength.className = 'continue-strength';
+                    strength.textContent = item.strength;
+                    itemHeading.append(strength);
+                }
+                copy.append(itemHeading);
+                if (item.mix_parts?.length) {
+                    const chips = document.createElement('span');
+                    chips.className = 'continue-mix-chips';
+                    item.mix_parts.forEach(part => {
+                        const chip = document.createElement('span');
+                        chip.textContent = `${part.name} · ${part.quantity} ${part.unit}`;
+                        chips.append(chip);
+                    });
+                    copy.append(chips);
+                }
+                const dose = document.createElement('small');
+                dose.className = 'continue-dose';
+                dose.textContent = item.dose;
+                copy.append(dose);
+                if (item.unavailable || item.warning) {
+                    const note = document.createElement('small');
+                    note.className = item.already_added_as ? 'continue-already' : (item.unavailable ? 'continue-already' : 'continue-warning');
+                    if (item.already_added_as) {
+                        note.textContent = `✓ Already added as No. ${item.already_added_as}`;
+                    } else {
+                        note.textContent = item.warning || 'Unavailable';
+                    }
+                    copy.append(note);
+                }
+                row.append(checkbox, copy);
+                rows.append(row);
+            });
+            card.append(heading, rows);
+            fragment.append(card);
+        });
+        history.replaceChildren(fragment);
+    };
 
     continueModal.addEventListener('show.bs.modal', async () => {
         history.textContent = 'Loading earlier items…';
         submit.disabled = true;
-        status.textContent = '';
+        submit.textContent = 'Continue 0 medicines';
+        status.textContent = '0 selected';
+        search.value = '';
         try {
-            const response = await fetch(location.pathname + '?history=medicines', {mode:'same-origin'});
+            const response = await fetch(location.pathname + '?history=medicines', {
+                mode: 'same-origin',
+                headers: {'Accept': 'application/json'},
+            });
             if (!response.ok || response.redirected) throw Error();
-            history.innerHTML = await response.text();
-        } catch {
+            renderHistory(await response.json());
+            updateContinueCount();
+        } catch (error) {
+            console.error('Unable to load earlier prescription items', error);
             history.textContent = 'Unable to load earlier items. Close and try again.';
         }
     });
@@ -702,9 +811,29 @@ if (continueModal) {
                 if (input !== other && input.dataset.number === other.dataset.number) other.checked = false;
             }
         }
-        const count = selected().length;
-        submit.disabled = !count;
-        status.textContent = count ? count + ' selected' : '';
+        updateContinueCount();
+    });
+    history.addEventListener('click', event => {
+        const control = event.target.closest('.continue-select-all');
+        if (!control) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const card = control.closest('.continue-visit-card');
+        const inputs = [...card.querySelectorAll('.continue-checkbox:not(:disabled)')];
+        const selectAll = !inputs.length || inputs.some(input => !input.checked);
+        inputs.forEach(input => { input.checked = selectAll; });
+        updateContinueCount();
+    });
+    search.addEventListener('input', () => {
+        const query = search.value.trim().toLocaleLowerCase();
+        history.querySelectorAll('.continue-item-row').forEach(row => {
+            row.hidden = query && !row.textContent.toLocaleLowerCase().includes(query);
+        });
+        history.querySelectorAll('.continue-visit-card').forEach(card => {
+            const visible = [...card.querySelectorAll('.continue-item-row')].some(row => !row.hidden);
+            card.hidden = !visible;
+            if (visible && query) card.open = true;
+        });
     });
     continueModal.addEventListener('hide.bs.modal', event => {
         if (savingRow) event.preventDefault();

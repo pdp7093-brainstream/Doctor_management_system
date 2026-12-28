@@ -5,37 +5,43 @@
 {% block page_title %}Case File Builder{% endblock %}
 {% block extra_css %}
 <link href="{% static 'assets/css/case_files.css' %}?v=8" rel="stylesheet">
-<link href="{% static 'assets/css/case_file_builder.css' %}?v=3" rel="stylesheet">
+<link href="{% static 'assets/css/case_file_builder.css' %}?v=11" rel="stylesheet">
 {% endblock %}
 {% block content %}
-<main class="main-content case-files-builder-page" id="mainContent">
+<main class="main-content case-files-builder-page" id="mainContent" style="--cf-entry-gap-mm: {{ entry_gap_mm }}mm">
     <nav class="cf-crumbs" aria-label="Breadcrumb">
         <a href="{% url 'case_files:list' %}">Case Files</a><span aria-hidden="true">/</span>
         <span aria-current="page">{{ patient_name }}</span>
     </nav>
     <header class="dc-card cf-patient">
-        <div class="cf-avatar" aria-hidden="true">{{ patient_name|first|upper }}{{ patient.user.last_name|first|upper }}</div>
-        <div class="cf-identity">
-            <h1>{{ patient_name }}</h1>
-            <div class="cf-chips">
-                <span>Case {{ patient.case_no|default:"—" }}</span>
-                {% if age != None %}<span>{{ age }} y</span>{% endif %}
-                {% if patient.phone %}<span>{{ patient.phone }}</span>{% endif %}
+        <div class="cf-patient-main">
+            <div class="cf-avatar" aria-hidden="true">{{ patient_name|first|upper }}{{ patient.user.last_name|first|upper }}</div>
+            <div class="cf-identity">
+                <h1>{{ patient_name }}</h1>
+                <div class="cf-chips">
+                    <span>Case {{ patient.case_no|default:"—" }}</span>
+                    {% if age != None %}<span>{{ age }} y</span>{% endif %}
+                    {% if patient.phone %}<span>{{ patient.phone }}</span>{% endif %}
+                </div>
             </div>
         </div>
-        <div class="cf-summary"><span id="cfVisitCount">Loading visits…</span> · <span id="cfPageCount">{{ pages_data|length }} page{{ pages_data|pluralize }}</span></div>
+        <div class="cf-summary" id="cfPatientStats">Last visit {{ last_visit_date|date:'d M'|default:'—' }} · {{ visit_count }} visits · {{ printed_count }} printed · {{ not_printed_count }} not printed</div>
         <div class="cf-tools">
-            <button type="button" class="cf-icon" id="cfPrintPage" title="Print page" aria-label="Print page" disabled><i class="bi bi-printer"></i></button>
-            <a class="cf-icon" href="{% url 'doctor:view_patient' 'main' patient_hid %}" title="Patient profile" aria-label="Patient profile"><i class="bi bi-person"></i></a>
+            <button type="button" class="cf-icon" id="cfPrintPage" title="Print page" aria-label="Print page" disabled><i class="bi bi-printer"></i><span>Print page</span></button>
+            <a class="cf-icon" href="{% url 'doctor:view_patient' 'main' patient_hid %}" title="Open patient profile" aria-label="Open patient profile"><i class="bi bi-person"></i></a>
             <button type="button" class="btn-page btn-page-primary" id="cfPrintAll" data-url="{% url 'case_files:print_all' patient_hid %}" disabled>
                 <i class="bi bi-download"></i> Download Case File
             </button>
         </div>
     </header>
 
-    <div id="caseFileBuilderApp" data-patient="{{ patient_hid }}" data-save-url="{{ save_url }}"
+    <div id="caseFileBuilderApp" data-patient="{{ patient_hid }}" data-patient-name="{{ patient_name }}" data-save-url="{{ save_url }}"
          data-visits-url="{% url 'case_files:visits' patient_hid %}" data-boxes-url="{% url 'case_files:boxes' patient_hid %}"
-         data-year="{{ print_date|date:'Y' }}" data-active-page="{{ active_page_number }}" data-pane="visits">
+         data-year="{{ print_date|date:'Y' }}" data-active-page="{{ active_page_number }}" data-pane="visits"
+         data-back-top="{{ back_settings.top_mm|floatformat:'-1' }}"
+         data-back-bottom="{{ back_settings.bottom_mm|floatformat:'-1' }}"
+         data-back-side="{{ back_settings.side_mm|floatformat:'-1' }}"
+         data-back-footer="{% if back_settings.footer %}1{% else %}0{% endif %}">
         <form id="caseFileCsrfForm" hidden>{% csrf_token %}</form>
         <div class="cf-mobile-tabs cf-segments" role="group" aria-label="Builder view">
             <button type="button" data-pane-choice="visits" aria-pressed="true">Visits</button>
@@ -46,7 +52,7 @@
                 <div class="cf-history-head">
                     <h2><i class="bi bi-clock-history"></i> Visits</h2>
                     <button type="button" id="cfArrange" class="btn btn-sm btn-outline-success" disabled><i class="bi bi-magic"></i> Auto-arrange</button>
-                    <span id="cfActivePageInfo">Page {{ active_page_number }}</span>
+                    <span class="cf-current-side-pill" id="cfActivePageInfo"></span>
                 </div>
                 <input type="search" class="form-control" id="cfSearch" aria-label="Search visits" placeholder="Search date, diagnosis or medicine">
                 <div class="cf-segments cf-filters" role="group" aria-label="Filter visits">
@@ -68,9 +74,10 @@
                                 <span class="cf-visit-meta"></span>
                                 <span class="cf-dx"></span>
                                 <span class="cf-visit-page-badge" hidden></span>
-                                <span class="cf-wont-fit-hint" hidden>Won't fit</span>
                             </span>
                         </label>
+                        <button type="button" class="cf-fit-destination" hidden></button>
+                        <span class="cf-wont-fit-hint" hidden>Won't fit anywhere – new sheet</span>
                         <details class="cf-more" name="visit-actions">
                             <summary title="Visit actions"><i class="bi bi-three-dots"></i></summary>
                             <div class="cf-menu">
@@ -97,14 +104,18 @@
                         </div>
                         <div class="cf-meter-label-row">
                             <span id="cfMeterLabel" aria-live="polite">0% used</span>
+                            <span id="cfPageCount" aria-live="polite"></span>
+                            <span class="cf-zoom-label">Zoom</span>
                             <div class="cf-segments cf-zoom" role="group" aria-label="Preview zoom">
                                 <button type="button" data-zoom="fit" aria-pressed="true">Fit</button>
                                 <button type="button" data-zoom="actual" aria-pressed="false">100%</button>
                             </div>
                         </div>
+                        <div class="cf-almost-full" id="cfAlmostFull" role="status" hidden>Almost full</div>
                     </div>
                 </div>
                 <div class="cf-a4-viewport" id="cfA4Viewport">
+                    <div class="cf-side-caption" id="cfSideCaption">Front side</div>
                     <div class="cf-a4-scale-box" id="cfA4ScaleBox">
                         <div class="cf-a4-sheet" id="cfA4Sheet">
                             {% include "doctor/partials/case_file_header.html" %}
@@ -126,6 +137,11 @@
                     <button type="button" id="cfDiscard">Discard</button>
                     <button type="button" class="btn-page btn-page-primary" id="cfSavePageBtn" disabled aria-describedby="cfOverflowWarning">Save page</button>
                 </div>
+                <div class="cf-printed-actions" id="cfPrintedActions" hidden>
+                    <span class="cf-printed-pill">Printed</span>
+                    <button type="button" id="cfUnlockPage">Unlock</button>
+                    <span>This page must be reprinted fully.</span>
+                </div>
             </section>
         </div>
     </div>
@@ -145,5 +161,5 @@
 </main>
 {% endblock %}
 {% block page_scripts %}
-<script src="{% static 'assets/js/case_files_builder.js' %}?v=7"></script>
+<script src="{% static 'assets/js/case_files_builder.js' %}?v=16"></script>
 {% endblock %}

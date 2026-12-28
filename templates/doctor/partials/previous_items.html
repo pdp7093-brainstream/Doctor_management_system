@@ -1,24 +1,23 @@
 {% load dose_tags %}
-{% regroup history by source_date as groups %}
+{% regroup history by source_visit_id as groups %}
 {% for group in groups %}
-<section class="mb-3">
-    <h6 class="fw-semibold">{{ group.grouper|date:"d M Y" }}</h6>
-    <div class="list-group rounded-4">
+<details class="continue-visit-card" {% if forloop.first %}open{% endif %}>
+    <summary class="continue-visit-head">
+        <span class="continue-visit-title">Visit {{ group.grouper }} · {{ group.list.0.source_date|date:"d M Y" }}{% if group.list.0.source_diagnosis %} · Dx: {{ group.list.0.source_diagnosis|truncatechars:42 }}{% endif %}</span>
+        <span class="continue-visit-tools"><span class="continue-item-count">{{ group.list|length }} item{{ group.list|length|pluralize }}</span><button type="button" class="continue-select-all" aria-pressed="false">Select all</button></span>
+    </summary>
+    <div class="continue-visit-items">
         {% for item in group.list %}
-        <label class="list-group-item list-group-item-action d-flex align-items-start gap-2 p-3">
-            <input type="checkbox" class="form-check-input flex-shrink-0" name="source_id" value="{{ item.pk }}"
-                   data-number="{{ item.sr_no }}" {% if item.unavailable %}disabled{% endif %}>
-            <span class="text-break">
-                <span class="badge rounded-pill text-bg-light me-1">No. {{ item.sr_no }}</span>
-                <strong>{% if item.mix %}{{ item.mix.name }}{% else %}{{ item.display_name|default:"Unavailable medicine" }} {{ item.medicine_variant.power }}{% endif %}</strong>
-                {% if item.mix %}<span class="mix-pill">MIX</span>
-                <small class="d-block text-muted mt-1">{% for part in item.mix.ingredients.all %}{{ part.medicine.medicine.name }} {{ part.quantity|dose_number }} {{ part.unit }}{% if not forloop.last %} · {% endif %}{% endfor %}</small>
-                {% endif %}
-                <small class="d-block mt-1" title="{{ item.dose_title }}">{{ item.dose_display|dose_fractions }} · {{ item.days }} day{{ item.days|pluralize }}{% if item.sevan_kaal %} · {{ item.get_sevan_kaal_display }}{% endif %}{% if item.anupana %} · {{ item.anupana }}{% endif %}</small>
-                {% if item.warning %}<small class="d-block text-warning-emphasis mt-1">{{ item.warning }}</small>{% endif %}
+        <label class="continue-item-row{% if item.unavailable %} is-unavailable{% endif %}">
+            <input type="checkbox" class="continue-checkbox" name="source_id" value="{{ item.pk }}" data-number="{{ item.sr_no }}" {% if item.unavailable %}disabled{% endif %}>
+            <span class="continue-item-copy">
+                <span class="continue-item-heading"><span class="continue-number">No. {{ item.sr_no }}</span><strong>{% if item.mix %}{{ item.mix.name }}{% else %}{{ item.display_name|default:"Unavailable medicine" }}{% endif %}</strong>{% if not item.mix and item.medicine_variant.power %}<span class="continue-strength">{{ item.medicine_variant.power }}</span>{% endif %}</span>
+                {% if item.mix %}<span class="continue-mix-chips">{% for part in item.mix.ingredients.all %}<span>{{ part.medicine.medicine.name }} · {{ part.quantity|dose_number }} {{ part.unit }}</span>{% endfor %}</span>{% endif %}
+                <small class="continue-dose" title="{{ item.dose_title }}">{{ item.dose_display|dose_fractions }} · {{ item.days }} day{{ item.days|pluralize }}{% if item.sevan_kaal %} · {{ item.get_sevan_kaal_display }}{% endif %}{% if item.anupana %} · {{ item.anupana }}{% endif %}</small>
+                {% if item.unavailable %}<small class="continue-already">{% if item.already_added_as %}<i class="bi bi-check-circle-fill" aria-hidden="true"></i> Already added as No. {{ item.already_added_as }}{% else %}{{ item.warning|default:"Unavailable" }}{% endif %}</small>{% elif item.warning %}<small class="continue-warning">{{ item.warning }}</small>{% endif %}
             </span>
         </label>
         {% endfor %}
     </div>
-</section>
-{% empty %}No earlier items available.{% endfor %}
+</details>
+{% empty %}<p class="text-muted mb-0">No earlier items available.</p>{% endfor %}

@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import time, timedelta
 from decimal import Decimal
 from importlib import import_module
 
@@ -252,6 +252,32 @@ class DoseWorkflowTests(TestCase):
         history = self.client.get(url, {'history':'medicines'})
         self.assertContains(history, 'Medicine deleted')
         self.assertContains(history, 'Demo')
+
+    def test_history_json_returns_items_grouped_by_visit_including_mixes(self):
+        self.prescribe(**self.mix_data())
+        self.visit.diagnosis = 'Current visit diagnosis'
+        self.visit.save(update_fields=['diagnosis'])
+        older_appt = Appointment.objects.create(
+            patient=self.visit.patient, doctor=self.visit.doctor,
+            appointment_date=timezone.localdate() - timedelta(days=1), time_slot=time(9),
+        )
+        older_visit = Visit.objects.create(patient=self.visit.patient, doctor=self.visit.doctor,
+                                           appointment=older_appt, diagnosis='Older diagnosis')
+        older_rx = Prescription.objects.create(visit=older_visit)
+        self.new_item(older_rx)
+        later, url = self.later_visit(12)
+
+        response = self.client.get(url, {'history': 'medicines'}, HTTP_ACCEPT='application/json')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/json')
+        payload = response.json()
+        self.assertEqual([group['id'] for group in payload['visits']], [self.visit.pk, older_visit.pk])
+        self.assertEqual(payload['visits'][0]['diagnosis'], 'Current visit diagnosis')
+        mix = next(item for item in payload['visits'][0]['items'] if item['mix_parts'])
+        self.assertEqual(mix['name'], 'Custom blend')
+        self.assertEqual([part['name'] for part in mix['mix_parts']], ['Demo', 'Second powder'])
+        self.assertEqual(payload['visits'][1]['items'][0]['name'], 'Demo')
 
     def test_mix_case_file_and_continue(self):
         self.prescribe(**self.mix_data())

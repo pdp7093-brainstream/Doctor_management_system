@@ -232,3 +232,65 @@
     .cf-editor .cf-navigator button { padding-inline: 7px; }
     .cf-picker { padding-inline: 6px; font-size: 12px; }
 }
+.cf-printed-actions { display: flex; align-items: center; gap: 12px; padding: 8px 16px; color: var(--cf-muted); font-size: 12px; }
+.cf-printed-actions button { border: 1px solid var(--cf-line); border-radius: 10px; padding: 6px 12px; background: white; color: var(--primary-color); }
+.cf-printed-pill { border-radius: 12px; padding: 3px 8px; background: var(--cf-soft); color: var(--primary-color); font-weight: 600; }
+.cf-editor .cf-tools #cfPrintPage { width: auto; min-width: 38px; display: inline-flex; align-items: center; gap: 7px; padding-inline: 10px; }
+/* Clear warning when the remaining A4 body space is under five percent. */
+.cf-almost-full { margin-top: 8px; padding: 6px 10px; border-radius: 10px; color: #79520a; background: #fff3d6; font-size: 12px; font-weight: 600; }
+
+/* Two-sided Case File sheets: plain A4 back preview with configurable body bounds. */
+.cf-a4-sheet.cf-back-sheet {
+    background-image: none;
+    background-color: #fff;
+}
+.cf-a4-sheet.cf-back-sheet .cf-letterhead,
+.cf-a4-sheet.cf-back-sheet .cf-page-label {
+    display: none;
+}
+.cf-a4-sheet.cf-back-sheet .cf-a4-body,
+.cf-a4-body.cf-probe-back {
+    top: var(--back-top, 12mm);
+    bottom: calc(297mm - var(--back-bottom, 285mm));
+    left: var(--back-side, 11mm);
+    right: var(--back-side, 11mm);
+}
+.cf-a4-sheet.cf-back-sheet .cf-back-footer {
+    position: absolute;
+    bottom: 4mm;
+    left: var(--back-side, 11mm);
+    right: var(--back-side, 11mm);
+    text-align: center;
+    font: 500 7.5pt/1.2 Roboto, sans-serif;
+    color: #5a6c5e;
+}
+
+.cf-fit-destination { display: inline-flex; margin: 4px 0 0 12px; padding: 2px 8px; border: 1px solid #c8dbc8; border-radius: 12px; background: #fff; color: #015315; font-size: 11px; font-weight: 600; }
+.cf-wont-fit-hint { display: block; margin: 4px 0 0 12px; color: var(--cf-muted); font-size: 11px; }
+.cf-patient { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 20px; row-gap: 8px; }
+.cf-patient-main { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.cf-patient .cf-summary { grid-column: 1; border: 0; padding: 0; margin-left: 72px; color: var(--cf-muted); font-size: 12px; }
+.cf-patient .cf-tools { grid-column: 2; grid-row: 1 / span 2; flex-wrap: nowrap; }
+.cf-patient #cfPrintPage { display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: auto; min-width: 112px; height: 38px; padding: 0 12px; white-space: nowrap; font-size: 12px; }
+.cf-current-side-pill { display: inline-flex; align-items: center; padding: 3px 9px; border: 1px solid var(--cf-line); border-radius: 12px; background: var(--cf-soft); color: var(--primary-color); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.cf-editor .cf-a4-viewport { flex-direction: column; align-items: center; }
+.cf-side-caption { width: min(210mm, 100%); margin: 0 auto 6px; color: var(--cf-muted); font-size: 11px; font-weight: 600; }
+.cf-a4-sheet.cf-back-sheet > .cf-fields { display: none !important; }
+.cf-tab-state { margin-left: 2px; font-size: 10px; font-weight: 600; white-space: nowrap; }
+.cf-tab-state.is-printed { color: #015315; }
+.cf-tab-state.is-dirty, .cf-tab-state.is-unprinted { color: #FD6801; }
+.cf-tab-state.is-empty { color: var(--cf-muted); }
+.cf-editor .cf-page-tab.active .cf-tab-state { color: #fff; }
+@media (max-width: 767.98px) {
+    .cf-editor .cf-page-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+    .cf-editor .cf-page-tab { flex: 0 0 auto; }
+}
+@media (max-width: 575.98px) {
+    .cf-patient { display: flex; align-items: center; }
+    .cf-patient-main { width: 100%; }
+    .cf-patient .cf-summary { margin-left: 0; width: 100%; }
+    .cf-patient .cf-tools { width: 100%; flex-wrap: nowrap; }
+    .cf-patient #cfPrintPage { min-width: 0; }
+    .cf-side-caption { width: auto; }
+}
+.case-files-builder-page .cf-a4-body > .cf-box:not(:last-child) { margin-bottom: var(--cf-entry-gap-mm, 3mm); }

@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from billing.models import BillSequence
 from billing.payment_settings import can_manage_payments, payment_settings
-from .print_preferences import cookie_name, paper_defaults
+from .print_preferences import case_file_back_settings, cookie_name, paper_defaults, print_offsets
 from django.contrib.auth.models import User
 from django.db import transaction
 from .models import ClinicSettings
@@ -129,9 +129,51 @@ def panel_settings(request, legacy_tab=None):
         response = redirect(reverse('panel_settings', query={'tab': 'print'}))
         response.set_cookie(cookie_name(request.user), ','.join(choices), max_age=31536000,
                             secure=request.is_secure(), httponly=True, samesite='Lax')
+        for axis in ('x', 'y'):
+            try:
+                offset = float(request.POST.get(f'offset_{axis}', '0'))
+                if not -10 <= offset <= 10:
+                    raise ValueError
+            except (TypeError, ValueError):
+                messages.error(request, 'Print offsets must be between −10 and 10 mm.')
+                return redirect(reverse('panel_settings', query={'tab': 'print'}))
+            response.set_cookie(f'clinic_print_offset_{axis}_{request.user.pk}', f'{offset:g}', max_age=31536000,
+                                secure=request.is_secure(), httponly=True, samesite='Lax')
+        for axis in ('x', 'y'):
+            try:
+                offset = float(request.POST.get(f'back_offset_{axis}', '0'))
+                if not -10 <= offset <= 10:
+                    raise ValueError
+            except (TypeError, ValueError):
+                messages.error(request, 'Back-side offsets must be between −10 and 10 mm.')
+                return redirect(reverse('panel_settings', query={'tab': 'print'}))
+            response.set_cookie(f'clinic_print_back_offset_{axis}_{request.user.pk}', f'{offset:g}', max_age=31536000,
+                                secure=request.is_secure(), httponly=True, samesite='Lax')
+        try:
+            back_top = float(request.POST.get('back_top_mm', '12'))
+            back_bottom = float(request.POST.get('back_bottom_mm', '285'))
+            back_side = float(request.POST.get('back_side_mm', '11'))
+            if not (0 <= back_top <= 100 and 150 <= back_bottom <= 297 and back_bottom > back_top + 20 and 0 <= back_side <= 40):
+                raise ValueError
+        except (TypeError, ValueError):
+            messages.error(request, 'Check back-page limits: top 0–100 mm, bottom 150–297 mm, side 0–40 mm.')
+            return redirect(reverse('panel_settings', query={'tab': 'print'}))
+        back_footer = '1' if 'back_footer' in request.POST else '0'
+        back_flip = request.POST.get('back_flip', 'down-top')
+        if back_flip not in {'down-top', 'down-bottom', 'up-top', 'up-bottom'}:
+            messages.error(request, 'Choose how the printer takes the sheet for its back side.')
+            return redirect(reverse('panel_settings', query={'tab': 'print'}))
+        for key, value in (('top', f'{back_top:g}'), ('bottom', f'{back_bottom:g}'), ('side', f'{back_side:g}'), ('footer', back_footer), ('flip', back_flip)):
+            response.set_cookie(f'clinic_cf_back_{key}_{request.user.pk}', value, max_age=31536000,
+                                secure=request.is_secure(), httponly=True, samesite='Lax')
         messages.success(request, 'Print settings saved for this browser.')
         return response
-    return render(request, 'clinic/print_settings.html', {'tab': tab, 'paper': paper_defaults(request)})
+    return render(request, 'clinic/print_settings.html', {
+        'tab': tab,
+        'paper': paper_defaults(request),
+        'offsets': print_offsets(request),
+        'back_settings': case_file_back_settings(request),
+    })
 
 
 # ─────────────────────────────────────────────────────────────────────────────

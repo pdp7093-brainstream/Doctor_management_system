@@ -25,10 +25,22 @@ class SettingsTests(TestCase):
     def test_paper_defaults_and_access(self):
         self.login_staff(owner=True)
         url = reverse('panel_settings', query={'tab': 'print'})
-        self.assertRedirects(self.client.post(url, {'case_file': 'on'}), url)
-        self.assertContains(self.client.get(url), 'name="case_file" checked')
+        response = self.client.post(url, {'case_file': 'on'})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.cookies['clinic_paper_%s' % self.client.session['_auth_user_id']].value, 'case_file')
+        response = self.client.post(url, {
+            'case_file': 'on', 'offset_x': '2.5', 'offset_y': '-3',
+            'back_offset_x': '1.5', 'back_offset_y': '-2', 'back_flip': 'up-bottom',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.cookies['clinic_print_offset_x_%s' % self.client.session['_auth_user_id']].value, '2.5')
+        self.assertEqual(response.cookies['clinic_print_offset_y_%s' % self.client.session['_auth_user_id']].value, '-3')
+        self.assertEqual(response.cookies['clinic_print_back_offset_x_%s' % self.client.session['_auth_user_id']].value, '1.5')
+        self.assertEqual(response.cookies['clinic_print_back_offset_y_%s' % self.client.session['_auth_user_id']].value, '-2')
+        self.assertEqual(response.cookies['clinic_cf_back_flip_%s' % self.client.session['_auth_user_id']].value, 'up-bottom')
         self.login_staff()
-        self.assertNotContains(self.client.get(url), 'name="case_file" checked')
+        response = self.client.post(url, {})
+        self.assertEqual(response.cookies['clinic_paper_%s' % self.client.session['_auth_user_id']].value, '')
         self.assertEqual(self.client.get('/settings/?tab=clinic').status_code, 403)
         self.login_staff('biller')
         for tab in ('payment', 'print', 'clinic'):

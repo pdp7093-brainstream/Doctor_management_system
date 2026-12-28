@@ -19,7 +19,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Cormorant+Garamond:wght@600;700&family=Tiro+Devanagari+Sanskrit&display=swap" rel="stylesheet">
-    <link href="{% static 'assets/css/doctor.css' %}?v=75" rel="stylesheet">
+    <link href="{% static 'assets/css/doctor.css' %}?v=76" rel="stylesheet">
     <link href="{% static 'assets/css/sweetalert.css' %}" rel="stylesheet">
     <link href="{% static 'assets/css/notifications.css' %}?v=2" rel="stylesheet">
     <link href="{% static 'assets/css/staff-profile.css' %}?v=1" rel="stylesheet">
@@ -110,9 +110,10 @@
     </style>
     <link href="{% static 'assets/css/dashboard-mobile.css' %}?v=48" rel="stylesheet">
     <link href="{% static 'assets/css/components.css' %}?v=8" rel="stylesheet">
+    <link href="{% static 'assets/css/pagination.css' %}?v=2" rel="stylesheet">
 </head>
 
-<body data-user-initials="{{ request.user.get_full_name|default:request.user.username|slice:':1'|upper }}">
+<body class="{% if request.path == '/case-files/' %}case-files-list-body{% endif %}" data-user-initials="{{ request.user.get_full_name|default:request.user.username|slice:':1'|upper }}">
     <!-- SIDEBAR -->
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-header">

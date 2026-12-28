@@ -338,6 +338,14 @@
 .cf-a4-sheet { background-image: url('../img/letterhead_a4.jpg?v=3'); }
 .cf-fields .cf-name { --line: 77.3mm; }
 .cf-fields .cf-contact { --line: 85.6mm; }
+
+body.case-files-list-body .doctor-header {
+    z-index: 1040 !important;
+    background: #fff !important;
+    opacity: 1 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
 .cf-fields .cf-age { --line: 77.8mm; }
 .cf-fields .cf-weight { --line: 85.4mm; }
 

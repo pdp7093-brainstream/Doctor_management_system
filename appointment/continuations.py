@@ -70,19 +70,61 @@ def availability(item):
 def choices(visit, current, selected=None):
     numbers = {item.sr_no for item in current}
     keys = {identity(item) for item in current}
+    matched_numbers = {identity(item): item.sr_no for item in current if identity(item) is not None}
     history = earlier_items(visit)
     if selected is not None:
         history = history.filter(pk__in=list(selected))
     for item in history:
         item.source_date = item.prescription.visit.appointment.appointment_date
+        item.source_visit_id = item.prescription.visit_id
+        item.source_diagnosis = item.prescription.visit.diagnosis or ''
         item.warning, item.unavailable = availability(item)
         key = identity(item)
         if item.sr_no in numbers or (key is not None and key in keys):
             item.warning, item.unavailable = 'Already in this prescription', True
+            item.already_added_as = matched_numbers.get(key)
         yield item
         if selected is not None and not item.unavailable:
             numbers.add(item.sr_no)
             keys.add(key)
+
+
+def history_payload(visit, current):
+    """Return the earlier prescription choices grouped by their source visit."""
+    groups = {}
+    for item in choices(visit, current):
+        source_visit = item.prescription.visit
+        group = groups.setdefault(source_visit.pk, {
+            'id': source_visit.pk,
+            'date': source_visit.appointment.appointment_date.isoformat(),
+            'diagnosis': source_visit.diagnosis or '',
+            'items': [],
+        })
+        mix_parts = []
+        if hasattr(item, 'mix'):
+            mix_parts = [{
+                'name': part.medicine.medicine.name,
+                'quantity': str(part.quantity.normalize()),
+                'unit': part.unit,
+            } for part in item.mix.ingredients.all()]
+        dose = item.dose_display
+        dose += f" · {item.days} day{'s' if item.days != 1 else ''}"
+        if item.sevan_kaal:
+            dose += f' · {item.get_sevan_kaal_display()}'
+        if item.anupana:
+            dose += f' · {item.anupana}'
+        group['items'].append({
+            'id': item.pk,
+            'number': item.sr_no,
+            'name': item.display_name or 'Unavailable medicine',
+            'strength': item.medicine_variant.power if item.medicine_variant_id else '',
+            'dose': dose,
+            'mix_parts': mix_parts,
+            'unavailable': bool(item.unavailable),
+            'warning': item.warning or '',
+            'already_added_as': getattr(item, 'already_added_as', None),
+        })
+    return {'visits': list(groups.values())}
 
 
 def continue_items(rx, selected):

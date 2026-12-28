@@ -521,6 +521,8 @@ def view_patient_dynamic(request, type, hid):
 
         # fetch appointments for the main patient
         appointments = Appointment.objects.filter(patient=patient, family_member__isnull=True).order_by('-appointment_date', '-time_slot')
+        from appointment.models import Visit
+        visits = Visit.objects.filter(appointment__in=appointments).select_related('appointment').prefetch_related('prescription__items').order_by('-appointment__appointment_date', '-appointment__time_slot')
         appt_paginator = Paginator(appointments, 5)
         appt_page = appt_paginator.get_page(request.GET.get('appt_page'))
 
@@ -535,6 +537,7 @@ def view_patient_dynamic(request, type, hid):
             'lab_page_obj': lab_page,
             'uploaded_page_obj': upload_page,
             'appt_page_obj': appt_page,
+            'visits': visits,
             'old_doc_page_obj': old_doc_page,
         })
 
@@ -565,6 +568,8 @@ def view_patient_dynamic(request, type, hid):
 
         # fetch appointments for the family member
         appointments = Appointment.objects.filter(family_member=member).order_by('-appointment_date', '-time_slot')
+        from appointment.models import Visit
+        visits = Visit.objects.filter(appointment__in=appointments).select_related('appointment').prefetch_related('prescription__items').order_by('-appointment__appointment_date', '-appointment__time_slot')
         appt_paginator = Paginator(appointments, 5)
         appt_page = appt_paginator.get_page(request.GET.get('appt_page'))
 
@@ -580,6 +585,7 @@ def view_patient_dynamic(request, type, hid):
             'lab_page_obj': lab_page,
             'uploaded_page_obj': upload_page,
             'appt_page_obj': appt_page,
+            'visits': visits,
             'old_doc_page_obj': old_doc_page,
         })
     

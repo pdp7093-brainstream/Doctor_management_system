@@ -112,6 +112,13 @@ def _delete_user_with_inner_member(sender, instance, **kwargs):
 
 
 class CaseFilePage(models.Model):
+    SIDE_FRONT = 'front'
+    SIDE_BACK = 'back'
+    SIDE_CHOICES = [
+        (SIDE_FRONT, 'Front'),
+        (SIDE_BACK, 'Back'),
+    ]
+
     patient = models.ForeignKey(
         'accounts.Patient', null=True, blank=True,
         on_delete=models.CASCADE,
@@ -123,6 +130,9 @@ class CaseFilePage(models.Model):
         related_name='case_file_pages',
     )
     page_number = models.PositiveIntegerField()
+    sheet_number = models.PositiveIntegerField(default=1)
+    side = models.CharField(max_length=5, choices=SIDE_CHOICES, default=SIDE_FRONT)
+    is_legacy = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -133,6 +143,8 @@ class CaseFilePage(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     last_printed_at = models.DateTimeField(null=True, blank=True)
+    printed_until_mm = models.FloatField(null=True, blank=True)
+    letterhead_printed = models.BooleanField(default=False)
 
     class Meta:
         unique_together = [('patient', 'page_number'), ('family_member', 'page_number')]
@@ -142,6 +154,12 @@ class CaseFilePage(models.Model):
             name='case_file_one_person',
         )]
         ordering = ['page_number']
+
+    @property
+    def side_label(self):
+        if self.is_legacy:
+            return f"Page {self.page_number}"
+        return f"Sheet {self.sheet_number} · {'Back' if self.side == self.SIDE_BACK else 'Front'}"
 
     def __str__(self):
         return f"Case File {self.patient_id} - Page {self.page_number}"
@@ -159,6 +177,11 @@ class CaseFileEntry(models.Model):
         related_name='case_file_entry',
     )
     added_at = models.DateTimeField(auto_now_add=True)
+    printed_at = models.DateTimeField(null=True, blank=True)
+    printed_top_mm = models.FloatField(null=True, blank=True)
+    printed_bottom_mm = models.FloatField(null=True, blank=True)
+    measured_height_mm = models.FloatField(null=True, blank=True)
+    position = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = [

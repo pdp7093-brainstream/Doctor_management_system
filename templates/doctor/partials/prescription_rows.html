@@ -60,10 +60,10 @@
     </td>
     <td class="action-cell" data-label="Action">
         <div class="action-btns">
-            {% if item.was_deducted %}
-            <span title="Stock already deducted"><button type="button" class="btn-act" disabled aria-label="Edit dose" title="Stock already deducted"><i class="bi bi-pencil"></i></button></span>
-            {% elif item.can_edit_dose %}
+            {% if item.can_edit_dose %}
             <button type="button" class="btn-act" data-bs-toggle="modal" data-bs-target="#medicineModal" data-edit-dose aria-label="Edit dose"><i class="bi bi-pencil"></i></button>
+            {% else %}
+            <span class="prescription-edit-disabled" data-bs-toggle="tooltip" title="{% if item.was_deducted %}Stock already deducted{% elif item.dose_locked %}Included in a bill; dose cannot be edited{% else %}Medicine unavailable; dose cannot be edited{% endif %}"><button type="button" class="btn-act btn-act-edit-unavailable" disabled aria-label="Edit dose unavailable" tabindex="-1"><i class="bi bi-pencil"></i></button></span>
             {% endif %}
             <button type="button" class="btn-act btn-act-delete" title="Delete" aria-label="Delete"
                 onclick="removeMedicineRow(this)">
