@@ -48,7 +48,7 @@
           <li><a href="{% if user.innermember.role == 'biller' %}/billing/{% else %}/doctor/dashboard/{% endif %}" class="btn-login">Go to Dashboard</a></li>
           {% else %}
           <li class="dropdown profile-nav">
-            <a href="#" class="profile-nav-trigger{% if request.path == '/user-profile/' or request.path == '/dashboard/' or request.resolver_match.url_name == 'resetpass' %} active{% endif %}" aria-expanded="false">
+            <a href="#" class="profile-nav-trigger{% if request.path == '/user-profile/' or request.path == '/dashboard/' or request.resolver_match.url_name == 'resetpass' %} active{% endif %}" aria-expanded="false" aria-haspopup="true">
               <div class="profile-avatar" {% if user.patient.profile_picture and user.patient.profile_picture.name != 'profile_pictures/default-avatar.png' %}style="background-color: #ffffff;"{% endif %}>
                 {% if user.patient.profile_picture and user.patient.profile_picture.name != 'profile_pictures/default-avatar.png' %}
                     <img src="{{ user.patient.profile_picture.url }}" alt="Profile" class="profile-avatar-img">
@@ -59,12 +59,13 @@
               <span class="profile-nav-name">{{ user.first_name|default:user.username }}</span>
               <i class="bi toggle-dropdown"></i>
             </a>
-            <ul>
-              <li><a href="{% url 'profile' %}" class="{% if request.path == '/user-profile/' %}active{% endif %}">Profile</a></li>
-              <li><a href="{% url 'dashboard' %}" class="{% if request.path == '/dashboard/' %}active{% endif %}">Appointments</a></li>
-              <li><a href="{% url 'resetpass' %}" class="{% if request.resolver_match.url_name == 'resetpass' %}active{% endif %}">Password</a></li>
+            <ul class="profile-nav-menu">
+              <li class="profile-menu-header"><div class="profile-menu-avatar">{% if user.patient.profile_picture and user.patient.profile_picture.name != 'profile_pictures/default-avatar.png' %}<img src="{{ user.patient.profile_picture.url }}" alt="">{% else %}{{ user.first_name|default:user.username|slice:":1"|upper }}{% endif %}</div><div class="profile-menu-identity"><strong>{{ user.get_full_name|default:user.username }}</strong><span>{{ user.email }}</span></div></li>
+              <li><a href="{% url 'profile' %}" class="{% if request.path == '/user-profile/' and request.GET.tab != 'security' %}active{% endif %}"><i class="bi bi-person-circle"></i>My Profile</a></li>
+              <li><a href="{% url 'dashboard' %}" class="{% if request.path == '/dashboard/' %}active{% endif %}"><i class="bi bi-calendar2-check"></i>My Appointments</a></li>
+              <li><a href="{% url 'profile' %}?tab=security" class="{% if request.GET.tab == 'security' %}active{% endif %}"><i class="bi bi-shield-lock"></i>Security</a></li>
               <li class="profile-nav-divider" aria-hidden="true"><hr></li>
-              <li><a href="{% url 'logout' %}" id="logoutBtn">Logout</a></li>
+              <li><a href="{% url 'logout' %}" id="logoutBtn"><i class="bi bi-box-arrow-right"></i>Logout</a></li>
             </ul>
           </li>
           {% endif %}

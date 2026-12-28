@@ -331,3 +331,34 @@ body { border-top: 0 !important; }
 }
 
   .navmenu .profile-nav-divider > hr { margin: 0 20px 5px; }
+
+/* Account menu */
+.navmenu .profile-nav > .profile-nav-menu {
+  position: absolute !important; top: calc(100% + 10px); right: 0; left: auto !important;
+  display: block !important; width: 272px; max-height: none !important; margin: 0; padding: 8px;
+  overflow: visible !important; border: 1px solid #e7eee7; border-radius: 12px;
+  background: #fff; box-shadow: 0 14px 34px rgba(20,40,26,.14);
+  opacity: 0; visibility: hidden; transform: translateY(7px) scale(.98);
+  transform-origin: top right; transition: opacity .18s ease, transform .18s ease, visibility .18s;
+  z-index: 1050;
+}
+.navmenu .profile-nav.dropdown-active > .profile-nav-menu { opacity: 1; visibility: visible; transform: translateY(0) scale(1); }
+.navmenu .profile-nav-menu .profile-menu-header { display: flex; align-items: center; gap: 11px; padding: 10px; }
+.profile-menu-avatar { display: grid; flex: 0 0 40px; width: 40px; height: 40px; place-items: center; overflow: hidden; border-radius: 50%; background: #015315; color: #fff; font-weight: 700; }
+.profile-menu-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-menu-identity { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.profile-menu-identity strong { overflow: hidden; color: #173c25; font-size: .88rem; text-overflow: ellipsis; white-space: nowrap; }
+.profile-menu-identity span { overflow: hidden; color: #7a867d; font-size: .73rem; text-overflow: ellipsis; white-space: nowrap; }
+.navmenu .profile-nav-menu li > a { display: flex !important; align-items: center; gap: 11px; margin: 2px 0; padding: 10px 11px !important; border-radius: 8px !important; color: #34493a !important; font-size: .86rem; font-weight: 500; text-decoration: none; transition: background .16s ease, color .16s ease; }
+.navmenu .profile-nav-menu li > a i { width: 17px; color: #718176; font-size: .98rem; }
+.navmenu .profile-nav-menu li > a:hover,
+.navmenu .profile-nav-menu li > a.active { background: #eaf4ea !important; color: #015315 !important; }
+.navmenu .profile-nav-menu li > a.active i,.navmenu .profile-nav-menu li > a:hover i { color: #015315; }
+.navmenu .profile-nav-menu .profile-nav-divider hr { margin: 6px 7px; border-color: #edf1ed; }
+.navmenu .profile-nav-menu #logoutBtn { color: #b3261e !important; }
+.navmenu .profile-nav-menu #logoutBtn i { color: #b3261e; }
+@media (max-width: 1199px) {
+  .navmenu .profile-nav > .profile-nav-menu { position: static !important; width: auto; margin: 5px 12px 12px; padding: 8px; transform-origin: top center; }
+  .navmenu .profile-nav.dropdown-active > .profile-nav-menu { display: block !important; }
+  .navmenu .profile-nav-menu .profile-menu-header { padding: 10px; }
+}

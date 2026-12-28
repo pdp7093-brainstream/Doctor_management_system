@@ -2509,6 +2509,12 @@ body .btn-clear::before,body .btn-clear::after{display:none !important;content:n
     .dash-hero-title { font-size: 1.6rem; }
     .dash-hero-actions { flex-wrap: wrap; }
 }
+.patient-profile-page .patient-profile-actions .btn-page-primary,
+.patient-profile-page .profile-tab-empty .btn-page-primary { background: #015315 !important; border-color: #015315 !important; color: #fff !important; }
+.patient-profile-page .patient-profile-actions .btn-page-primary:hover,
+.patient-profile-page .profile-tab-empty .btn-page-primary:hover { background: #013d10 !important; border-color: #013d10 !important; }
+.patient-profile-page .patient-profile-actions .btn-page-primary::before,
+.patient-profile-page .profile-tab-empty .btn-page-primary::before { content: ""; width: 5px; height: 5px; margin-right: 1px; border-radius: 50%; background: #FD6801; }
 @media (prefers-reduced-motion: reduce) {
     #mainContent .dash-hero,
     #mainContent .dashboard-stats .dashboard-stat-item,
