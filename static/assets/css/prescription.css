@@ -1137,3 +1137,54 @@ textarea.form-control {
     opacity: .4;
 }
 .prescription-edit-disabled { display: inline-flex; }
+
+#modalQuantityPanel .form-label { color: #294232; }
+.rx-dose-heading { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: #015315; font-weight: 700; }
+.rx-dose-unit-badge { padding: 3px 9px; border-radius: 999px; background: #e9f3e9; color: #015315; font-size: 12px; font-weight: 700; }
+.rx-quantity-summary:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; padding: 9px 12px; border: 1px solid #dce9dc; border-radius: 12px; background: #f7faf6; color: #294232; font-size: 13px; }
+.rx-quantity-change { padding: 0; border: 0; background: transparent; color: #015315; font-size: 12px; font-weight: 700; text-decoration: underline; }
+.rx-pack-missing:not([hidden]) { margin-top: 8px; padding: 8px 10px; border: 1px solid #efd5a1; border-radius: 10px; background: #fff8e8; color: #785313; font-size: 12px; }
+.rx-pack-missing a { color: #015315; font-weight: 700; }
+
+@media (max-width: 575.98px) {
+    .continue-prescription-modal .modal-dialog {
+        width: auto;
+        height: auto;
+        max-height: calc(100vh - 48px);
+        margin: 24px 12px;
+    }
+    .continue-prescription-modal .modal-content {
+        width: 100%;
+        height: auto;
+        max-height: calc(100vh - 48px);
+    }
+}
+
+.rx-quantity-underfill:not([hidden]) { display: grid; gap: 8px; margin-top: 8px; padding: 10px 12px; border: 1px solid #e7c36e; border-radius: 12px; background: #fff7e5; color: #75510c; font-size: 12px; }
+.rx-quantity-confirm { justify-self: start; padding: 5px 10px; border: 1px solid #c59024; border-radius: 9px; background: #fff; color: #684600; font-size: 12px; font-weight: 700; }
+.rx-quantity-extra { margin-top: 7px; color: #7a867d; font-size: 12px; }
+.duration-total.is-underfilled { color: #8b5d00 !important; font-weight: 700; }
+
+.rx-shortage-modal .modal-dialog { width: calc(100% - 24px); max-width: 760px; }
+.rx-shortage-modal .modal-content { overflow: hidden; border: 1px solid #dce9dc; border-radius: 18px; box-shadow: 0 20px 60px rgba(16, 43, 23, .22); }
+.rx-shortage-modal .modal-header { align-items: flex-start; gap: 16px; padding: 22px 24px 12px; border: 0; }
+.rx-shortage-modal .modal-title { color: #015315; font: 700 30px/1.1 "Cormorant Garamond", Georgia, serif; }
+.rx-shortage-kicker { display: block; margin-bottom: 5px; color: #718176; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.rx-shortage-modal .modal-body { padding: 8px 24px 20px; }
+.rx-shortage-intro { margin-bottom: 14px; color: #5b6b5e; font-size: 14px; }
+.rx-shortage-list { display: grid; gap: 10px; }
+.rx-shortage-card { display: grid; gap: 4px; padding: 13px 15px; border: 1px solid #e2ebe1; border-radius: 13px; background: #f8fbf7; color: #435347; font-size: 13px; overflow-wrap: anywhere; }
+.rx-shortage-card strong { margin-bottom: 2px; color: #173c25; font-size: 14px; }
+.rx-shortage-dose { color: #68766b; font-size: 12px; }
+.rx-shortage-modal .modal-footer { gap: 8px; padding: 14px 24px 22px; border: 0; }
+.rx-shortage-modal .modal-footer .btn { border-radius: 11px; padding: 9px 15px; font-weight: 600; }
+.rx-shortage-modal .btn-success { border-color: #015315; background: #015315; }
+.prescription-row.rx-shortage-target > td { background: #fff7e5 !important; box-shadow: inset 0 2px 0 #d9a42d, inset 0 -2px 0 #d9a42d; }
+@media (max-width: 575.98px) {
+    .rx-shortage-modal .modal-dialog { width: calc(100% - 24px); margin: 24px 12px; }
+    .rx-shortage-modal .modal-header { padding: 18px 16px 10px; }
+    .rx-shortage-modal .modal-title { font-size: 26px; }
+    .rx-shortage-modal .modal-body { padding: 6px 16px 14px; }
+    .rx-shortage-modal .modal-footer { display: grid; grid-template-columns: 1fr; padding: 12px 16px 18px; }
+    .rx-shortage-modal .modal-footer .btn { width: 100%; }
+}

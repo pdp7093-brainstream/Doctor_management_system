@@ -89,6 +89,11 @@ class InventoryForm(forms.ModelForm):
         self.fields["unit"].choices = containers
         self.fields["unit"].required = False
         self.fields["pack_unit"].choices = [("", "Unit"), *units]
+        if self.instance.pk:
+            for name in ("pack_size", "stock", "low_stock_alert", "cost_price", "selling_price"):
+                value = getattr(self.instance, name)
+                if value is not None:
+                    self.initial[name] = doses.number(value)
         if not self.instance.pk:
             self.initial.update(unit="bottle", selling_price=None)
         for field, example in {"stock": "20", "low_stock_alert": "10", "pack_size": "200",

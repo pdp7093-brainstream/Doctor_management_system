@@ -3301,3 +3301,31 @@ body .btn-clear::before,body .btn-clear::after{display:none !important;content:n
     #appointmentDetailDialog .ad-panel { border-radius: 0 !important; }
     #appointmentDetailDialog .ad-footer .btn { padding: 8px 10px !important; }
 }
+
+/* Shared stacking order: sticky page controls stay below the staff header. */
+:root {
+    --z-sticky-content: 1000;
+    --z-topbar: 1100;
+    --z-dropdown: 1200;
+    --z-modal-backdrop: 1300;
+    --z-modal: 1400;
+    --z-toast: 1500;
+}
+.navbar-custom { z-index: var(--z-topbar); }
+.navbar-custom .dropdown-menu { z-index: var(--z-dropdown); }
+
+/* Keep every panel modal centered and scrollable above the full app shell. */
+.modal-backdrop { z-index: var(--z-modal-backdrop) !important; }
+.modal { z-index: var(--z-modal) !important; }
+.modal .modal-dialog {
+    max-height: calc(100vh - 48px);
+    margin: 24px auto;
+}
+.modal .modal-dialog-centered { min-height: calc(100% - 48px); }
+.modal .modal-content {
+    display: flex;
+    max-height: calc(100vh - 48px);
+    flex-direction: column;
+}
+.modal .modal-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#toastContainer, .toast-container-custom { z-index: var(--z-toast) !important; }

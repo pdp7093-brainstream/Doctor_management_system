@@ -1,6 +1,8 @@
 """Dose quantities and conversions in the clinic's specified units."""
 import re
 from decimal import Decimal, ROUND_CEILING
+from django.urls import reverse
+from doctor.hashid import encode_id
 
 PACK_UNITS = ('tab', 'cap', 'ml', 'g', 'drop')
 UNITS = ('tab', 'cap', 'tsp', 'ml', 'g', 'mg', 'ratti', 'masha', 'drop', 'apply')
@@ -106,6 +108,9 @@ def dose_config(variant):
         'steps': [number(amount(s)) for s in kind.quick_steps.split(',') if s] if kind else [],
         'size': number(variant.pack_size) if variant.pack_size else '',
         'pack': variant.pack_unit,
+        'pack_name': variant.pack_name,
+        'pack_plural': variant.pack_plural,
+        'edit_url': reverse('medicine:edit_medicine', args=[encode_id(variant.medicine_id)]),
         'manual': bool(kind and kind.manual_quantity),
         'factors': {u: number(f) for u, (base, f) in BASE.items() if base == variant.pack_unit},
     }

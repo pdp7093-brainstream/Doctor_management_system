@@ -133,6 +133,8 @@ const manualQty = document.getElementById('modal_manual');
 const slots = ['morning', 'afternoon', 'evening', 'night'];
 const doseFields = slots.map(name => document.getElementById('modal_' + name));
 let editingRow = null;
+let underfillConfirmed = false;
+let pendingUnderfillClose = true;
 
 const doseFormat = JSON.parse(document.getElementById('doseFormat').textContent);
 
@@ -180,6 +182,13 @@ function renderDoseSummary(row) {
 function scaled(value) {
     const [whole, part = ''] = String(value).split('.');
     return BigInt(whole + part.padEnd(6, '0'));
+}
+
+function formatScaledAmount(value) {
+    const raw = value.toString().padStart(7, '0');
+    const whole = raw.slice(0, -6);
+    const fraction = raw.slice(-6).replace(/0+$/, '');
+    return fraction ? whole + '.' + fraction : whole;
 }
 
 const mixEditor = document.getElementById('mixEditor');
@@ -270,7 +279,7 @@ function setMixMode(active) {
     const modal = document.getElementById('medicineModal');
     modal.querySelector('.modal-title').textContent = active ? 'Create Mix' : 'Add Medicine';
     mixEditor.hidden = !active;
-    for (const node of [modal.querySelector('.search-box'), medicineResults, packCount.parentElement]) {
+    for (const node of [modal.querySelector('.search-box'), medicineResults, document.getElementById('modalQuantityPanel')]) {
         node.classList.toggle('d-none', active);
     }
 }
@@ -289,25 +298,91 @@ function refreshPacks() {
     if (!cfg) return;
     const external = doseUnit.value === 'apply';
     const factor = cfg.factors[doseUnit.value];
-    const automatic = Boolean(!external && !cfg.manual && factor && cfg.size);
+    const automatic = Boolean(!external && factor && cfg.size);
     const days = document.getElementById('modal_days').value;
+    const summary = document.getElementById('quantitySummary');
+    const manualWrap = document.getElementById('quantityManualWrap');
+    const missingNote = document.getElementById('quantityMissingNote');
+    const change = document.getElementById('quantityChange');
+    const unitBadge = document.getElementById('modalDoseUnitBadge');
+    const unitControl = document.getElementById('doseUnitControl');
+    const singleUnit = cfg.units.length === 1;
+    unitControl.hidden = singleUnit;
+    unitBadge.hidden = !singleUnit;
+    unitBadge.textContent = singleUnit ? doseUnit.value : '';
+    const missingPackSize = !cfg.size;
+    missingNote.hidden = !missingPackSize;
+    document.getElementById('packSizeEditLink').href = cfg.edit_url || '#';
     doseFields.forEach(input => {
         input.closest('.col-md-3').hidden = external;
     });
     manualQty.disabled = !automatic;
     packCount.readOnly = automatic && !manualQty.checked;
+    summary.hidden = !packCount.readOnly;
+    manualWrap.hidden = packCount.readOnly;
+    change.hidden = !automatic || manualQty.checked;
     if (packCount.readOnly) {
         packCount.value = '';
         if (doseFields.every(input => validDose(input.value)) && /^\d+$/.test(days)) {
             const total = doseFields.reduce((sum, input) => sum + scaled(input.value), 0n);
             const denominator = scaled(cfg.size) * 1000000n;
             const numerator = total * BigInt(days) * scaled(factor);
-            if (numerator) packCount.value = String((numerator + denominator - 1n) / denominator);
+            if (numerator) {
+                packCount.value = String((numerator + denominator - 1n) / denominator);
+                const totalPackUnits = total * BigInt(days) * scaled(factor) / 1000000n;
+                const amount = formatScaledAmount(totalPackUnits);
+                const packCountText = packCount.value + ' ' + (packCount.value === '1' ? cfg.pack_name : cfg.pack_plural);
+                document.getElementById('quantitySummaryText').textContent =
+                    `${amount} ${cfg.pack} total → ${packCountText} (${cfg.size} ${cfg.pack} each)`;
+            } else {
+                document.getElementById('quantitySummaryText').textContent = 'Enter a dose and duration to calculate quantity';
+            }
         }
     }
-    const pack = cfg.size ? ' · ' + cfg.size + ' ' + cfg.pack + ' per pack' : ' · Pack size missing';
-    document.getElementById('quantityHint').textContent =
-        (packCount.readOnly ? 'Calculated' : 'Enter whole packs') + pack;
+    updateQuantityFeedback(cfg);
+}
+
+function getPackRequirement(cfg = doseConfigs[selectedVariantId]) {
+    if (!cfg?.size || doseUnit.value === 'apply' || !cfg.factors[doseUnit.value]) return null;
+    const days = document.getElementById('modal_days').value;
+    if (!/^\d+$/.test(days) || !doseFields.every(input => validDose(input.value))) return null;
+    const total = doseFields.reduce((sum, input) => sum + scaled(input.value), 0n);
+    const factor = scaled(cfg.factors[doseUnit.value]);
+    const denominator = scaled(cfg.size) * 1000000n;
+    const numerator = total * BigInt(days) * factor;
+    if (!numerator) return null;
+    return {
+        packs: (numerator + denominator - 1n) / denominator,
+        units: total * BigInt(days) * factor / 1000000n,
+        unit: cfg.pack,
+    };
+}
+
+function updateQuantityFeedback(cfg = doseConfigs[selectedVariantId]) {
+    const warning = document.getElementById('quantityUnderfillWarning');
+    const extra = document.getElementById('quantityExtraNote');
+    warning.hidden = true;
+    extra.hidden = true;
+    underfillConfirmed = false;
+    if (!cfg || packCount.readOnly || !/^\d+$/.test(packCount.value) || Number(packCount.value) < 1) return;
+    const requirement = getPackRequirement(cfg);
+    if (!requirement) return;
+    const entered = BigInt(packCount.value);
+    const needed = requirement.packs;
+    const enteredUnits = entered * scaled(cfg.size);
+    const amount = formatScaledAmount(requirement.units);
+    const givenAmount = formatScaledAmount(enteredUnits);
+    const neededText = `${needed} ${needed === 1n ? cfg.pack_name : cfg.pack_plural}`;
+    const enteredText = `${entered} ${entered === 1n ? cfg.pack_name : cfg.pack_plural}`;
+    if (entered < needed) {
+        warning.hidden = false;
+        document.getElementById('quantityUnderfillText').textContent =
+            `Needs ${amount} ${cfg.pack} = ${neededText}. You are giving ${enteredText} (${givenAmount} ${cfg.pack}).`;
+        document.getElementById('confirmUnderfill').textContent = `Give ${enteredText} anyway`;
+    } else if (entered > needed) {
+        extra.hidden = false;
+        extra.textContent = `Needs ${neededText}; ${enteredText} entered.`;
+    }
 }
 
 function validDose(value) {
@@ -320,6 +395,9 @@ function configureDose() {
     doseUnit.value = cfg.default || '';
     packCount.value = '';
     manualQty.checked = false;
+    underfillConfirmed = false;
+    document.getElementById('quantityUnderfillWarning').hidden = true;
+    document.getElementById('quantityExtraNote').hidden = true;
     doseFields.forEach(input => {
         const chips = input.closest('.col-md-3').querySelector('.dose-steps');
         chips.replaceChildren(...cfg.steps.map(step => {
@@ -342,7 +420,17 @@ doseUnit.addEventListener('change', () => {
     manualQty.checked = false;
     refreshPacks();
 });
+document.getElementById('quantityChange').addEventListener('click', () => {
+    manualQty.checked = true;
+    refreshPacks();
+    packCount.focus();
+});
 manualQty.addEventListener('change', refreshPacks);
+packCount.addEventListener('input', () => updateQuantityFeedback());
+document.getElementById('confirmUnderfill').addEventListener('click', () => {
+    underfillConfirmed = true;
+    saveMedicine(pendingUnderfillClose);
+});
 [...doseFields, document.getElementById('modal_days')].forEach(input =>
     input.addEventListener('input', refreshPacks)
 );
@@ -505,6 +593,10 @@ function resetModalForm() {
     packCount.value = '';
     packCount.readOnly = false;
     manualQty.checked = false;
+    underfillConfirmed = false;
+    pendingUnderfillClose = true;
+    document.getElementById('quantityUnderfillWarning').hidden = true;
+    document.getElementById('quantityExtraNote').hidden = true;
     document.getElementById('quantityHint').textContent = '';
     doseFields.forEach(input => {
         input.closest('.col-md-3').hidden = false;
@@ -622,11 +714,152 @@ function escapeAttr(value) {
 }
 
 let savingRow = false;
+let confirmedShortageSubmit = false;
+let pendingSubmitter = null;
+let shortageModalAction = '';
+let pendingShortageRows = [];
 document.getElementById('visitForm').addEventListener('submit', event => {
     if (savingRow) {
         event.preventDefault();
         showToast('Wait for the prescription row to save.', 'warning');
+        return;
     }
+    if (confirmedShortageSubmit) {
+        confirmedShortageSubmit = false;
+        return;
+    }
+    const shortages = getPrescriptionShortages();
+    if (!shortages.length) return;
+    event.preventDefault();
+    pendingSubmitter = event.submitter;
+    pendingShortageRows = shortages;
+    renderShortageConfirm(shortages);
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('shortageConfirmModal')).show();
+});
+
+function rowValues(row) {
+    const read = name => row.querySelector(`[name="${name}"]`)?.value || '';
+    const slots = ['morning', 'afternoon', 'evening', 'night'].map(read);
+    const days = read('days');
+    return {read, slots, days, unit: read('dose_unit')};
+}
+
+function getPrescriptionShortages() {
+    const shortages = [];
+    document.querySelectorAll('#medicineList > .prescription-row').forEach(row => {
+        const {read, slots, days, unit} = rowValues(row);
+        const variantId = read('variant_id[]');
+        const dose = `${slots.map(doseText).join('–')} × ${days} days`;
+        const title = row.querySelector('.medicine-title')?.textContent.trim() || 'Medicine';
+        const strength = row.querySelector('.medicine-strength')?.textContent.trim();
+        if (variantId === 'mix') {
+            const shortage = getMixShortage(row, read, slots, days, unit);
+            if (shortage) shortages.push({row, title, strength: '', dose, ...shortage});
+            return;
+        }
+        const cfg = doseConfigs[variantId];
+        const requirement = packRequirementFor(slots, unit, days, cfg);
+        const override = read('quantity');
+        if (!requirement || !override) return;
+        const given = BigInt(override);
+        if (given >= requirement.packs) return;
+        const neededText = `${formatScaledAmount(requirement.units)} ${requirement.unit} = ${requirement.packs} ${requirement.packs === 1n ? cfg.pack_name : cfg.pack_plural}`;
+        const givenText = `${given} ${given === 1n ? cfg.pack_name : cfg.pack_plural} (${formatScaledAmount(given * scaled(cfg.size))} ${cfg.pack})`;
+        shortages.push({row, title, strength, dose, needed: `Needed: ${neededText}`, giving: `Giving: ${givenText}`});
+    });
+    return shortages;
+}
+
+function packRequirementFor(slots, unit, days, cfg) {
+    if (!cfg?.size || !cfg.factors?.[unit] || !/^\d+$/.test(days)
+        || !slots.every(validDose)) return null;
+    const total = slots.reduce((sum, value) => sum + scaled(value), 0n);
+    const factor = scaled(cfg.factors[unit]);
+    const denominator = scaled(cfg.size) * 1000000n;
+    const numerator = total * BigInt(days) * factor;
+    if (!numerator) return null;
+    return {
+        packs: (numerator + denominator - 1n) / denominator,
+        units: total * BigInt(days) * factor / 1000000n,
+        unit: cfg.pack,
+    };
+}
+
+function getMixShortage(row, read, slots, days, unit) {
+    const conversions = {
+        g: ['g', '1'], mg: ['g', '0.001'], ratti: ['g', '0.1215'], masha: ['g', '0.972'],
+        ml: ['ml', '1'], tsp: ['ml', '5'],
+    };
+    const doseConversion = conversions[unit];
+    if (!doseConversion || !/^\d+$/.test(days) || !slots.every(validDose)) return null;
+    let batch = 0n;
+    let parts;
+    try { parts = JSON.parse(read('mix[]')).parts || []; } catch { return null; }
+    for (const part of parts) {
+        const ingredient = mixCatalog.find(item => item.id === Number(part.id));
+        const conversion = conversions[ingredient?.unit];
+        if (conversion?.[0] === doseConversion[0]) {
+            batch += scaled(part.quantity) * scaled(conversion[1]) / 1000000n;
+        }
+    }
+    if (!batch) return null;
+    const total = slots.reduce((sum, value) => sum + scaled(value), 0n);
+    const needed = total * BigInt(days) * scaled(doseConversion[1]) / 1000000n;
+    if (needed <= batch) return null;
+    const batches = (needed + batch - 1n) / batch;
+    return {
+        needed: `Batch: ${formatScaledAmount(batch)} ${doseConversion[0]} · Needed: ${formatScaledAmount(needed)} ${doseConversion[0]} = ${batches} batches`,
+        giving: `Giving: 1 batch (${formatScaledAmount(batch)} ${doseConversion[0]})`,
+    };
+}
+
+function renderShortageConfirm(shortages) {
+    const list = document.getElementById('shortageConfirmList');
+    list.replaceChildren(...shortages.map(item => {
+        const card = document.createElement('article');
+        card.className = 'rx-shortage-card';
+        const heading = document.createElement('strong');
+        heading.textContent = [item.title, item.strength].filter(Boolean).join(' · ');
+        const dose = document.createElement('div');
+        dose.className = 'rx-shortage-dose';
+        dose.textContent = item.dose;
+        const needed = document.createElement('div');
+        needed.textContent = item.needed;
+        const giving = document.createElement('div');
+        giving.textContent = item.giving;
+        card.append(heading, dose, needed, giving);
+        return card;
+    }));
+}
+
+const shortageConfirmModal = document.getElementById('shortageConfirmModal');
+shortageConfirmModal.addEventListener('hidden.bs.modal', () => {
+    if (shortageModalAction === 'confirm') {
+        confirmedShortageSubmit = true;
+        if (pendingSubmitter) document.getElementById('visitForm').requestSubmit(pendingSubmitter);
+        else document.getElementById('visitForm').requestSubmit();
+        confirmedShortageSubmit = false;
+    } else if (shortageModalAction === 'back') {
+        const row = pendingShortageRows[0]?.row;
+        if (row) {
+            const rowIndex = getMedicineRows().indexOf(row);
+            if (rowIndex >= 0) showPage(Math.floor(rowIndex / rowsPerPage) + 1);
+            row.classList.add('rx-shortage-target');
+            row.scrollIntoView({behavior: 'smooth', block: 'center'});
+            row.setAttribute('tabindex', '-1');
+            row.focus({preventScroll: true});
+            setTimeout(() => row.classList.remove('rx-shortage-target'), 2600);
+        }
+    }
+    shortageModalAction = '';
+});
+document.getElementById('shortageGoBack').addEventListener('click', () => {
+    shortageModalAction = 'back';
+    bootstrap.Modal.getInstance(shortageConfirmModal).hide();
+});
+document.getElementById('shortageConfirmSave').addEventListener('click', () => {
+    shortageModalAction = 'confirm';
+    bootstrap.Modal.getInstance(shortageConfirmModal).hide();
 });
 document.getElementById('medicineModal').addEventListener('hide.bs.modal', event => {
     if (savingRow) event.preventDefault();
@@ -884,13 +1117,29 @@ async function saveMedicine(close) {
     if (!validateMedicineForm()) {
         return;
     }
+    if (!mix) {
+        const requirement = getPackRequirement();
+        const entered = /^\d+$/.test(packCount.value) ? BigInt(packCount.value) : null;
+        if (requirement && entered !== null && entered < requirement.packs) {
+            pendingUnderfillClose = close;
+            document.getElementById('quantityUnderfillWarning').hidden = false;
+            if (!underfillConfirmed) return;
+        } else {
+            underfillConfirmed = false;
+        }
+    }
 
     const days = document.getElementById('modal_days').value;
     const unit = doseUnit.value;
     const [m, a, e, n] = doseFields.map(input => unit === 'apply' ? '0' : String(Number(input.value)));
     const quantity = packCount.value;
     const cfg = doseConfigs[selectedVariantId];
-    const qtyText = mix ? mix.weight : cfg.size ? (cfg.size === '1' ? quantity + ' ' + cfg.pack : quantity + ' × ' + cfg.size + ' ' + cfg.pack) : quantity;
+    const qtyText = mix ? mix.weight : quantity + ' ' + (quantity === '1' ? cfg.pack_name : cfg.pack_plural);
+    const packRequirement = mix ? null : getPackRequirement(cfg);
+    const isUnderfilled = Boolean(packRequirement && BigInt(quantity) < packRequirement.packs);
+    const rowQtyText = isUnderfilled
+        ? `${quantity} ${quantity === '1' ? cfg.pack_name : cfg.pack_plural} · needs ${packRequirement.packs}`
+        : qtyText;
     const meal = document.getElementById('modal_meal').value;
     const anupana = document.getElementById('modal_anupana').value.trim();
     const medicineNotes = document.getElementById('modal_medicine_notes').value.trim();
@@ -925,7 +1174,7 @@ async function saveMedicine(close) {
                         <input type="hidden" name="meal" value="${meal}">
                         <input type="hidden" name="anupana" value="${escapeAttr(anupana)}">
                     </td>
-                    <td class="duration-cell" data-label="Duration"><div>${days} ${Number(days) === 1 ? 'day' : 'days'}</div><div class="duration-total">${escapeHtml(qtyText)}${mix ? ' · ₹' + mix.price : ''}</div><input type="hidden" name="days" value="${days}"></td>
+                    <td class="duration-cell" data-label="Duration"><div>${days} ${Number(days) === 1 ? 'day' : 'days'}</div><div class="duration-total${isUnderfilled ? ' is-underfilled' : ''}">${escapeHtml(rowQtyText)}${mix ? ' · ₹' + mix.price : ''}</div><input type="hidden" name="days" value="${days}"></td>
                     <td class="stock-cell" data-label="Stock">
                         <label class="toggle-switch" title="Deduct stock">
                             <input 

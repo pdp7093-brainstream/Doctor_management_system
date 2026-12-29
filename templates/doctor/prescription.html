@@ -318,6 +318,27 @@
         </form>
     </div>
     </style>
+    <div class="modal fade rx-shortage-modal" id="shortageConfirmModal" tabindex="-1" aria-labelledby="shortageConfirmTitle" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <span class="rx-shortage-kicker">Prescription check</span>
+                        <h2 class="modal-title" id="shortageConfirmTitle">Less medicine than prescribed</h2>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="rx-shortage-intro">Some items provide less medicine than the dose requires.</p>
+                    <div id="shortageConfirmList" class="rx-shortage-list"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-success" id="shortageGoBack">Go back and fix</button>
+                    <button type="button" class="btn btn-success" id="shortageConfirmSave">Confirm and save</button>
+                </div>
+            </div>
+        </div>
+    </div>
     {% if has_earlier_items %}
     <div class="modal fade continue-prescription-modal" id="continueModal" tabindex="-1" aria-labelledby="continueTitle" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -461,19 +482,35 @@
                             onclick="clearSelectedMedicine()"></button>
                     </div>
 
-                    <div class="row g-2 mb-3">
-                        <label class="col-5 form-label fw-bold small">Dose unit
+                    <div class="row g-3 mb-3" id="modalQuantityPanel">
+                        <div class="col-md-5" id="doseUnitControl">
+                            <label class="form-label fw-bold small" for="modal_dose_unit">Dose unit</label>
                             <select id="modal_dose_unit" class="form-select"></select>
-                        </label>
-                        <div class="col-7">
-                            <label class="form-label fw-bold small" for="modal_quantity">Qty (packs)</label>
-                            <input type="number" id="modal_quantity" min="1" step="1" max="2147483647" class="form-control" placeholder="Enter quantity">
-                            <label class="small"><input class="form-check-input" type="checkbox" id="modal_manual"> Override quantity</label>
-                            <small class="d-block text-muted" id="quantityHint"></small>
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label fw-bold small">Quantity</label>
+                            <div id="quantitySummary" class="rx-quantity-summary" hidden>
+                                <span id="quantitySummaryText"></span>
+                                <button type="button" class="rx-quantity-change" id="quantityChange">Change</button>
+                            </div>
+                            <div id="quantityManualWrap" hidden>
+                                <input type="number" id="modal_quantity" min="1" step="1" max="2147483647" class="form-control" placeholder="Enter pack quantity">
+                            </div>
+                            <input type="checkbox" id="modal_manual" hidden>
+                            <div id="quantityMissingNote" class="rx-pack-missing" hidden>
+                                Pack size not set – qty can't be calculated · <a id="packSizeEditLink" target="_blank" rel="noopener">Set pack size</a>
+                            </div>
+                            <div id="quantityUnderfillWarning" class="rx-quantity-underfill" hidden>
+                                <span id="quantityUnderfillText"></span>
+                                <button type="button" class="rx-quantity-confirm" id="confirmUnderfill">Give 1 pack anyway</button>
+                            </div>
+                            <small id="quantityExtraNote" class="rx-quantity-extra" hidden></small>
+                            <small class="d-block text-muted" id="quantityHint" hidden></small>
                         </div>
                     </div>
                     <!-- Dosage Grid -->
                     <div class="dosage-container p-3 bg-light rounded-4">
+                        <div class="rx-dose-heading">Dose schedule <span id="modalDoseUnitBadge" class="rx-dose-unit-badge" hidden></span></div>
                         <div class="row g-3">
                             <div class="col-md-3">
                                 <label class="form-label small fw-bold text-muted">Morning</label>
@@ -570,7 +607,7 @@
 
     <!-- ===== STYLES ===== -->
 
-    <link rel="stylesheet" href="{% static 'assets/css/prescription.css' %}?v=15">
+    <link rel="stylesheet" href="{% static 'assets/css/prescription.css' %}?v=20">
 
 
     <!-- ===== Toast Notification Container ===== -->
@@ -583,7 +620,7 @@
     {{ dose_format|json_script:"doseFormat" }}
     {{ dose_configs|json_script:"doseConfigs" }}
     <script src="{% static 'assets/js/therapy-schedule.js' %}?v=2"></script>
-    <script src="{% static 'assets/js/prescription.js' %}?v=21"></script>
+    <script src="{% static 'assets/js/prescription.js' %}?v=25"></script>
     {% if submitted_form_data %}
     {{ submitted_form_data|json_script:"prescriptionSubmittedFormData" }}
     <script>

@@ -116,3 +116,6 @@
     #paymentForm .payment-toggles { grid-template-columns: minmax(0,1fr); }
     #settingsSaveBar [role=status] { width: 100%; }
 }
+
+#settingsTabs { z-index: var(--z-sticky-content); }
+#settingsSaveBar { z-index: var(--z-sticky-content); }

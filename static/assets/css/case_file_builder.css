@@ -122,7 +122,7 @@
 .cf-actual .cf-a4-scale-box { width: 210mm !important; height: 297mm !important; }
 .cf-actual .cf-a4-sheet { transform: none !important; }
 .cf-save-bar {
-    position: sticky; bottom: 0; z-index: 5; background: white;
+    position: sticky; bottom: 0; z-index: var(--z-sticky-content); background: white;
     box-shadow: 0 -4px 16px #1239180d; padding: 12px 16px; border-top: 1px solid var(--cf-line);
     border-radius: 0 0 14px 14px; color: var(--cf-muted); font-size: 13px;
 }
@@ -225,7 +225,7 @@
 #cfArrangeDialog::backdrop { background: rgb(15 35 22 / 40%); }
 #cfArrangeDialog h2 { font-weight: 600; font-size: 20px; }
 #cfArrangeDialog p { font-size: 14px; margin: 14px 0 22px; }
-#cfArrangeResult { max-width: calc(100vw - 32px); z-index: 1090; background: white; border-left: 4px solid var(--primary-color); }
+#cfArrangeResult { max-width: calc(100vw - 32px); z-index: var(--z-toast); background: white; border-left: 4px solid var(--primary-color); }
 @media (max-width: 400px) {
     .cf-history .cf-visit-title, .cf-history .cf-visit-meta, .cf-history .cf-dx { font-size: 11px; }
     .case-files-builder-page .cf-visit-list { padding-inline: 5px; }

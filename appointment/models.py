@@ -392,7 +392,29 @@ class PrescriptionItem(models.Model):
     def quantity_display(self):
         if not self.medicine_variant_id and hasattr(self, "mix"):
             return self.mix.weight
-        return doses.quantity_label(self.quantity, self.pack_size, self.pack_unit)
+        if self.quantity is None:
+            return '—'
+        variant = self.medicine_variant
+        pack_name = variant.pack_name if variant else 'pack'
+        pack_plural = variant.pack_plural if variant else 'packs'
+        shown = f'{self.quantity} {pack_name if self.quantity == 1 else pack_plural}'
+        required = self.quantity_required
+        if self.quantity_override and required and self.quantity < required:
+            return f'{shown} · needs {required}'
+        return shown
+
+    @property
+    def quantity_required(self):
+        if not self.medicine_variant_id or not self.pack_size or not self.pack_unit:
+            return None
+        return doses.pack_quantity(
+            self.dose_parts, self.days, self.dose_unit, self.pack_size, self.pack_unit
+        )
+
+    @property
+    def quantity_underfilled(self):
+        required = self.quantity_required
+        return bool(self.quantity_override and required and self.quantity < required)
 
     @property
     def dose_locked(self):
@@ -414,7 +436,6 @@ class PrescriptionItem(models.Model):
         else:
             self.quantity = doses.pack_quantity(
                 self.dose_parts, self.days, self.dose_unit, self.pack_size, self.pack_unit,
-                manual=bool(kind and kind.manual_quantity),
             )
         if self.quantity is None and not require_quantity:
             return

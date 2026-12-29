@@ -39,7 +39,7 @@
         <input type="hidden" name="anupana" value="{{ item.anupana }}">
     </td>
     <td class="duration-cell" data-label="Duration">
-        <div>{{ item.days }} day{{ item.days|pluralize }}</div><div class="duration-total">{{ item.quantity_display }}{% if item.mix %} · ₹{{ item.mix.price|floatformat:"-2u" }}{% endif %}</div>
+        <div>{{ item.days }} day{{ item.days|pluralize }}</div><div class="duration-total{% if item.quantity_underfilled %} is-underfilled{% endif %}">{{ item.quantity_display }}{% if item.mix %} · ₹{{ item.mix.price|floatformat:"-2u" }}{% endif %}</div>
         <input type="hidden" name="days" value="{{ item.days }}">
     </td>
 
