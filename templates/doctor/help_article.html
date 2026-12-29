@@ -1,0 +1,54 @@
+{% extends "doctor/main.html" %}
+{% load static %}
+
+{% block title %}{{ topic.title }} — Help Center{% endblock %}
+{% block page_title %}Help Center{% endblock %}
+
+{% block content %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>.help-article-wrap{line-height:1.65}</style>
+<main class="main-content" id="mainContent">
+    <div class="container-fluid py-4 help-article-wrap">
+        <div class="help-article-nav">
+            <a href="{% url 'doctor:help_center' %}" class="help-back-link">
+                <i class="bi bi-arrow-left me-1"></i> Back to Help Center
+            </a>
+        </div>
+
+        <div class="help-article-layout">
+            {% include 'doctor/partials/help_language_switch.html' %}
+            {% if help_lang_missing %}<small class="help-language-note">Is bhasha mein abhi nahi hai</small>{% endif %}
+            <article class="help-article-card {% if help_language == 'hi' %}help-lang-hi{% elif help_language == 'gu' %}help-lang-gu{% endif %}">
+                <header class="help-article-header">
+                    <span class="help-area-pill">{{ topic.get_area_display }}</span>
+                    <h2 class="help-article-title">{{ topic.title }}</h2>
+                    {% if topic.summary %}
+                    <p class="help-article-summary">{{ topic.summary }}</p>
+                    {% endif %}
+                </header>
+                <div class="help-rich-body help-rich-body-article">
+                    {{ topic.render_body|safe }}
+                </div>
+            </article>
+
+            {% if related_topics %}
+            <aside class="help-related-card">
+                <h3 class="help-related-title">More in {{ topic.get_area_display }}</h3>
+                <ul class="help-related-list">
+                    {% for item in related_topics %}
+                    <li>
+                        <a href="{% url 'doctor:help_article' item.key %}">
+                            <span>{{ item.title }}</span>
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </a>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </aside>
+            {% endif %}
+        </div>
+    </div>
+</main>
+{% endblock %}

@@ -3,28 +3,69 @@
 {% block page_title %}Edit Therapy{% endblock %}
 {% load static %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'assets/css/therapy-form.css' %}?v=1">
+<link rel="stylesheet" href="{% static 'assets/css/therapy-form.css' %}?v=2">
 {% endblock %}
 {% block content %}
 <main class="main-content" id="mainContent">
-    <div class="dc-form-shell">
-        <div class="page-head">
-            <div><h2 class="page-title">Edit Therapy</h2><p class="page-subtitle">Update therapy details and availability.</p></div>
-            <a href="{% url 'doctor:therapy:therapy_list' %}" class="btn-page btn-page-outline"><i class="bi bi-arrow-left"></i> Therapies</a>
+    <div class="therapy-edit-shell">
+        <div class="therapy-top-bar">
+            <a href="{% url 'doctor:therapy:therapy_list' %}" class="therapy-back-link">
+                <i class="bi bi-arrow-left"></i> Therapies
+            </a>
         </div>
-        {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags|default:'info' }} py-2">{{ message }}</div>{% endfor %}{% endif %}
-        <div class="dc-card">
-            <form method="post" class="therapy-form">
-                {% csrf_token %}
-                <div class="dc-card-body">
+        {% if messages %}
+            {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }} py-2">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+
+        <form method="post" class="therapy-form therapy-edit-form" id="therapyEditForm">
+            {% csrf_token %}
+            <div class="therapy-edit-layout">
+                <div class="therapy-edit-main">
                     {% include "therapy/_defaults.html" with prefix="therapy" %}
                 </div>
-                <div class="dc-form-footer"><a href="{% url 'doctor:therapy:therapy_list' %}" class="btn-ghost">Cancel</a><button type="submit" class="btn btn-primary">Save Changes</button></div>
-            </form>
-        </div>
+
+                <aside class="therapy-edit-aside">
+                    <div class="therapy-preview-card" id="therapyPreviewCard">
+                        <div class="therapy-preview-head">
+                            <span class="therapy-preview-eyebrow">Live Preview</span>
+                            <span class="therapy-preview-badge {% if not therapy or therapy.is_active %}is-active{% else %}is-hidden{% endif %}" id="previewTherapyBadge">
+                                {% if not therapy or therapy.is_active %}Active{% else %}Hidden{% endif %}
+                            </span>
+                        </div>
+                        <h3 class="therapy-preview-name" id="previewTherapyName">{{ therapy.name|default:"Therapy Name" }}</h3>
+                        <p class="therapy-preview-desc" id="previewTherapyDesc">{{ therapy.description|default:"Short note for staff will appear here." }}</p>
+                        <div class="therapy-preview-meta">
+                            <div class="therapy-preview-chip">
+                                <i class="bi bi-clock" aria-hidden="true"></i>
+                                <span id="previewTherapyDuration">{% if therapy %}{{ therapy.duration_minutes }}{% else %}45{% endif %} min</span>
+                            </div>
+                            <div class="therapy-preview-chip therapy-preview-price">
+                                <i class="bi bi-currency-rupee" aria-hidden="true"></i>
+                                <span id="previewTherapyPrice">₹0 / session</span>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+            </div>
+
+            <div class="therapy-sticky-bar">
+                <div class="therapy-sticky-status">
+                    <span class="therapy-dirty-badge" id="therapyDirtyBadge" hidden>
+                        <span class="therapy-dirty-dot" aria-hidden="true"></span>
+                        Unsaved changes
+                    </span>
+                </div>
+                <div class="therapy-sticky-actions">
+                    <a href="{% url 'doctor:therapy:therapy_list' %}" class="btn-page btn-page-outline">Cancel</a>
+                    <button type="submit" class="btn-page btn-page-primary">Save Changes</button>
+                </div>
+            </div>
+        </form>
     </div>
 </main>
 {% endblock %}
 {% block page_scripts %}
-<script src="{% static 'assets/js/therapy-defaults.js' %}?v=3" defer></script>
+<script src="{% static 'assets/js/therapy-defaults.js' %}?v=4" defer></script>
 {% endblock %}

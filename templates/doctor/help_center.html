@@ -1,0 +1,127 @@
+{% extends "doctor/main.html" %}
+{% load static %}
+
+{% block title %}Help Center — Hitshree Ayurveda{% endblock %}
+{% block page_title %}Help Center{% endblock %}
+
+{% block content %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>.help-center-wrap,.help-drawer-body{line-height:1.65}.help-lang-hi{font-family:'Noto Sans Devanagari',Roboto,sans-serif}.help-lang-gu{font-family:'Noto Sans Gujarati',Roboto,sans-serif}.help-language-switch{display:flex;gap:2px;margin:0 0 12px;padding:3px;border-radius:999px;background:#f1f4f1;width:max-content;max-width:100%}.help-language-switch button{border:0;background:transparent;border-radius:999px;padding:6px 10px;color:#015315;font-size:.8rem}.help-language-switch button.active{background:#015315;color:#fff}.help-language-note{display:block;margin:0 0 10px;color:#666}</style>
+<main class="main-content" id="mainContent">
+    <div class="container-fluid py-4 help-center-wrap">
+        {% include 'doctor/partials/help_language_switch.html' %}
+        {% if help_lang_missing %}<small class="help-language-note">Is bhasha mein abhi nahi hai</small>{% endif %}
+        <section class="help-hero-card">
+            <div class="help-hero-copy">
+                <span class="help-hero-eyebrow"><i class="bi bi-book me-1"></i> Staff Guide</span>
+                <h2 class="help-hero-title">How can we help today?</h2>
+                <p class="help-hero-subtitle">Clear, step-by-step guides tailored to your role at Hitshree Ayurveda.</p>
+            </div>
+            <form method="get" action="{% url 'doctor:help_center' %}" class="help-search-form" id="helpSearchForm">
+                <div class="help-search-box">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search"
+                           name="q"
+                           id="helpSearchInput"
+                           value="{{ query }}"
+                           class="form-control help-search-input"
+                           placeholder="Search guides, steps, or keywords..."
+                           autocomplete="off">
+                    {% if query %}
+                    <a href="{% url 'doctor:help_center' %}" class="help-search-clear" title="Clear search" aria-label="Clear search">
+                        <i class="bi bi-x-lg"></i>
+                    </a>
+                    {% endif %}
+                </div>
+            </form>
+        </section>
+
+        {% if grouped_areas %}
+        <div class="help-areas-stack {% if help_language == 'hi' %}help-lang-hi{% elif help_language == 'gu' %}help-lang-gu{% endif %}" id="helpAreasStack">
+            {% for group in grouped_areas %}
+            <section class="help-area-section" data-area="{{ group.key }}">
+                <div class="help-area-header">
+                    <h3 class="help-area-title">{{ group.label }}</h3>
+                    <span class="help-area-count">{{ group.topics|length }} guide{{ group.topics|length|pluralize }}</span>
+                </div>
+                <div class="help-topic-grid">
+                    {% for topic in group.topics %}
+                    <a href="{% url 'doctor:help_article' topic.key %}"
+                       class="help-topic-card"
+                       data-search-text="{{ topic.title|lower }} {{ topic.summary|lower }} {{ topic.key|lower }} {{ group.label|lower }}">
+                        <div class="help-topic-card-top">
+                            <span class="help-area-pill">{{ group.label }}</span>
+                            <i class="bi bi-arrow-right help-card-arrow" aria-hidden="true"></i>
+                        </div>
+                        <h4 class="help-card-title">{{ topic.title }}</h4>
+                        {% if topic.summary %}
+                        <p class="help-card-summary">{{ topic.summary }}</p>
+                        {% endif %}
+                    </a>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endfor %}
+        </div>
+        <div class="help-empty-state d-none" id="helpLiveEmpty">
+            <div class="help-empty-icon"><i class="bi bi-search"></i></div>
+            <h3 class="help-empty-title">No matching help guides</h3>
+            <p class="help-empty-copy">Try another keyword or clear your search to view all guides.</p>
+        </div>
+        {% else %}
+        <div class="help-empty-state">
+            <div class="help-empty-icon"><i class="bi bi-book"></i></div>
+            <h3 class="help-empty-title">
+                {% if query %}No guides matched "{{ query }}"{% else %}No help guides published yet{% endif %}
+            </h3>
+            <p class="help-empty-copy">
+                {% if query %}
+                Try a different search term or view all available guides.
+                {% else %}
+                Help articles added in the admin panel for your role will appear here.
+                {% endif %}
+            </p>
+            {% if query %}
+            <a href="{% url 'doctor:help_center' %}" class="btn help-primary-btn">View all guides</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const input = document.getElementById('helpSearchInput');
+    const stack = document.getElementById('helpAreasStack');
+    const emptyBox = document.getElementById('helpLiveEmpty');
+    if (!input || !stack) return;
+
+    const sections = Array.from(stack.querySelectorAll('.help-area-section'));
+    input.addEventListener('input', function () {
+        const term = input.value.trim().toLowerCase();
+        let visibleTotal = 0;
+        sections.forEach(function (section) {
+            const cards = Array.from(section.querySelectorAll('.help-topic-card'));
+            let sectionVisible = 0;
+            cards.forEach(function (card) {
+                const haystack = card.getAttribute('data-search-text') || '';
+                const match = !term || haystack.includes(term);
+                card.classList.toggle('d-none', !match);
+                if (match) {
+                    sectionVisible += 1;
+                    visibleTotal += 1;
+                }
+            });
+            section.classList.toggle('d-none', sectionVisible === 0);
+        });
+        if (emptyBox) {
+            emptyBox.classList.toggle('d-none', visibleTotal > 0);
+        }
+    });
+});
+</script>
+{% endblock %}

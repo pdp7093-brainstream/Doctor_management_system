@@ -1,0 +1,42 @@
+{% if topics %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>.help-drawer-body{line-height:1.65}.help-language-switch{display:flex;gap:2px;margin:0 0 12px;padding:3px;border-radius:999px;background:#f1f4f1;width:max-content;max-width:100%}.help-language-switch button{border:0;background:transparent;border-radius:999px;padding:6px 10px;color:#015315;font-size:.8rem}.help-language-switch button.active{background:#015315;color:#fff}.help-language-note{display:block;margin:0 0 10px;color:#666}.help-lang-hi{font-family:'Noto Sans Devanagari',Roboto,sans-serif}.help-lang-gu{font-family:'Noto Sans Gujarati',Roboto,sans-serif}</style>
+{% include 'doctor/partials/help_language_switch.html' %}
+{% if help_lang_missing %}<small class="help-language-note">Is bhasha mein abhi nahi hai</small>{% endif %}
+<div class="help-drawer-topics {% if help_language == 'hi' %}help-lang-hi{% elif help_language == 'gu' %}help-lang-gu{% endif %}">
+    {% for topic in topics %}
+    <article class="help-drawer-topic-card">
+        <div class="help-topic-meta">
+            <span class="help-area-pill">{{ topic.get_area_display }}</span>
+        </div>
+        {% if topic.summary %}
+        <p class="help-topic-summary">{{ topic.summary }}</p>
+        {% endif %}
+        <div class="help-rich-body">
+            {{ topic.render_body|safe }}
+        </div>
+        <div class="help-topic-card-footer">
+            <a href="{% url 'doctor:help_article' topic.key %}" class="help-full-link">
+                Open full article <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
+    </article>
+    {% endfor %}
+</div>
+<div class="help-drawer-footer-cta">
+    <a href="{% url 'doctor:help_center' %}" class="help-center-link">
+        Poori guide padhein → Help Center
+    </a>
+</div>
+{% else %}
+<div class="help-empty-state">
+    <div class="help-empty-icon"><i class="bi bi-book"></i></div>
+    <h3 class="help-empty-title">Is page ki help abhi nahi hai</h3>
+    <p class="help-empty-copy">Sabhi step-by-step guides dekhne ke liye Help Center kholein.</p>
+    <a href="{% url 'doctor:help_center' %}" class="btn help-primary-btn">
+        <i class="bi bi-book me-2"></i>Help Center kholein
+    </a>
+</div>
+{% endif %}

@@ -14,7 +14,7 @@ from django.contrib.auth.models import User
 from django.views.decorators.cache import never_cache
 from django.views import View
 from .decorators import role_required, owner_required
-from .models import InnerMember
+from .models import HelpTopic, InnerMember
 from .utils import get_default_doctor
 from appointment.models import Appointment, LabDocument, PatientUploadedDocument, PatientOldDocument
 from django.utils import timezone
@@ -1855,5 +1855,132 @@ def import_patients_skipped(request):
     response = HttpResponse(output.getvalue(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="skipped_patients.csv"'
     return response
+
+
+def _is_staff_user(user) -> bool:
+    if not user or not user.is_authenticated:
+        return False
+    return user.is_superuser or InnerMember.objects.filter(user=user).exists()
+
+
+@login_required
+def help_drawer(request):
+    if not _is_staff_user(request.user):
+        return JsonResponse({'error': 'Forbidden'}, status=403)
+    view_name = request.GET.get('view_name', '').strip()
+    url_name = request.GET.get('url_name', '').strip()
+    topics = [
+        topic
+        for topic in HelpTopic.for_user(request.user)
+        if topic.matches_url(view_name, url_name)
+    ]
+    help_language = _help_language(request)
+    for topic in topics:
+        _apply_help_translation(topic, help_language)
+    return render(
+        request,
+        'doctor/partials/help_drawer_body.html',
+        {'topics': topics, 'help_language': help_language, 'help_language_choices': [('hinglish', 'Hinglish'), ('hi', 'हिंदी'), ('gu', 'ગુજરાતી'), ('en', 'English')], 'help_lang_missing': any(getattr(t, '_help_lang_missing', False) for t in topics), 'drawer_request': True},
+    )
+
+
+@login_required
+def help_center(request):
+    if not _is_staff_user(request.user):
+        return redirect('doctor:login')
+    q = request.GET.get('q', '').strip()
+    topics_qs = HelpTopic.for_user(request.user)
+    if q:
+        topics_qs = topics_qs.filter(
+            Q(title__icontains=q)
+            | Q(summary__icontains=q)
+            | Q(body__icontains=q)
+            | Q(key__icontains=q)
+        )
+    topics = list(topics_qs)
+    help_language = _help_language(request)
+    for topic in topics:
+        _apply_help_translation(topic, help_language)
+    area_labels = dict(HelpTopic.AREA_CHOICES)
+    grouped_areas = []
+    for area_key, area_label in HelpTopic.AREA_CHOICES:
+        area_topics = [t for t in topics if t.area == area_key]
+        if area_topics:
+            grouped_areas.append({
+                'key': area_key,
+                'label': area_labels[area_key],
+                'topics': area_topics,
+            })
+    return render(
+        request,
+        'doctor/help_center.html',
+        {
+            'grouped_areas': grouped_areas,
+            'query': q,
+            'total_topics': len(topics),
+            'help_language': help_language,
+            'help_language_choices': [('hinglish', 'Hinglish'), ('hi', 'हिंदी'), ('gu', 'ગુજરાતી'), ('en', 'English')],
+            'help_lang_missing': any(getattr(t, '_help_lang_missing', False) for t in topics),
+        },
+    )
+
+
+@login_required
+def help_article(request, key):
+    if not _is_staff_user(request.user):
+        return redirect('doctor:login')
+    topic = get_object_or_404(HelpTopic.for_user(request.user), key=key)
+    help_language = _help_language(request)
+    _apply_help_translation(topic, help_language)
+    related_topics = (
+        HelpTopic.for_user(request.user)
+        .filter(area=topic.area)
+        .exclude(pk=topic.pk)[:5]
+    )
+    return render(
+        request,
+        'doctor/help_article.html',
+        {
+            'topic': topic,
+            'related_topics': related_topics,
+            'help_language': help_language,
+            'help_language_choices': [('hinglish', 'Hinglish'), ('hi', 'हिंदी'), ('gu', 'ગુજરાતી'), ('en', 'English')],
+            'help_lang_missing': getattr(topic, '_help_lang_missing', False),
+        },
+    )
+
+
+def _help_language(request):
+    allowed = {'hinglish', 'hi', 'gu', 'en'}
+    if request.method == 'POST' and request.POST.get('help_language') in allowed:
+        language = request.POST['help_language']
+        if request.user.is_authenticated:
+            member = InnerMember.objects.filter(user=request.user).first()
+            if member:
+                member.help_language = language
+                member.save(update_fields=['help_language'])
+        request.session['help_language'] = language
+        return language
+    member = InnerMember.objects.filter(user=request.user).first() if request.user.is_authenticated else None
+    if member and member.help_language != 'hinglish':
+        return member.help_language
+    requested = request.GET.get('help_language')
+    if requested in allowed:
+        request.session['help_language'] = requested
+        return requested
+    return member.help_language if member else request.session.get('help_language', 'hinglish')
+
+
+def _apply_help_translation(topic, language):
+    if language == 'hinglish':
+        return
+    translation = topic.translations.filter(lang=language).first()
+    if not translation:
+        topic._help_lang_missing = True
+        return
+    topic.title = translation.title
+    topic.summary = translation.summary
+    topic.body = translation.body
+
 
 

@@ -53,5 +53,8 @@ urlpatterns = [
     path('feedback/bulk-delete/', views.bulk_delete_feedback, name='bulk_delete_feedback'),
     path('feedback/<int:pk>/delete/', views.delete_feedback, name='delete_feedback'),
     path('therapies/', include(('therapy.urls', 'therapy'), namespace='therapy')),
+    path('help/', views.help_center, name='help_center'),
+    path('help/drawer/', views.help_drawer, name='help_drawer'),
+    path('help/<slug:key>/', views.help_article, name='help_article'),
 
 ]

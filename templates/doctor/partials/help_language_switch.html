@@ -1,0 +1,4 @@
+<form class="help-language-switch" method="post" action="{% if drawer_request %}{% url 'doctor:help_drawer' %}{% else %}{{ request.path }}{% endif %}" aria-label="Help language">
+    {% csrf_token %}
+    {% for value,label in help_language_choices %}<button type="submit" name="help_language" value="{{ value }}" class="{% if help_language == value %}active{% endif %}" aria-pressed="{% if help_language == value %}true{% else %}false{% endif %}">{{ label }}</button>{% endfor %}
+</form>

@@ -4,6 +4,7 @@ from appointment.upload_paths import staff_profile_picture_upload_path
 # Create your models here.
 
 class InnerMember(models.Model):
+    HELP_LANGUAGE_CHOICES = (('hinglish', 'Hinglish'), ('hi', 'Hindi'), ('gu', 'Gujarati'), ('en', 'English'))
     ROLE_CHOICES = (
         ('doctor', 'doctor'),
         ('biller', 'biller'),
@@ -15,6 +16,7 @@ class InnerMember(models.Model):
     is_default_doctor = models.BooleanField(default=False)
     phone  = models.CharField(max_length=15, blank=True, default='') 
     profile_picture = models.ImageField(upload_to=staff_profile_picture_upload_path, blank=True, null=True)
+    help_language = models.CharField(max_length=12, choices=HELP_LANGUAGE_CHOICES, default='hinglish')
 
     doctor = models.ForeignKey(
         User,
@@ -192,6 +194,107 @@ class CaseFileEntry(models.Model):
 
     def __str__(self):
         return f"Page {self.page.page_number} - Visit {self.visit_id}"
+
+
+class HelpTopic(models.Model):
+    ROLE_ALL = 'all'
+    ROLE_DOCTOR = 'doctor'
+    ROLE_FRONTDESK = 'frontdesk'
+    ROLE_BILLER = 'biller'
+    ROLE_CHOICES = (
+        (ROLE_ALL, 'All Staff'),
+        (ROLE_DOCTOR, 'Doctor'),
+        (ROLE_FRONTDESK, 'Front Desk'),
+        (ROLE_BILLER, 'Biller'),
+    )
+
+    AREA_CHOICES = (
+        ('daily_work', 'Daily work'),
+        ('patients', 'Patients'),
+        ('prescription', 'Prescription'),
+        ('case_file', 'Case File'),
+        ('billing', 'Billing'),
+        ('medicine', 'Medicine'),
+        ('therapy', 'Therapy'),
+        ('settings', 'Settings'),
+    )
+
+    key = models.SlugField(
+        max_length=80,
+        unique=True,
+        help_text='Unique identifier, e.g. "prescription", "case_file", "billing".',
+    )
+    title = models.CharField(max_length=160)
+    area = models.CharField(max_length=40, choices=AREA_CHOICES, default='daily_work')
+    page_url_names = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='List of Django URL names where this topic appears in the ? help drawer (e.g. ["doctor:dashboard", "case_files:builder"]).',
+    )
+    roles = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_ALL)
+    summary = models.CharField(max_length=280, blank=True, help_text='1–2 line summary shown in cards and lists.')
+    body = models.TextField(
+        help_text='Simple Markdown: headings (##), numbered steps (1. ...), bullets (- ...), **bold**, `code`, :::tip ... :::, :::warning ... :::.',
+    )
+    order = models.PositiveIntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['order', 'title']
+
+    def __str__(self):
+        return f"{self.title} ({self.key})"
+
+    def render_body(self) -> str:
+        from .help_markdown import render_help_markdown
+        return render_help_markdown(self.body)
+
+    @classmethod
+    def allowed_role_values(cls, user):
+        if not user or not user.is_authenticated:
+            return []
+        if user.is_superuser and not hasattr(user, 'innermember'):
+            return [cls.ROLE_ALL, cls.ROLE_DOCTOR, cls.ROLE_FRONTDESK, cls.ROLE_BILLER]
+        member = InnerMember.objects.filter(user=user).first()
+        if not member:
+            return [cls.ROLE_ALL] if user.is_superuser else []
+        if member.role == 'doctor':
+            return [cls.ROLE_ALL, cls.ROLE_DOCTOR]
+        if member.role == 'biller':
+            return [cls.ROLE_ALL, cls.ROLE_BILLER, cls.ROLE_FRONTDESK]
+        return [cls.ROLE_ALL, member.role]
+
+    @classmethod
+    def for_user(cls, user):
+        allowed = cls.allowed_role_values(user)
+        if not allowed:
+            return cls.objects.none()
+        return cls.objects.filter(is_active=True, roles__in=allowed)
+
+    def matches_url(self, *names: str) -> bool:
+        targets = {n.strip() for n in names if n and n.strip()}
+        if not targets:
+            return False
+        configured = {str(item).strip() for item in (self.page_url_names or []) if str(item).strip()}
+        return bool(targets & configured)
+
+
+class HelpTopicTranslation(models.Model):
+    LANG_CHOICES = (('hi', 'Hindi'), ('gu', 'Gujarati'), ('en', 'English'))
+    topic = models.ForeignKey(HelpTopic, on_delete=models.CASCADE, related_name='translations')
+    lang = models.CharField(max_length=8, choices=LANG_CHOICES)
+    title = models.CharField(max_length=160)
+    summary = models.CharField(max_length=280, blank=True)
+    body = models.TextField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('topic', 'lang'), name='unique_help_topic_translation')]
+
+    def __str__(self):
+        return f'{self.topic.key} ({self.lang})'
+
 
 
 

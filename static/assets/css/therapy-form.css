@@ -16,3 +16,243 @@
 .therapy-options > div:first-child { flex: 0 1 144px; }
 .therapy-options .form-check-input, .therapy-options .form-check-label { cursor: pointer; }
 .therapy-options .form-check-input:checked { background-color: #015315; border-color: #015315; }
+
+/* ==========================================================================
+   EDIT THERAPY TWO-COLUMN LAYOUT, LIVE PREVIEW & STICKY SAVE BAR
+   ========================================================================== */
+.therapy-edit-shell {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 16px 24px 96px;
+}
+
+.therapy-top-bar {
+    margin-bottom: 16px;
+}
+
+.therapy-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #015315;
+    text-decoration: none;
+    padding: 4px 2px;
+}
+
+.therapy-back-link:hover {
+    color: #FD6801;
+}
+
+.therapy-edit-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 24px;
+    align-items: start;
+}
+
+.therapy-edit-main {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.therapy-edit-main .therapy-section {
+    background: #ffffff;
+    border: 1px solid #e1e9e2;
+    border-radius: 16px;
+    padding: 20px 24px;
+    box-shadow: 0 6px 20px rgba(1, 83, 21, 0.05);
+}
+
+.therapy-edit-main .therapy-section + .therapy-section {
+    margin-top: 0;
+    padding-top: 20px;
+    border-top: 1px solid #e1e9e2;
+}
+
+.therapy-edit-aside {
+    position: sticky;
+    top: 88px;
+}
+
+.therapy-preview-card {
+    background: #ffffff;
+    border: 1px solid #dce6dd;
+    border-radius: 16px;
+    padding: 22px;
+    box-shadow: 0 10px 28px rgba(1, 83, 21, 0.07);
+}
+
+.therapy-preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.therapy-preview-eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #5b6b5e;
+}
+
+.therapy-preview-badge {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: 999px;
+}
+
+.therapy-preview-badge.is-active {
+    background: #eef7f0;
+    color: #015315;
+}
+
+.therapy-preview-badge.is-hidden {
+    background: #fff7e8;
+    color: #7a4d05;
+}
+
+.therapy-preview-name {
+    margin: 0 0 6px;
+    font-family: "Cormorant Garamond", Georgia, serif;
+    font-size: 26px;
+    font-weight: 700;
+    color: #015315;
+    line-height: 1.2;
+    word-break: break-word;
+}
+
+.therapy-preview-desc {
+    margin: 0 0 16px;
+    font-size: 14px;
+    line-height: 1.55;
+    color: #4f6153;
+    word-break: break-word;
+}
+
+.therapy-preview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.therapy-preview-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #f6f9f6;
+    border: 1px solid #e1e9e2;
+    border-radius: 12px;
+    padding: 8px 12px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #1e2d21;
+}
+
+.therapy-preview-price {
+    background: #eef6f0;
+    border-color: #cde2d1;
+    color: #015315;
+}
+
+.therapy-zero-note {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: #fff7e8;
+    border: 1px solid #f3d293;
+    color: #7a4d05;
+    font-size: 13.5px;
+    font-weight: 500;
+}
+
+.therapy-options {
+    justify-content: space-between;
+    align-items: flex-start;
+}
+
+.therapy-options > .therapy-visibility-toggle {
+    flex: 1 1 220px;
+    padding-top: 4px;
+}
+
+.therapy-options > .therapy-order-field {
+    flex: 0 1 180px;
+}
+
+.therapy-sticky-bar {
+    position: sticky;
+    bottom: 16px;
+    z-index: 950;
+    margin-top: 20px;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(8px);
+    border: 1px solid #dce6dd;
+    border-radius: 16px;
+    padding: 12px 18px;
+    box-shadow: 0 10px 28px rgba(1, 45, 12, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.therapy-dirty-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #7a4d05;
+    background: #fff7e8;
+    border: 1px solid #f3d293;
+    padding: 5px 12px;
+    border-radius: 999px;
+}
+
+.therapy-dirty-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: #FD6801;
+}
+
+.therapy-sticky-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+}
+
+@media (max-width: 991.98px) {
+    .therapy-edit-layout {
+        grid-template-columns: 1fr;
+    }
+    .therapy-edit-aside {
+        position: static;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .therapy-edit-shell {
+        padding: 12px 14px 88px;
+    }
+    .therapy-edit-main .therapy-section {
+        padding: 16px;
+    }
+    .therapy-sticky-bar {
+        bottom: 10px;
+        padding: 10px 14px;
+    }
+}
+

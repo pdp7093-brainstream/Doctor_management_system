@@ -3,6 +3,7 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
+from medicine import doses
 from .models import Notification
 
 
@@ -36,6 +37,19 @@ def stock_changed(variant, restored):
         return
     kind = Notification.Kind.OUT_OF_STOCK if variant.stock == 0 else Notification.Kind.LOW_STOCK
     notify(kind, panel_users(kind), kind.label,
-           f'{variant.medicine.name} ({variant.power}) has {variant.stock_label} left.',
+           f'{variant.medicine.name} · {_stock_left_text(variant)}',
            reverse('medicine:manage_medicine') + f'?restock={variant.pk}',
            important=True, dedupe_key=key)
+
+
+def _stock_left_text(variant):
+    stock = doses.number(variant.stock)
+    if variant.unit in variant.PACK_NAMES:
+        pack_name = variant.pack_name if variant.stock == 1 else variant.pack_plural
+        contents = (f' ({doses.number(variant.pack_size)} {variant.pack_unit})'
+                    if variant.pack_size and variant.pack_unit else '')
+        return f'{stock} {pack_name} left{contents}'
+    if variant.pack_size and variant.pack_unit:
+        return f'{doses.number(variant.stock_qty_base)} {variant.pack_unit} left'
+    pack_name = variant.pack_name if variant.stock == 1 else variant.pack_plural
+    return f'{stock} {pack_name} left'

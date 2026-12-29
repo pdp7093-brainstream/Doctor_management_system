@@ -18,8 +18,8 @@
     <link rel="stylesheet" href="{% static 'assets/bootstrap-icons/bootstrap-icons.min.css' %}?v=2">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Cormorant+Garamond:wght@600;700&family=Tiro+Devanagari+Sanskrit&display=swap" rel="stylesheet">
-    <link href="{% static 'assets/css/doctor.css' %}?v=79" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
+    <link href="{% static 'assets/css/doctor.css' %}?v=81" rel="stylesheet">
     <link href="{% static 'assets/css/sweetalert.css' %}" rel="stylesheet">
     <link href="{% static 'assets/css/notifications.css' %}?v=2" rel="stylesheet">
     <link href="{% static 'assets/css/staff-profile.css' %}?v=1" rel="stylesheet">
@@ -234,6 +234,12 @@
             {% if request.user.innermember.role == 'doctor' or request.user.is_superuser %}
             <li><a href="{% url 'panel_settings' %}" class="{% if request.resolver_match.url_name == 'panel_settings' %}active{% endif %}"><i class="bi bi-gear-fill"></i><span>Settings</span></a></li>
             {% endif %}
+            <li class="nav-section">Support</li>
+            <li>
+                <a href="{% url 'doctor:help_center' %}" class="{% if '/doctor/help' in request.path %}active{% endif %}">
+                    <i class="bi bi-book"></i><span>Help</span>
+                </a>
+            </li>
         </ul>
     </aside>
 
@@ -286,6 +292,12 @@
             {% if request.user.innermember.role == 'doctor' or request.user.innermember.role == 'biller' %}
                 {% include 'notifications/bell.html' %}
             {% endif %}
+
+            <button type="button" id="helpDrawerBtn" class="hdr-icon-btn help-trigger-btn"
+                    aria-label="Help for this page" aria-controls="helpDrawer" aria-expanded="false"
+                    title="Page Help">
+                <i class="bi bi-question-lg"></i>
+            </button>
 
         </div>
     </nav>
@@ -419,6 +431,134 @@
     });
 </script>
 {% endif %}
+
+    <!-- IN-APP HELP DRAWER -->
+    <div class="help-drawer-backdrop" id="helpDrawerBackdrop" hidden></div>
+    <aside class="help-drawer"
+           id="helpDrawer"
+           role="dialog"
+           aria-modal="true"
+           aria-labelledby="helpDrawerTitle"
+           aria-hidden="true"
+           data-drawer-url="{% url 'doctor:help_drawer' %}"
+           data-view-name="{{ request.resolver_match.view_name|default:'' }}"
+           data-url-name="{{ request.resolver_match.url_name|default:'' }}">
+        <div class="help-drawer-header">
+            <div class="help-drawer-title-wrap">
+                <span class="help-drawer-badge"><i class="bi bi-book me-1"></i>Page Help</span>
+                <h2 class="help-drawer-title" id="helpDrawerTitle">Page Help</h2>
+            </div>
+            <button type="button" class="help-drawer-close" id="helpDrawerClose" aria-label="Close help drawer">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        </div>
+        <div class="help-drawer-body" id="helpDrawerBody">
+            <div class="help-drawer-loading">
+                <div class="spinner-border spinner-border-sm text-success" role="status"></div>
+                <span>Loading help...</span>
+            </div>
+        </div>
+    </aside>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        document.addEventListener('click', function (event) {
+            const languageButton = event.target.closest('.help-language-switch button[name="help_language"]');
+            if (languageButton) localStorage.setItem('help_language', languageButton.value);
+        });
+        const triggerBtn = document.getElementById('helpDrawerBtn');
+        const drawer = document.getElementById('helpDrawer');
+        const backdrop = document.getElementById('helpDrawerBackdrop');
+        const closeBtn = document.getElementById('helpDrawerClose');
+        const bodyEl = document.getElementById('helpDrawerBody');
+        const titleEl = document.getElementById('helpDrawerTitle');
+        if (!triggerBtn || !drawer || !backdrop || !closeBtn || !bodyEl || !titleEl) return;
+
+        const pageTitleEl = document.querySelector('.hdr-title');
+        const friendlyPageTitle = (pageTitleEl && pageTitleEl.textContent.trim()) || 'Page Help';
+        titleEl.textContent = friendlyPageTitle;
+
+        let loaded = false;
+
+        function loadHelpContent() {
+            if (loaded) return;
+            const endpoint = drawer.getAttribute('data-drawer-url');
+            const viewName = drawer.getAttribute('data-view-name') || '';
+            const urlName = drawer.getAttribute('data-url-name') || '';
+            const params = new URLSearchParams({ view_name: viewName, url_name: urlName });
+            const preferredLanguage = localStorage.getItem('help_language');
+            if (preferredLanguage) params.set('help_language', preferredLanguage);
+            fetch(endpoint + '?' + params.toString(), {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                credentials: 'same-origin'
+            })
+            .then(function (resp) {
+                if (!resp.ok) throw new Error('Failed to load help');
+                return resp.text();
+            })
+            .then(function (html) {
+                bodyEl.innerHTML = html;
+                const switcher = bodyEl.querySelector('.help-language-switch');
+                if (switcher) {
+                    switcher.addEventListener('click', function (event) {
+                        const button = event.target.closest('button[name="help_language"]');
+                        if (!button) return;
+                        event.preventDefault();
+                        localStorage.setItem('help_language', button.value);
+                        const formData = new FormData(switcher);
+                        formData.set('help_language', button.value);
+                        fetch(switcher.action, { method: 'POST', body: formData, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                            .then(function () { loaded = false; loadHelpContent(); });
+                    });
+                }
+                loaded = true;
+            })
+            .catch(function () {
+                bodyEl.innerHTML = '<div class="help-empty-state"><h3 class="help-empty-title">Unable to load help</h3><p class="help-empty-copy">Please open the Help Center from the sidebar.</p></div>';
+            });
+        }
+
+        function openDrawer() {
+            backdrop.hidden = false;
+            requestAnimationFrame(function () {
+                backdrop.classList.add('show');
+                drawer.classList.add('show');
+            });
+            drawer.setAttribute('aria-hidden', 'false');
+            triggerBtn.setAttribute('aria-expanded', 'true');
+            document.body.classList.add('help-drawer-open');
+            loadHelpContent();
+        }
+
+        function closeDrawer() {
+            drawer.classList.remove('show');
+            backdrop.classList.remove('show');
+            drawer.setAttribute('aria-hidden', 'true');
+            triggerBtn.setAttribute('aria-expanded', 'false');
+            document.body.classList.remove('help-drawer-open');
+            setTimeout(function () {
+                if (!drawer.classList.contains('show')) {
+                    backdrop.hidden = true;
+                }
+            }, 260);
+        }
+
+        triggerBtn.addEventListener('click', function () {
+            if (drawer.classList.contains('show')) {
+                closeDrawer();
+            } else {
+                openDrawer();
+            }
+        });
+        closeBtn.addEventListener('click', closeDrawer);
+        backdrop.addEventListener('click', closeDrawer);
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && drawer.classList.contains('show')) {
+                closeDrawer();
+            }
+        });
+    });
+    </script>
 
 </body>
 

@@ -1181,3 +1181,221 @@ class CaseFileLayoutConsistencyTests(TestCase):
         self.assertEqual((item2['number'], item2['sheet_number'], item2['side']), (3, 2, 'front'))
         self.assertFalse(item2['is_back'])
         self.assertEqual(item2['boxes'][0]['computed_top_mm'], BODY_TOP_MM)
+
+
+class HelpTopicTests(TestCase):
+    def setUp(self):
+        from doctor.models import HelpTopic
+
+        self.doctor_user = User.objects.create_user(username='help_doc', password='pw')
+        InnerMember.objects.create(user=self.doctor_user, role='doctor', is_owner=True)
+        self.biller_user = User.objects.create_user(username='help_biller', password='pw')
+        InnerMember.objects.create(user=self.biller_user, role='biller')
+        Patient.objects.filter(user__in=[self.doctor_user, self.biller_user]).delete()
+        self.patient_user = User.objects.create_user(username='help_patient', password='pw')
+
+        self.doc_topic = HelpTopic.objects.create(
+            key='prescription',
+            title='Writing a Prescription',
+            area='prescription',
+            page_url_names=['doctor:dashboard', 'prescription'],
+            roles='doctor',
+            summary='How to write and save prescriptions.',
+            body='1. Open visit\n2. Add medicines\n\n:::tip\nUse saved mixes.\n:::\n\n:::warning\nCheck dosage.\n:::',
+            order=1,
+            is_active=True,
+        )
+        self.biller_topic = HelpTopic.objects.create(
+            key='billing',
+            title='Collecting Payment',
+            area='billing',
+            page_url_names=['billing:bill_list'],
+            roles='biller',
+            summary='Record payment on a bill.',
+            body='1. Open bill\n2. Mark paid',
+            order=2,
+            is_active=True,
+        )
+        self.frontdesk_topic = HelpTopic.objects.create(
+            key='appointments',
+            title='Scheduling Visits',
+            area='daily_work',
+            page_url_names=['appointment:manage_appointments'],
+            roles='frontdesk',
+            summary='Manage daily appointments.',
+            body='Tip: Confirm slots early.',
+            order=3,
+            is_active=True,
+        )
+        self.all_topic = HelpTopic.objects.create(
+            key='getting_started',
+            title='Getting Started',
+            area='daily_work',
+            page_url_names=['doctor:dashboard'],
+            roles='all',
+            summary='Overview of the clinic panel.',
+            body='## Welcome\n1. Check sidebar',
+            order=0,
+            is_active=True,
+        )
+
+    def test_markdown_renderer(self):
+        html = self.doc_topic.render_body()
+        self.assertIn('help-steps', html)
+        self.assertIn('help-callout-tip', html)
+        self.assertIn('help-callout-warning', html)
+        self.assertIn('Use saved mixes.', html)
+
+    def test_role_filtering_in_help_center(self):
+        self.client.force_login(self.doctor_user)
+        resp = self.client.get(reverse('doctor:help_center'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Writing a Prescription')
+        self.assertContains(resp, 'Getting Started')
+        self.assertNotContains(resp, 'Collecting Payment')
+
+        self.client.force_login(self.biller_user)
+        resp_b = self.client.get(reverse('doctor:help_center'))
+        self.assertEqual(resp_b.status_code, 200)
+        self.assertContains(resp_b, 'Collecting Payment')
+        self.assertContains(resp_b, 'Scheduling Visits')
+        self.assertContains(resp_b, 'Getting Started')
+        self.assertNotContains(resp_b, 'Writing a Prescription')
+
+    def test_drawer_endpoint_and_empty_state(self):
+        self.client.force_login(self.doctor_user)
+        resp = self.client.get(reverse('doctor:help_drawer'), {'view_name': 'doctor:dashboard', 'url_name': 'dashboard'})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'How to write and save prescriptions.')
+        self.assertContains(resp, 'Overview of the clinic panel.')
+
+        empty_resp = self.client.get(reverse('doctor:help_drawer'), {'view_name': 'doctor:unknown', 'url_name': 'unknown'})
+        self.assertEqual(empty_resp.status_code, 200)
+        self.assertContains(empty_resp, 'Is page ki help abhi nahi hai')
+        self.assertContains(empty_resp, 'Help Center kholein')
+        self.assertContains(empty_resp, reverse('doctor:help_center'))
+
+    def test_article_role_restriction_and_patient_blocked(self):
+        self.client.force_login(self.biller_user)
+        resp = self.client.get(reverse('doctor:help_article', args=['prescription']))
+        self.assertEqual(resp.status_code, 404)
+
+        resp_ok = self.client.get(reverse('doctor:help_article', args=['billing']))
+        self.assertEqual(resp_ok.status_code, 200)
+        self.assertContains(resp_ok, 'Collecting Payment')
+
+        self.client.force_login(self.patient_user)
+        resp_patient = self.client.get(reverse('doctor:help_drawer'))
+        self.assertEqual(resp_patient.status_code, 302)
+        resp_patient_ajax = self.client.get(reverse('doctor:help_drawer'), HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(resp_patient_ajax.status_code, 403)
+
+    def test_every_doctor_panel_url_has_active_help_topic(self):
+        from django.core.management import call_command
+        from doctor.models import HelpTopic
+
+        call_command('load_help_topics', verbosity=0)
+
+        doctor_panel_urls = [
+            'doctor:dashboard',
+            'doctor:my_profile',
+            'doctor:manage_patients',
+            'doctor:add_patient',
+            'doctor:import_patients',
+            'doctor:view_patient',
+            'doctor:edit_patient',
+            'doctor:edit_family',
+            'doctor:billing',
+            'doctor:staff',
+            'doctor:add_staff',
+            'doctor:edit_staff',
+            'doctor:manage_leaves',
+            'doctor:settings',
+            'doctor:old_data_upload',
+            'doctor:feedback_list',
+            'doctor:therapy:therapy_list',
+            'doctor:therapy:therapy_edit',
+            'doctor:therapy:therapy_sessions',
+            'doctor:therapy:therapy_session_detail',
+            'doctor:help_center',
+            'doctor:help_article',
+            'appointment:manage_appointments',
+            'appointment:add_appointment',
+            'appointment:appointment_detail',
+            'appointment:start_visit',
+            'appointment:prescription',
+            'medicine:manage_medicine',
+            'medicine:add_medicine',
+            'medicine:edit_medicine',
+            'medicine:restock',
+            'medicine:low_stock',
+            'medicine:medicine_types',
+            'medicine:vendor_list',
+            'medicine:add_vendor',
+            'medicine:edit_vendor',
+            'medicine:purchase_list',
+            'medicine:add_purchase',
+            'medicine:edit_purchase',
+            'medicine:purchase_detail',
+            'medicine:purchase_medicines',
+            'medicine:import_medicine',
+            'billing:payment_settings',
+            'billing:bill_list',
+            'billing:add_bill',
+            'billing:bill_detail',
+            'billing:print_bill',
+            'clinic:settings',
+            'panel_settings',
+            'expenses:expense_list',
+            'expenses:add_expense',
+            'expenses:edit_expense',
+            'expenses:expense_detail',
+            'expenses:pending_expenses',
+            'expenses:category_list',
+            'expenses:add_category',
+            'expenses:edit_category',
+            'case_files:list',
+            'case_files:builder',
+            'case_files:print_page',
+            'case_files:print_all',
+            'reports_archive:export_data',
+            'reports_archive:archive_records',
+            'reports_archive:archived_appointments',
+            'reports_archive:archived_bills',
+            'reports_archive:archived_expenses',
+            'notifications:inbox',
+        ]
+
+        active_topics = list(HelpTopic.objects.filter(is_active=True))
+        missing = [
+            url_name
+            for url_name in doctor_panel_urls
+            if not any(t.matches_url(url_name, url_name.split(':')[-1]) for t in active_topics)
+        ]
+        self.assertEqual(missing, [], f'Doctor-panel URLs missing an active HelpTopic: {missing}')
+
+    def test_all_active_help_topics_have_complete_translations(self):
+        import re
+        from django.core.management import call_command
+        from doctor.models import HelpTopic, HelpTopicTranslation
+
+        call_command('load_help_topics', verbosity=0)
+        filler_phrases = (
+            'इस पेज पर ऐसे करें',
+            'स्क्रीन पर ये बटन',
+            'આ પેજ પર આ રીતે',
+            'સ્ક્રીન પર આ બટન',
+            'on this page:',
+            'look for these button and menu labels',
+        )
+        for topic in HelpTopic.objects.filter(is_active=True):
+            source_steps = len(re.findall(r'^\s*\d+\.\s', topic.body, re.MULTILINE))
+            for language in ('hi', 'gu', 'en'):
+                with self.subTest(topic=topic.key, language=language):
+                    translation = HelpTopicTranslation.objects.get(topic=topic, lang=language)
+                    translated_steps = len(re.findall(r'^\s*\d+\.\s', translation.body, re.MULTILINE))
+                    self.assertEqual(translated_steps, source_steps)
+                    content = f'{translation.title}\n{translation.summary}\n{translation.body}'.casefold()
+                    self.assertFalse(any(phrase.casefold() in content for phrase in filler_phrases))
+
+
