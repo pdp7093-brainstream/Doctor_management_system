@@ -390,7 +390,7 @@ class MedicineImporterTests(TestCase):
 
         filtered_response = self.client.get(reverse('medicine:manage_medicine'), {'pack': 'incomplete'})
         self.assertEqual(
-            [medicine.pk for medicine in filtered_response.context['medicines'].object_list],
+            [variant.medicine_id for variant in filtered_response.context['medicines'].object_list],
             [incomplete.pk],
         )
 
@@ -424,7 +424,7 @@ class MedicineImporterTests(TestCase):
             'stock': 'in_stock', 'status': 'active',
         })
         self.assertEqual(
-            [medicine.pk for medicine in response.context['medicines'].object_list],
+            [variant.medicine_id for variant in response.context['medicines'].object_list],
             [in_stock.pk],
         )
         self.assertEqual(response.context['active_filter_count'], 5)
@@ -436,7 +436,7 @@ class MedicineImporterTests(TestCase):
         ):
             stock_response = self.client.get(url, {'stock': stock_filter})
             self.assertEqual(
-                [medicine.pk for medicine in stock_response.context['medicines'].object_list],
+                [variant.medicine_id for variant in stock_response.context['medicines'].object_list],
                 [expected.pk],
             )
 

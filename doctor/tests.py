@@ -694,7 +694,7 @@ class CaseFileTests(TestCase):
         self.assertEqual(entry.page.page_number, 2)
         result = self.save_case_page(2, [self.v1_new, self.v1_old], move_from=1, move_visit_id=self.v1_old.pk, used_fraction=1)
         self.assertEqual(result.status_code, 200)
-        self.assertEqual(self.patient1.case_file_pages.get().page_number, 2)
+        self.assertTrue(self.patient1.case_file_pages.filter(page_number=2, side='front').exists())
         self.assertEqual(entry.page.entries.count(), 2)
 
     def test_conflict_names_other_page_without_removing_any_entries(self):
